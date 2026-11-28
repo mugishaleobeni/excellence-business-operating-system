@@ -2,6 +2,18 @@
  * ExBOS Reports Dashboard Utility Functions
  * Date filtering, Excel-compatible CSV export, and real binary PDF 1.4 document generation
  */
+import {
+  EXBOS_LOGO_JPEG_B64,
+  EXBOS_LOGO_WIDTH,
+  EXBOS_LOGO_HEIGHT
+} from './exbosLogoPdfAsset.js'
+
+function decodeBase64ToBinaryString(b64) {
+  if (typeof atob === 'function') {
+    return atob(b64)
+  }
+  return Buffer.from(b64, 'base64').toString('binary')
+}
 
 /**
  * Checks if a given item date falls within the selected date filter
@@ -179,8 +191,8 @@ export function buildRealPdfBytes({
     const ops = []
     let curY = PAGE_H - 32
 
-    // 1. Top Navy Banner (#06143D)
-    const bannerH = pageIdx === 0 ? 64 : 44
+    // 1. Top Navy Banner (#06143D) with Official ExBOS Logo & Seal
+    const bannerH = pageIdx === 0 ? 68 : 48
     const bannerY = PAGE_H - 24 - bannerH
     ops.push('0.024 0.078 0.239 rg')
     ops.push(`${MARGIN_X} ${bannerY.toFixed(2)} ${CONTENT_W.toFixed(2)} ${bannerH} re f`)
@@ -188,25 +200,59 @@ export function buildRealPdfBytes({
     ops.push('0.129 0.553 1.000 rg')
     ops.push(`${MARGIN_X} ${bannerY.toFixed(2)} ${CONTENT_W.toFixed(2)} 3 re f`)
 
-    // Header Text inside Banner
-    ops.push('1 1 1 rg')
+    // Draw Embedded ExBOS Brand Logo (/ImLogo) on Left of Banner
+    const logoSize = pageIdx === 0 ? 46 : 32
+    const logoX = MARGIN_X + 12
+    const logoY = bannerY + (bannerH - logoSize) / 2 + 1
+    // Subtle sapphire frame around logo badge
+    ops.push('0.129 0.553 1.000 RG')
+    ops.push('0.8 w')
+    ops.push(`${(logoX - 1.5).toFixed(2)} ${(logoY - 1.5).toFixed(2)} ${(logoSize + 3).toFixed(2)} ${(logoSize + 3).toFixed(2)} re S`)
+    ops.push('q')
+    ops.push(`${logoSize.toFixed(2)} 0 0 ${logoSize.toFixed(2)} ${logoX.toFixed(2)} ${logoY.toFixed(2)} cm`)
+    ops.push('/ImLogo Do')
+    ops.push('Q')
+
+    const textStartX = logoX + logoSize + 12
+
+    // Official Verified Stamp Pill on Top Right of Banner
+    if (pageIdx === 0) {
+      const badgeW = 118
+      const badgeH = 18
+      const badgeX = MARGIN_X + CONTENT_W - badgeW - 12
+      const badgeY = bannerY + bannerH - badgeH - 10
+      ops.push('0.045 0.165 0.420 rg')
+      ops.push('0.129 0.553 1.000 RG')
+      ops.push('0.7 w')
+      ops.push(`${badgeX.toFixed(2)} ${badgeY.toFixed(2)} ${badgeW} ${badgeH} re B`)
+      ops.push('0.62 0.86 1.00 rg')
+      ops.push('BT')
+      ops.push('/F2 7 Tf')
+      ops.push(`${(badgeX + 8).toFixed(2)} ${(badgeY + 6).toFixed(2)} Td`)
+      ops.push('(OFFICIAL AUDITED REPORT) Tj')
+      ops.push('ET')
+    }
+
+    // Header Text inside Banner (offset right of Logo)
+    ops.push('0.62 0.86 1.00 rg')
     ops.push('BT')
-    ops.push(`/F2 8.5 Tf`)
-    ops.push(`${MARGIN_X + 14} ${(bannerY + bannerH - 16).toFixed(2)} Td`)
+    ops.push(`/F2 8 Tf`)
+    ops.push(`${textStartX.toFixed(2)} ${(bannerY + bannerH - 16).toFixed(2)} Td`)
     ops.push(`(EXCELLENCE BUSINESS OPERATING SYSTEM \\(ExBOS\\)  |  ${pdfEscape(String(businessName || 'Enterprise').toUpperCase())}) Tj`)
     ops.push('ET')
 
+    ops.push('1 1 1 rg')
     ops.push('BT')
     ops.push(`/F2 ${pageIdx === 0 ? '14' : '11'} Tf`)
-    ops.push(`${MARGIN_X + 14} ${(bannerY + bannerH - (pageIdx === 0 ? 35 : 32)).toFixed(2)} Td`)
+    ops.push(`${textStartX.toFixed(2)} ${(bannerY + bannerH - (pageIdx === 0 ? 35 : 32)).toFixed(2)} Td`)
     ops.push(`(${pdfEscape(title)}${pageIdx > 0 ? ' (Continued)' : ''}) Tj`)
     ops.push('ET')
 
     if (pageIdx === 0) {
-      ops.push('0.62 0.86 1.00 rg')
+      ops.push('0.78 0.88 0.98 rg')
       ops.push('BT')
       ops.push('/F1 8.5 Tf')
-      ops.push(`${MARGIN_X + 14} ${(bannerY + 11).toFixed(2)} Td`)
+      ops.push(`${textStartX.toFixed(2)} ${(bannerY + 11).toFixed(2)} Td`)
       ops.push(`(Period: ${pdfEscape(period)}   |   Generated: ${pdfEscape(generatedStr)}   |   Total Records: ${safeRows.length}) Tj`)
       ops.push('ET')
     }
@@ -345,15 +391,20 @@ export function buildRealPdfBytes({
       })
     }
 
-    // 7. Page Footer Line
+    // 7. Page Footer Line with Mini ExBOS Logo Seal
     ops.push('0.80 0.84 0.90 RG')
     ops.push('0.6 w')
-    ops.push(`${MARGIN_X} 36 m ${(PAGE_W - MARGIN_X).toFixed(2)} 36 l S`)
+    ops.push(`${MARGIN_X} 38 m ${(PAGE_W - MARGIN_X).toFixed(2)} 38 l S`)
 
-    ops.push('0.35 0.42 0.52 rg')
+    ops.push('q')
+    ops.push(`14 0 0 14 ${MARGIN_X.toFixed(2)} 20 cm`)
+    ops.push('/ImLogo Do')
+    ops.push('Q')
+
+    ops.push('0.30 0.37 0.48 rg')
     ops.push('BT')
-    ops.push('/F1 7.5 Tf')
-    ops.push(`${MARGIN_X} 24 Td`)
+    ops.push('/F2 7.5 Tf')
+    ops.push(`${(MARGIN_X + 20).toFixed(2)} 24 Td`)
     ops.push(`(Verified by Excellence Business Operating System \\(ExBOS\\)  |  ${pdfEscape(businessName)}  |  Page ${pageIdx + 1} of ${totalPages}) Tj`)
     ops.push('ET')
 
@@ -361,10 +412,11 @@ export function buildRealPdfBytes({
   })
 
   // Assemble PDF 1.4 objects
-  // Object 1: Catalog, Object 2: Pages, Object 3: Font Helvetica (/F1), Object 4: Font Helvetica-Bold (/F2)
-  // For each page i (0..totalPages-1): Page object = 5 + i*2, Content stream object = 6 + i*2
+  // Object 1: Catalog, Object 2: Pages, Object 3: Font Helvetica (/F1), Object 4: Font Helvetica-Bold (/F2), Object 5: ExBOS Logo Image XObject (/ImLogo)
+  // For each page i (0..totalPages-1): Page object = 6 + i*2, Content stream object = 7 + i*2
+  const logoBinaryStr = decodeBase64ToBinaryString(EXBOS_LOGO_JPEG_B64)
   const objects = []
-  const pageObjIds = pageStreams.map((_, i) => 5 + i * 2)
+  const pageObjIds = pageStreams.map((_, i) => 6 + i * 2)
 
   objects.push({ id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' })
   objects.push({
@@ -379,13 +431,17 @@ export function buildRealPdfBytes({
     id: 4,
     body: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
   })
+  objects.push({
+    id: 5,
+    body: `<< /Type /XObject /Subtype /Image /Width ${EXBOS_LOGO_WIDTH} /Height ${EXBOS_LOGO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoBinaryStr.length} >>\nstream\n${logoBinaryStr}\nendstream`
+  })
 
   pageStreams.forEach((streamStr, i) => {
-    const pageObjId = 5 + i * 2
-    const contentObjId = 6 + i * 2
+    const pageObjId = 6 + i * 2
+    const contentObjId = 7 + i * 2
     objects.push({
       id: pageObjId,
-      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>`
+      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /ImLogo 5 0 R >> >> /Contents ${contentObjId} 0 R >>`
     })
     objects.push({
       id: contentObjId,

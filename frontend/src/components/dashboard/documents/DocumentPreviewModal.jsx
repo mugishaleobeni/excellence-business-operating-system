@@ -124,17 +124,26 @@ export default function DocumentPreviewModal({
         <div className="overflow-y-auto p-6 sm:p-8 flex-1 space-y-6 bg-gradient-to-b from-white/[0.04] to-transparent">
           {/* Header Section */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-white/15">
-            <div>
-              <span className="text-[10px] font-orbitron font-bold text-[#9EDCFF] uppercase tracking-wider block">
-                {businessInfo.tagline || 'Excellence Business Operating System'}
-              </span>
-              <h2 className="font-orbitron text-xl sm:text-2xl font-extrabold text-white mt-0.5">
-                {businessInfo.businessName || 'ExBOS Enterprise'}
-              </h2>
-              <div className="text-xs text-slate-300 mt-1 space-y-0.5">
-                <p>{businessInfo.address || 'Kigali, Rwanda'}</p>
-                <p>Phone: {businessInfo.phone} | Email: {businessInfo.email}</p>
-                <p className="font-mono text-[#9EDCFF]">Tax ID / TIN: {businessInfo.taxId || 'N/A'}</p>
+            <div className="flex items-start gap-3.5">
+              <div className="w-14 h-14 rounded-2xl bg-[#040D2A] border border-[#218DFF]/40 p-1.5 flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(33,141,255,0.22)]">
+                <img
+                  src={businessInfo.logo || '/logo/exboslogo.png'}
+                  alt="ExBOS Official Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div>
+                <span className="text-[10px] font-orbitron font-bold text-[#9EDCFF] uppercase tracking-wider block">
+                  {businessInfo.tagline || 'Excellence Business Operating System'}
+                </span>
+                <h2 className="font-orbitron text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+                  {businessInfo.businessName || 'ExBOS Enterprise'}
+                </h2>
+                <div className="text-xs text-slate-300 mt-1 space-y-0.5">
+                  <p>{businessInfo.address || 'Kigali, Rwanda'}</p>
+                  <p>Phone: {businessInfo.phone} | Email: {businessInfo.email}</p>
+                  <p className="font-mono text-[#9EDCFF]">Tax ID / TIN: {businessInfo.taxId || 'N/A'}</p>
+                </div>
               </div>
             </div>
 

@@ -157,17 +157,26 @@ export function printBusinessDocument(docItem, businessInfo = {}) {
       <!-- Letterhead Header -->
       <table style="margin-bottom: 24px; border-bottom: 2px solid #0f172a; padding-bottom: 16px;">
         <tr>
-          <td style="vertical-align: top; width: 60%; padding: 0;">
-            <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; margin-bottom: 4px;">
-              ${businessInfo.tagline || 'Excellence Business Operating System'}
-            </div>
-            <h1 style="font-size: 18pt; font-weight: 800; color: #0f172a; margin-bottom: 6px;">
-              ${bName}
-            </h1>
-            <div class="subtext" style="line-height: 1.4;">
-              <div>${bAddress}</div>
-              <div>Phone: ${bPhone} | Email: ${bEmail}</div>
-              <div style="font-weight: 600; color: #334155; margin-top: 2px;">TIN / Tax Number: ${bTaxId}</div>
+          <td style="vertical-align: top; width: 62%; padding: 0;">
+            <div style="display: flex; align-items: flex-start; gap: 14px;">
+              <img
+                src="${businessInfo.logo || '/logo/exboslogo.png'}"
+                alt="ExBOS Official Logo"
+                style="width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #06143d; padding: 5px; border: 1.5px solid #218dff; flex-shrink: 0;"
+              />
+              <div>
+                <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; margin-bottom: 3px;">
+                  ${businessInfo.tagline || 'Excellence Business Operating System (ExBOS)'}
+                </div>
+                <h1 style="font-size: 18pt; font-weight: 800; color: #0f172a; margin: 0 0 5px 0;">
+                  ${bName}
+                </h1>
+                <div class="subtext" style="line-height: 1.4;">
+                  <div>${bAddress}</div>
+                  <div>Phone: ${bPhone} | Email: ${bEmail}</div>
+                  <div style="font-weight: 600; color: #334155; margin-top: 2px;">TIN / Tax Number: ${bTaxId}</div>
+                </div>
+              </div>
             </div>
           </td>
           <td style="vertical-align: top; width: 40%; text-align: right; padding: 0;">
@@ -327,14 +336,23 @@ export function printReportDocument({
       <table style="margin-bottom: 20px; border-bottom: 2px solid #0f172a; padding-bottom: 14px;">
         <tr>
           <td style="vertical-align: top; width: 65%;">
-            <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; margin-bottom: 2px;">
-              Verified Audited Statement
-            </div>
-            <h1 style="font-size: 17pt; font-weight: 800; color: #0f172a;">
-              ${title}
-            </h1>
-            <div style="font-size: 11pt; font-weight: 600; color: #334155; margin-top: 2px;">
-              ${businessName}
+            <div style="display: flex; align-items: center; gap: 14px;">
+              <img
+                src="/logo/exboslogo.png"
+                alt="ExBOS Official Logo"
+                style="width: 54px; height: 54px; object-fit: contain; border-radius: 10px; background: #06143d; padding: 5px; border: 1.5px solid #218dff; flex-shrink: 0;"
+              />
+              <div>
+                <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; margin-bottom: 2px;">
+                  Excellence Business Operating System (ExBOS) · Verified Statement
+                </div>
+                <h1 style="font-size: 17pt; font-weight: 800; color: #0f172a; margin: 0;">
+                  ${title}
+                </h1>
+                <div style="font-size: 11pt; font-weight: 600; color: #334155; margin-top: 2px;">
+                  ${businessName}
+                </div>
+              </div>
             </div>
           </td>
           <td style="vertical-align: top; width: 35%; text-align: right;">

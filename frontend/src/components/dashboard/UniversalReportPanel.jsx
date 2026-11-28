@@ -168,23 +168,32 @@ export default function UniversalReportPanel({
         </div>
       )}
 
-      {/* Header with Title and Architecture badge */}
+      {/* Header with Official ExBOS Brand Logo, Title, and Architecture badge */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-orbitron font-bold text-[#9EDCFF] uppercase tracking-wider">
-              Reports &amp; Audited Intelligence
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#218DFF]/15 text-[#9EDCFF] border border-[#218DFF]/30">
-              {currentArch?.name || 'Architecture'}
-            </span>
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#040D2A] border border-[#218DFF]/40 p-1.5 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(33,141,255,0.2)]">
+            <img
+              src="/logo/exboslogo.png"
+              alt="ExBOS Official Seal"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <h2 className="font-orbitron text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            {normalizedPage}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-            Verified financial breakdown, audit statements, and real-time operational performance.
-          </p>
+          <div>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="text-[10px] font-orbitron font-bold text-[#9EDCFF] uppercase tracking-wider">
+                ExBOS Official Report · {businessName}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#218DFF]/15 text-[#9EDCFF] border border-[#218DFF]/30">
+                {currentArch?.name || 'Architecture'}
+              </span>
+            </div>
+            <h2 className="font-orbitron text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              {normalizedPage}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+              Verified financial breakdown, audit statements, and real-time operational performance.
+            </p>
+          </div>
         </div>
 
         <div>
