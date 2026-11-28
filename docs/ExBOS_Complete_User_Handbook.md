@@ -46,7 +46,7 @@ Before exploring each button on the screen, use this quick Problem-to-Solution g
 | Problem 2: 'My branch manager or cashier changes prices, deletes sales, or adds fake stock.' | Settings -> Branch Management -> Security & Permissions (Sales-Only Cashier Mode) | In 1 click, the Owner selects 'Sales-Only Cashier (HQ Issues Stock)'. ExBOS immediately hides Add Product, Edit Product, Delete Product, and CSV Import for that manager, and locks the Selling Price input at checkout. If a manager left the company, the Owner clicks 'Deactivate' or 'Delete Manager' to cut off their Web and WhatsApp access immediately. |
 | Problem 3: 'I want to give stock from Main HQ to a branch and inspect their stock, low stock, and profit without switching into their branch.' | Settings -> Branch Management -> Tab 2: Branch Stock, Profit & Activity Inspector | The Owner dispatches multiple products from Main HQ to the branch with handover notes, then opens Tab 2 to inspect that branch's live product stock, quantity, cost/retail valuation, low-stock alerts, most-bought products today, chronological action history (with Day, Date & Time), and side-by-side profit comparison graphs filtered by Period and Day of Week (Monday–Sunday). |
 | Problem 4: 'My internet connection dropped while customers are waiting to buy — or I see Failed to Fetch errors.' | Offline-First Reactive Engine & Local Salted SHA-256 Auth/PIN Verifier | When offline, adding a product, recording a sale, logging an expense, opening a cashier shift, or importing CSV updates the screen in 0ms and saves to your device (IndexedDB + localStorage) with zero 'Failed to fetch' errors. Even Owner PIN branch unlock and returning sign-in work offline. Once internet returns, ExBOS syncs everything to MongoDB automatically. |
-| Problem 5: 'I don't know if my sales profit this month is enough to pay my workers' salaries and shop rent.' | Expenses -> Monthly Payroll, Fixed Bills & Live Break-Even Engine | Register your employees' monthly salaries and fixed bills (Shop Rent, Electricity, Water, Internet, Loan Repayments). ExBOS calculates your Total Monthly Fixed Burden and displays a live Break-Even Progress Bar showing whether you are in the Loss Zone or Profitable Zone and how much more sales you need to break even. |
+| Problem 5: 'I don't know if my sales profit this month is enough to pay my workers' salaries and shop rent — or if I can afford to increase an employee's salary and whether their work actually earned their salary.' | Expenses -> Monthly Payroll, Fixed Bills, Break-Even Engine, Salary Raise Simulator & Salary vs. Work Scorecard | Register your employees' monthly salaries and fixed bills (Shop Rent, Electricity, Water, Internet, Loan Repayments). ExBOS evaluates your Rent Burden % and Payroll Burden % against live Gross Profit, simulates any proposed salary increase or new hire (showing exact Extra Monthly & Daily Sales required to fund it), and grades every employee on a Salary vs. Work Scorecard (Sales Count, Active Days Worked, Profit Earned, and Return Multiplier such as 2.5x) to show who truly earned their salary and who qualifies for a raise. |
 | Problem 6: 'Products run out of stock on the shelf without me or my branch manager realizing.' | Automatic Bilingual Out-of-Stock WhatsApp Alerts + Low-Stock Radar | The moment a sale brings any product's stock down to 0 units, ExBOS automatically sends an instant WhatsApp Out-of-Stock Alert (in English or Kinyarwanda) to BOTH the Business Owner and the assigned Branch Manager. |
 | Problem 7: 'RRA tax filing arrives and I have multiple branches — some using HQ's TIN and some with their own branch TIN.' | Reports / Settings -> RRA Tax & VAT Compliance Center | Turn on RRA Tax Tracking to automatically split 18% VAT on every sale and purchase, record Customer TIN and EBM Invoice Numbers, choose 'Inherit Main HQ TIN' or 'Separate Branch TIN' per branch, view per-branch tax breakdowns, and export RRA-ready Excel/CSV declarations. |
 | Problem 8: 'Customers take goods on credit (dette) and delay paying back.' | Customers -> Unpaid Customers & 1-Click WhatsApp Reminders | ExBOS lists every customer with an outstanding balance and lets you send a polite, itemized WhatsApp payment reminder with 1 click, or record partial debt settlements that automatically update your cash flow. |
@@ -195,17 +195,37 @@ Step-by-Step: How to Open & Close a Cashier Shift (Daily Z-Report):
 
 • Suppliers Module: Tracks all vendors, their phone numbers, what products they supply, and any unpaid supplier invoices.
 
-### 5.5 Module 6: Expenses, Monthly Payroll, Rent & Live Break-Even Engine
+### 5.5 Module 6: Expenses, Monthly Payroll, Rent, Salary Raise Simulator & Salary vs. Work Scorecard
 
-The Expenses module manages both daily variable expenses (transport, packaging, repairs) AND your fixed monthly commitments:
+The Expenses module manages both daily variable expenses (transport, packaging, repairs) AND your fixed monthly commitments, affordability diagnostics, salary raise simulations, and staff productivity measurement:
 
 1. Daily Expense: Click '+ New Expense', enter title, category, amount (RWF), and payment method. (If a branch has a Max Single Expense Limit set by Main HQ, expenses above that cap are blocked for Branch Managers.)
 
-2. Employee Payroll Tab: Click '+ Add Employee', enter the staff member's name, role (e.g., Cashier), phone, monthly salary (RWF), and pay day. Click 'Pay Salary' to record full or partial salary payments — ExBOS tracks Paid vs. Remaining Owed for the month and logs the expense automatically.
+2. Expense & Salary Affordability Diagnostic Strip ('Can My Income Handle My Rent & Salaries?'): Right below the Break-Even progress bar, ExBOS evaluates three live health indicators against your Month-to-Date Gross Profit:
 
-3. Monthly Fixed Bills Tab: Click '+ Add Fixed Bill' to register Shop Rent, Electricity & Water, Internet, Security, or Loan Repayments.
+  - Rent & Fixed Bills Burden (% of Gross Profit): Marks your rent and bills as 'Safe & Covered' (<= 25% of profit), 'Heavy Burden' (26%–45%), or 'Over-Burdened' (> 45% or exceeding monthly profit).
 
-4. Live Monthly Break-Even Engine: At the top of the panel, ExBOS compares your Month-to-Date Gross Profit against your Total Monthly Fixed Costs + Variable Expenses, showing your Break-Even Progress % and the exact sales still needed to cross from the Loss Zone into the Profitable Zone.
+  - Payroll & Salaries Burden (% of Gross Profit): Marks your total staff salaries as 'Healthy Payroll' (<= 35% of profit), 'Tight Payroll' (36%–55%), or 'Over-Extended' (> 55%).
+
+  - Safe Salary Raise Capacity: Calculates the maximum additional monthly salary (+X RWF/mo) your business can safely add right now while preserving a 30% owner profit safety reserve.
+
+3. Sub-Tab 1 — Employees & Salaries: Click '+ Add Employee' to register a staff member's name, role, phone, and monthly salary (RWF). Each employee card displays a live 'Work Return: X.Xx' badge showing how many times their work has earned back their salary this month, plus 'Pay Salary' (full or partial payment) and 'Adjust Salary' (to edit or increase their monthly salary).
+
+4. Sub-Tab 2 — Rent & Fixed Bills: Click '+ Add Rent / Bill' to register Shop Rent, Electricity & Water, Internet, Security, Taxes, or Loan Repayments, and click 'Pay Bill' or 'Edit Bill' anytime.
+
+5. Sub-Tab 3 — Salary Raise & New Expense Affordability Simulator: Before agreeing to add money to an employee's salary or hiring a new worker, open this tab:
+
+  - Select an existing employee (or '+ New Employee Hire / New Monthly Expense') and enter the 'Additional Monthly Money to Add (RWF)' (for example, +30,000 RWF).
+
+  - ExBOS immediately displays: (a) Salary Before -> After, (b) Net Monthly Profit Impact (Before -> After), (c) Extra Monthly Sales Required to Earn It (based on your real profit margin %), and (d) Extra Daily Sales Target (+X RWF/day) required from staff work.
+
+  - If approved, click 'Apply New Salary' to update the employee's monthly salary commitment in 1 click (works both online and offline).
+
+6. Sub-Tab 4 — Staff & Branch Salary vs. Work & Profit Scorecard: Measures whether each employee's actual monthly work earned the salary you pay them:
+
+  - Displays each employee's assigned branch, Monthly Salary, Sales Count, Active Days Worked, Gross Profit Earned for the business, and Salary Return Multiplier (Profit Earned / Monthly Salary).
+
+  - Grades each employee as 'Earned Salary + Raise Eligible' (>= 2.5x salary generated in profit, with a recommended safe performance raise pool), 'Salary Earned & Covered' (1.0x–2.49x), or 'Salary Not Yet Earned' (< 1.0x, showing the exact profit deficit), plus a 1-click 'Simulate Raise' button.
 
 ### 5.6 Module 7: Reports & RRA Tax / VAT Compliance Center
 
@@ -247,11 +267,13 @@ TAB 1: Manage Branches, Managers & Stock Dispatch
 
 • Multi-Item Stock Dispatch from Main HQ: Click the Package icon on any branch card to select multiple Main HQ products, add quantities to a Dispatch Batch with a handover note, and transfer stock atomically while logging the handover history.
 
-TAB 2: Branch Stock, Profit & Activity Inspector (Zero Branch-Switching Required)
+TAB 2: Branch Stock, Profit & Activity Inspector (Zero Branch-Switching & Zero Horizontal Scroll on Mobile)
 
-• Compare All Branches Mode: View the company-wide summary strip (#1 Most Profitable Branch, Total Company Net Profit, Total Stock Valuation, Low-Stock Alerts), the visual Branch Performance Comparison Bar Graph (switchable by Net Profit, Sales Revenue, Stock Valuation, or Units Sold), side-by-side branch comparison cards, and the Cross-Branch Top Products Matrix.
+• Zero-Scroll Mobile Layout: On mobile phones, the Branch Selector renders as a clean 2-column grid (no sideways scrolling), Period and Day of Week render as labeled dropdowns, KPI cards render in a compact 2x2 grid, and sub-views are organized into a 3-tab segmented switcher with 8-item-per-page pagination.
 
-• Single-Branch Deep Inspector Mode: Click any branch pill (or 'Inspect Deep') to view that branch's 4 KPI cards, Most Bought Products leaderboard, full Branch Product Stock & Valuation Ledger (filterable by All, Low Stock, Out of Stock, Top Performers), and the Chronological Action & Activity History Timeline showing exact Day of Week, Date, Time, Actor, and Action.
+• Compare All Branches Mode (3 Sub-Tabs — Comparison Graph | Branch Cards | Top Products): View the company-wide summary strip (#1 Most Profitable Branch, Total Company Net Profit, Total Stock Valuation, Low-Stock Alerts), the visual Branch Performance Comparison Bar Graph (switchable by Net Profit, Sales Revenue, Stock Valuation, or Units Sold), side-by-side branch comparison cards (each featuring an expandable 'View Top 5 / Top 10 / All Sold Products' drawer under #1 Best Product), and the Cross-Branch Top Products Matrix.
+
+• Single-Branch Deep Inspector Mode (3 Sub-Tabs — Branch Stock | Most Bought | Action History): Click any branch button (or 'Inspect Deep') to view that branch's 4 KPI cards, full Branch Product Stock & Valuation Ledger (filterable by All, Low Stock, Out of Stock, Top Performers, paginated 8 per page), Most Bought Products leaderboard (switchable between Top 5, Top 10, and All Sold), and the Chronological Action & Activity History Timeline showing exact Day of Week, Date, Time, Actor, and Action.
 
 • Combined Time Period & Day-of-Week Filters: Filter everything by 'Today', 'Last 7 Days', 'This Month', or 'All Time' AND by specific days of the week ('All Days', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday').
 
