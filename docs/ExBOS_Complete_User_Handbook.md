@@ -24,6 +24,18 @@ Across Africa and emerging markets, more than 70% of small and medium businesses
 
 ExBOS replaces scattered paper books, complex spreadsheets, and fragile POS tools with one unified, offline-capable command center that works on any phone, tablet, or computer — and connects directly with WhatsApp.
 
+![Figure 1.1 (Desktop View) — EXCELLENCE Business Operating System (ExBOS) Public Platform in English](handbook_screenshots/01_public_landing_desktop_en.png)
+*Figure 1.1 (Desktop View) — EXCELLENCE Business Operating System (ExBOS) Public Platform in English*
+
+![Figure 1.2 (Desktop View) — ExBOS Complete Bilingual Interface in Ikinyarwanda (KIN)](handbook_screenshots/02_public_landing_desktop_rw.png)
+*Figure 1.2 (Desktop View) — ExBOS Complete Bilingual Interface in Ikinyarwanda (KIN)*
+
+![Figure 1.3 (Desktop View) — Secure Business Owner & Branch Manager Sign-In Portal](handbook_screenshots/03_signin_desktop.png)
+*Figure 1.3 (Desktop View) — Secure Business Owner & Branch Manager Sign-In Portal*
+
+![Figure 1.4 (Mobile Responsive View) — ExBOS Mobile Sign-In Screen on Smartphone](handbook_screenshots/04_signin_mobile.png)
+*Figure 1.4 (Mobile Responsive View) — ExBOS Mobile Sign-In Screen on Smartphone*
+
 ### 1.2 Who Uses ExBOS Inside a Company?
 
 | User Role | Primary Responsibility | What They Can Access in ExBOS |
@@ -68,6 +80,9 @@ When you register or configure your business in ExBOS, the dashboard adapts its 
 | 05 · Food & Hospitality (Restaurants, Bars & Hotels) | Restaurants, cafes, bars, lodges, guesthouses, and hotels. | Menu Items & Recipe Ingredient Costing, Kitchen & Bar Orders, Dining Tables, Hotel Rooms & Guest Check-In/Folio Billing, Ingredients Stock, and Daily Food/Beverage Margin. |
 | 06 · Hybrid Business (Multi-Activity Enterprise) | Businesses combining two or more activities (e.g., an Electronics Shop that both sells phones AND runs a repair service workshop). | Unified Hybrid Catalog (Products + Services), Mixed Sales Checkout Drawer, Cross-Activity Profit Breakdown, and Consolidated Multi-Branch Financial Intelligence. |
 
+![Figure 3.1 (Desktop View) — ExBOS Business Registration & 6 Specialized Architecture Selector](handbook_screenshots/05_register_architectures_desktop.png)
+*Figure 3.1 (Desktop View) — ExBOS Business Registration & 6 Specialized Architecture Selector*
+
 ---
 
 ## PART 4 — COMPLETE TOUR OF THE ExBOS DASHBOARD & OVERVIEW CARDS
@@ -109,6 +124,18 @@ When you open 'Overview' (the home screen of your dashboard), ExBOS presents you
 | Panel C: Multi-Branch Performance & Activity Pulse Heatmap | GitHub-style daily activity grid + Best Performing Branch trophy + 4-tab view (Both, Pulse Grid, Revenue Bars, Profit & Margin Table). | Lets the Business Owner see which days of the year had the highest sales intensity and which branch leads the company. |
 | Panel D: Recent Executions & Quick Action Strip | Latest sales, purchases, and expenses + 1-click '+ New Sale', '+ New Product', '+ New Purchase', '+ New Expense' buttons. | Allows immediate transaction entry right from the Overview screen. |
 
+![Figure 4.1 (Desktop View) — ExBOS Live Dashboard Overview, 6 Executive KPI Cards & Top Navigation Bar](handbook_screenshots/06_dashboard_overview_desktop.png)
+*Figure 4.1 (Desktop View) — ExBOS Live Dashboard Overview, 6 Executive KPI Cards & Top Navigation Bar*
+
+![Figure 4.2 (Mobile Responsive View) — ExBOS Dashboard Overview & KPI Cards on Mobile Phone](handbook_screenshots/07_dashboard_overview_mobile.png)
+*Figure 4.2 (Mobile Responsive View) — ExBOS Dashboard Overview & KPI Cards on Mobile Phone*
+
+![Figure 4.3 (Desktop View) — Cash Flow Curve Chart Comparing Money In vs. Money Out](handbook_screenshots/08_cash_flow_curve_desktop.png)
+*Figure 4.3 (Desktop View) — Cash Flow Curve Chart Comparing Money In vs. Money Out*
+
+![Figure 4.4 (Mobile Responsive View) — Mobile Cash Flow Curve & Recent Executions Feed](handbook_screenshots/09_cash_flow_curve_mobile.png)
+*Figure 4.4 (Mobile Responsive View) — Mobile Cash Flow Curve & Recent Executions Feed*
+
 ---
 
 ## PART 5 — STEP-BY-STEP USER GUIDE FOR EVERY DASHBOARD MODULE
@@ -149,6 +176,18 @@ Step-by-Step: How to Delete or Edit a Product:
 
 2. Click the Delete (trash) icon and confirm in the popup dialog to permanently remove the product from all catalog buckets.
 
+![Figure 5.1 (Desktop View) — Products & Stock Inventory Table with Live Valuation & Status Badges](handbook_screenshots/10_products_table_desktop.png)
+*Figure 5.1 (Desktop View) — Products & Stock Inventory Table with Live Valuation & Status Badges*
+
+![Figure 5.2 (Mobile Responsive View) — Zero-Horizontal-Scroll Mobile Product Cards & Live Search](handbook_screenshots/11_products_cards_mobile.png)
+*Figure 5.2 (Mobile Responsive View) — Zero-Horizontal-Scroll Mobile Product Cards & Live Search*
+
+![Figure 5.3 (Desktop View) — Add New Product Modal with Cost, Selling Price & Low-Stock Threshold](handbook_screenshots/12_add_product_modal_desktop.png)
+*Figure 5.3 (Desktop View) — Add New Product Modal with Cost, Selling Price & Low-Stock Threshold*
+
+![Figure 5.4 (Mobile Responsive View) — Add New Product & Inline Category Creation on Mobile](handbook_screenshots/13_add_product_modal_mobile.png)
+*Figure 5.4 (Mobile Responsive View) — Add New Product & Inline Category Creation on Mobile*
+
 ### 5.2 Module 2: Sales, Cashier Shifts & Thermal POS Receipts
 
 Step-by-Step: How to Record a Sale:
@@ -178,6 +217,12 @@ Step-by-Step: How to Open & Close a Cashier Shift (Daily Z-Report):
 3. At closing time, count the physical cash in your drawer, enter 'Actual Counted Cash in Drawer (RWF)', and click 'Close Shift'.
 
 4. ExBOS compares Counted Cash against Expected Cash (Opening Float + Cash Sales - Cash Expenses), prints an 80mm Z-Report, and silently alerts the Business Owner on WhatsApp if there is a cash shortage.
+
+![Figure 5.5 (Desktop View) — Sales Ledger, Revenue Summary & Transaction Actions](handbook_screenshots/14_sales_ledger_desktop.png)
+*Figure 5.5 (Desktop View) — Sales Ledger, Revenue Summary & Transaction Actions*
+
+![Figure 5.6 (Desktop View) — Record New Sale Modal with Automatic Stock Deduction & Payment Tracking](handbook_screenshots/15_record_sale_modal_desktop.png)
+*Figure 5.6 (Desktop View) — Record New Sale Modal with Automatic Stock Deduction & Payment Tracking*
 
 ### 5.3 Module 3: Purchases, Stock Receiving & Purchase Returns
 
@@ -241,6 +286,9 @@ The Expenses module manages both daily variable expenses (transport, packaging, 
 
   4. View live Output VAT (on sales), Input VAT (on purchases), Net VAT Payable to RRA, and the Per-Branch Tax Breakdown table, and click 'Export RRA Excel / CSV' for tax filing.
 
+![Figure 5.7 (Desktop View) — Executive Profit & Loss (P&L) Statement & Financial Breakdown](handbook_screenshots/16_profit_and_loss_report_desktop.png)
+*Figure 5.7 (Desktop View) — Executive Profit & Loss (P&L) Statement & Financial Breakdown*
+
 ### 5.7 Module 8: Settings & Multi-Branch Executive Control Center
 
 Open Settings -> Branch Management to control all locations and managers from two dedicated tabs:
@@ -276,5 +324,11 @@ TAB 2: Branch Stock, Profit & Activity Inspector (Zero Branch-Switching & Zero H
 • Single-Branch Deep Inspector Mode (3 Sub-Tabs — Branch Stock | Most Bought | Action History): Click any branch button (or 'Inspect Deep') to view that branch's 4 KPI cards, full Branch Product Stock & Valuation Ledger (filterable by All, Low Stock, Out of Stock, Top Performers, paginated 8 per page), Most Bought Products leaderboard (switchable between Top 5, Top 10, and All Sold), and the Chronological Action & Activity History Timeline showing exact Day of Week, Date, Time, Actor, and Action.
 
 • Combined Time Period & Day-of-Week Filters: Filter everything by 'Today', 'Last 7 Days', 'This Month', or 'All Time' AND by specific days of the week ('All Days', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday').
+
+![Figure 5.8 (Desktop View) — Multi-Branch Performance Pulse Heatmap & Executive Branch Control](handbook_screenshots/17_multi_branch_center_desktop.png)
+*Figure 5.8 (Desktop View) — Multi-Branch Performance Pulse Heatmap & Executive Branch Control*
+
+![Figure 5.9 (Desktop View) — Workspace Settings, Security & Account Administration](handbook_screenshots/18_settings_administration_desktop.png)
+*Figure 5.9 (Desktop View) — Workspace Settings, Security & Account Administration*
 
 ---

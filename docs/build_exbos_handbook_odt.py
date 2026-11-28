@@ -6,14 +6,29 @@ User Handbook for EXCELLENCE Business Operating System (ExBOS):
   - /home/engineer/ExBos/docs/ExBOS_Complete_User_Handbook.md
 """
 
+import struct
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 DOCS_DIR = Path("/home/engineer/ExBos/docs")
+SHOTS_DIR = DOCS_DIR / "handbook_screenshots"
 ODT_PATH = DOCS_DIR / "ExBOS_Complete_User_Handbook.odt"
 MD_PATH = DOCS_DIR / "ExBOS_Complete_User_Handbook.md"
+
+
+def get_png_dimensions(png_path: Path) -> tuple[int, int]:
+    """Read (width_px, height_px) from a PNG header."""
+    try:
+        with open(png_path, "rb") as f:
+            head = f.read(24)
+            if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+                w, h = struct.unpack(">II", head[16:24])
+                return max(1, w), max(1, h)
+    except Exception:
+        pass
+    return 1280, 760
 
 
 HANDBOOK_SECTIONS = [
@@ -34,6 +49,28 @@ HANDBOOK_SECTIONS = [
                     "3. Unrecorded customer debts (credit sales forgotten in paper notebooks) and untracked fixed monthly obligations (employee salaries, shop rent, electricity, loan repayments).",
                     "4. Internet blackouts that freeze traditional cloud POS systems and cause lost sales.",
                     "ExBOS replaces scattered paper books, complex spreadsheets, and fragile POS tools with one unified, offline-capable command center that works on any phone, tablet, or computer — and connects directly with WhatsApp."
+                ],
+                "images": [
+                    {
+                        "file": "01_public_landing_desktop_en.png",
+                        "mode": "desktop",
+                        "caption": "Figure 1.1 (Desktop View) — EXCELLENCE Business Operating System (ExBOS) Public Platform in English"
+                    },
+                    {
+                        "file": "02_public_landing_desktop_rw.png",
+                        "mode": "desktop",
+                        "caption": "Figure 1.2 (Desktop View) — ExBOS Complete Bilingual Interface in Ikinyarwanda (KIN)"
+                    },
+                    {
+                        "file": "03_signin_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 1.3 (Desktop View) — Secure Business Owner & Branch Manager Sign-In Portal"
+                    },
+                    {
+                        "file": "04_signin_mobile.png",
+                        "mode": "mobile",
+                        "caption": "Figure 1.4 (Mobile Responsive View) — ExBOS Mobile Sign-In Screen on Smartphone"
+                    },
                 ],
             },
             {
@@ -162,6 +199,13 @@ HANDBOOK_SECTIONS = [
                         ],
                     ],
                 },
+                "images": [
+                    {
+                        "file": "05_register_architectures_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 3.1 (Desktop View) — ExBOS Business Registration & 6 Specialized Architecture Selector"
+                    },
+                ],
             }
         ],
     },
@@ -244,6 +288,28 @@ HANDBOOK_SECTIONS = [
                         ],
                     ],
                 },
+                "images": [
+                    {
+                        "file": "06_dashboard_overview_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 4.1 (Desktop View) — ExBOS Live Dashboard Overview, 6 Executive KPI Cards & Top Navigation Bar"
+                    },
+                    {
+                        "file": "07_dashboard_overview_mobile.png",
+                        "mode": "mobile",
+                        "caption": "Figure 4.2 (Mobile Responsive View) — ExBOS Dashboard Overview & KPI Cards on Mobile Phone"
+                    },
+                    {
+                        "file": "08_cash_flow_curve_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 4.3 (Desktop View) — Cash Flow Curve Chart Comparing Money In vs. Money Out"
+                    },
+                    {
+                        "file": "09_cash_flow_curve_mobile.png",
+                        "mode": "mobile",
+                        "caption": "Figure 4.4 (Mobile Responsive View) — Mobile Cash Flow Curve & Recent Executions Feed"
+                    },
+                ],
             },
         ],
     },
@@ -273,6 +339,28 @@ HANDBOOK_SECTIONS = [
                     "1. Click the Edit (pencil) icon on any product row/card to update its price, stock, or details.",
                     "2. Click the Delete (trash) icon and confirm in the popup dialog to permanently remove the product from all catalog buckets."
                 ],
+                "images": [
+                    {
+                        "file": "10_products_table_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.1 (Desktop View) — Products & Stock Inventory Table with Live Valuation & Status Badges"
+                    },
+                    {
+                        "file": "11_products_cards_mobile.png",
+                        "mode": "mobile",
+                        "caption": "Figure 5.2 (Mobile Responsive View) — Zero-Horizontal-Scroll Mobile Product Cards & Live Search"
+                    },
+                    {
+                        "file": "12_add_product_modal_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.3 (Desktop View) — Add New Product Modal with Cost, Selling Price & Low-Stock Threshold"
+                    },
+                    {
+                        "file": "13_add_product_modal_mobile.png",
+                        "mode": "mobile",
+                        "caption": "Figure 5.4 (Mobile Responsive View) — Add New Product & Inline Category Creation on Mobile"
+                    },
+                ],
             },
             {
                 "heading": "5.2 Module 2: Sales, Cashier Shifts & Thermal POS Receipts",
@@ -291,6 +379,18 @@ HANDBOOK_SECTIONS = [
                     "2. At the start of the day, enter your Opening Drawer Float (RWF) and click 'Open Shift'.",
                     "3. At closing time, count the physical cash in your drawer, enter 'Actual Counted Cash in Drawer (RWF)', and click 'Close Shift'.",
                     "4. ExBOS compares Counted Cash against Expected Cash (Opening Float + Cash Sales - Cash Expenses), prints an 80mm Z-Report, and silently alerts the Business Owner on WhatsApp if there is a cash shortage."
+                ],
+                "images": [
+                    {
+                        "file": "14_sales_ledger_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.5 (Desktop View) — Sales Ledger, Revenue Summary & Transaction Actions"
+                    },
+                    {
+                        "file": "15_record_sale_modal_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.6 (Desktop View) — Record New Sale Modal with Automatic Stock Deduction & Payment Tracking"
+                    },
                 ],
             },
             {
@@ -339,6 +439,13 @@ HANDBOOK_SECTIONS = [
                     "  3. Multi-Branch TIN Modes: Choose 'Inherit Main HQ TIN' (all branches report under one company TIN) or 'Separate Branch TIN' (assign individual TINs to specific branches).",
                     "  4. View live Output VAT (on sales), Input VAT (on purchases), Net VAT Payable to RRA, and the Per-Branch Tax Breakdown table, and click 'Export RRA Excel / CSV' for tax filing."
                 ],
+                "images": [
+                    {
+                        "file": "16_profit_and_loss_report_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.7 (Desktop View) — Executive Profit & Loss (P&L) Statement & Financial Breakdown"
+                    },
+                ],
             },
             {
                 "heading": "5.7 Module 8: Settings & Multi-Branch Executive Control Center",
@@ -360,6 +467,18 @@ HANDBOOK_SECTIONS = [
                     "• Compare All Branches Mode (3 Sub-Tabs — Comparison Graph | Branch Cards | Top Products): View the company-wide summary strip (#1 Most Profitable Branch, Total Company Net Profit, Total Stock Valuation, Low-Stock Alerts), the visual Branch Performance Comparison Bar Graph (switchable by Net Profit, Sales Revenue, Stock Valuation, or Units Sold), side-by-side branch comparison cards (each featuring an expandable 'View Top 5 / Top 10 / All Sold Products' drawer under #1 Best Product), and the Cross-Branch Top Products Matrix.",
                     "• Single-Branch Deep Inspector Mode (3 Sub-Tabs — Branch Stock | Most Bought | Action History): Click any branch button (or 'Inspect Deep') to view that branch's 4 KPI cards, full Branch Product Stock & Valuation Ledger (filterable by All, Low Stock, Out of Stock, Top Performers, paginated 8 per page), Most Bought Products leaderboard (switchable between Top 5, Top 10, and All Sold), and the Chronological Action & Activity History Timeline showing exact Day of Week, Date, Time, Actor, and Action.",
                     "• Combined Time Period & Day-of-Week Filters: Filter everything by 'Today', 'Last 7 Days', 'This Month', or 'All Time' AND by specific days of the week ('All Days', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')."
+                ],
+                "images": [
+                    {
+                        "file": "17_multi_branch_center_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.8 (Desktop View) — Multi-Branch Performance Pulse Heatmap & Executive Branch Control"
+                    },
+                    {
+                        "file": "18_settings_administration_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.9 (Desktop View) — Workspace Settings, Security & Account Administration"
+                    },
                 ],
             },
         ],
@@ -397,6 +516,10 @@ def build_markdown() -> str:
                 for row in tbl["rows"]:
                     lines.append("| " + " | ".join(r.replace("\n", " ") for r in row) + " |")
                 lines.append("")
+            for img in blk.get("images", []):
+                lines.append(f"![{img['caption']}](handbook_screenshots/{img['file']})")
+                lines.append(f"*{img['caption']}*")
+                lines.append("")
         lines.append("---")
         lines.append("")
     return "\n".join(lines)
@@ -405,12 +528,29 @@ def build_markdown() -> str:
 def build_odt(output_path: Path):
     mimetype = "application/vnd.oasis.opendocument.text"
 
-    manifest_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    embedded_images: list[tuple[str, Path]] = []
+    seen_files: set[str] = set()
+    for sec in HANDBOOK_SECTIONS:
+        for blk in sec["blocks"]:
+            for img in blk.get("images", []):
+                fname = img["file"]
+                fpath = SHOTS_DIR / fname
+                if fpath.exists() and fname not in seen_files:
+                    seen_files.add(fname)
+                    embedded_images.append((fname, fpath))
+
+    manifest_img_entries = "\n".join(
+        f'  <manifest:file-entry manifest:full-path="Pictures/{fname}" manifest:media-type="image/png"/>'
+        for fname, _ in embedded_images
+    )
+
+    manifest_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
   <manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.text"/>
   <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
   <manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
   <manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>
+{manifest_img_entries}
 </manifest:manifest>
 """
 
@@ -514,12 +654,42 @@ def build_odt(output_path: Path):
                 body_parts.append("</table:table>")
                 body_parts.append('<text:p text:style-name="BodyPara"/>')
 
+            for img_idx, img in enumerate(blk.get("images", []), start=1):
+                fname = img["file"]
+                fpath = SHOTS_DIR / fname
+                if not fpath.exists():
+                    continue
+                px_w, px_h = get_png_dimensions(fpath)
+                is_mobile = img.get("mode") == "mobile" or px_w <= 600
+                width_cm = 7.4 if is_mobile else 16.2
+                height_cm = round(width_cm * (px_h / max(1.0, float(px_w))), 2)
+                if height_cm > 18.5:
+                    scale = 18.5 / height_cm
+                    height_cm = 18.5
+                    width_cm = round(width_cm * scale, 2)
+                frame_name = f"Screenshot_{fname}_{img_idx}"
+                body_parts.append(
+                    '<text:p text:style-name="ImagePara">'
+                    f'<draw:frame draw:style-name="ScreenshotFrame" draw:name="{escape(frame_name)}" '
+                    f'text:anchor-type="as-char" svg:width="{width_cm}cm" svg:height="{height_cm}cm">'
+                    f'<draw:image xlink:href="Pictures/{escape(fname)}" xlink:type="simple" '
+                    'xlink:show="embed" xlink:actuate="onLoad"/>'
+                    "</draw:frame>"
+                    "</text:p>"
+                )
+                body_parts.append(
+                    f'<text:p text:style-name="CaptionPara">{escape(img["caption"])}</text:p>'
+                )
+
     content_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content
   xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
   xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
   xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
   xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+  xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
   xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
   office:version="1.2">
   <office:automatic-styles>
@@ -576,6 +746,16 @@ def build_odt(output_path: Path):
     <style:style style:name="TableCellText" style:family="paragraph">
       <style:text-properties fo:font-size="9.5pt" fo:color="#1E293B"/>
     </style:style>
+    <style:style style:name="ImagePara" style:family="paragraph">
+      <style:paragraph-properties fo:margin-top="0.35cm" fo:margin-bottom="0.1cm" fo:text-align="center" fo:keep-with-next="always"/>
+    </style:style>
+    <style:style style:name="CaptionPara" style:family="paragraph">
+      <style:paragraph-properties fo:margin-top="0.05cm" fo:margin-bottom="0.4cm" fo:text-align="center"/>
+      <style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:font-weight="bold" fo:color="#0A2786"/>
+    </style:style>
+    <style:style style:name="ScreenshotFrame" style:family="graphic">
+      <style:graphic-properties fo:border="1pt solid #218DFF" fo:padding="0.08cm" fo:background-color="#03091F" style:vertical-pos="top" style:vertical-rel="baseline"/>
+    </style:style>
   </office:automatic-styles>
   <office:body>
     <office:text>
@@ -593,6 +773,8 @@ def build_odt(output_path: Path):
         zf.writestr("meta.xml", meta_xml, compress_type=zipfile.ZIP_DEFLATED)
         zf.writestr("styles.xml", styles_xml, compress_type=zipfile.ZIP_DEFLATED)
         zf.writestr("content.xml", content_xml, compress_type=zipfile.ZIP_DEFLATED)
+        for fname, fpath in embedded_images:
+            zf.write(fpath, arcname=f"Pictures/{fname}", compress_type=zipfile.ZIP_STORED)
 
 
 if __name__ == "__main__":
