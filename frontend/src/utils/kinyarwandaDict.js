@@ -1480,7 +1480,48 @@ export const KINYARWANDA_DICT = {
   'day of week': 'Umunsi w\'Icyumweru',
   'top 5': '5 bya Mbere',
   'top 10': '10 bya Mbere',
-  'all sold': 'Ibyagurishijwe Byose'
+  'all sold': 'Ibyagurishijwe Byose',
+  'rent & fixed bills burden': 'Uburemere bw\'Ubukode na Fagitire Zihoraho',
+  'payroll & salaries burden': 'Uburemere bw\'Imishahara y\'Abakozi',
+  'safe salary raise capacity': 'Ubushobozi bwo Kongera Umushahara Nta Ngorane',
+  'no rent recorded': 'Nta Bukode Bwanditse',
+  'safe & covered': 'Bitekanye kandi Byishyuwe n\'Inyungu',
+  'heavy burden': 'Biremereye Inyungu',
+  'over-burdened': 'Birenze Ubushobozi bw\'Inyungu',
+  'no payroll recorded': 'Nta Mishahara Yanditse',
+  'healthy payroll': 'Imishahara Iringaniye',
+  'tight payroll': 'Imishahara Iremereye Inyungu',
+  'over-extended': 'Imishahara Irenze Inyungu',
+  '0 rwf (increase sales first)': '0 RWF (Banza Wongere Ibyagurishijwe)',
+  'salary raise simulator': 'Isuzuma ryo Kongera Umushahara',
+  'salary vs. work scorecard': 'Isuzuma ry\'Umushahara n\'Umusaruro w\'Akazi',
+  'salary increase & new expense affordability simulator': 'Isuzuma ry\'Ubushobozi bwo Kongera Umushahara cyangwa Igikoreshwa Gishya',
+  'test whether your monthly profit can handle adding money to an employee\'s salary (or hiring a new staff member) and see the exact sales required to earn it.': 'Suzuma niba inyungu yawe y\'ukwezi ishobora kwishyura inyongera ku mushahara w\'umukozi (cyangwa guha akazi umukozi mushya) kandi urebe ingano y\'igurisha rikenewe kugira ngo ayo mafaranga aboneke.',
+  'affordable within safe profit reserve': 'Birashoboka mu Bwizigame bw\'Inyungu Bizewe',
+  'covered by profit (reduces owner buffer)': 'Inyungu Irabyishyura (Bigabanya Ubwizigame)',
+  'exceeds current monthly profit': 'Birenze Inyungu y\'Ukwezi Ihari',
+  'select employee or new expense to investigate': 'Hitamo Umukozi cyangwa Igikoreshwa Gishya Bigenzurwa',
+  '+ new employee hire / new monthly expense': '+ Umukozi Mushya / Igikoreshwa Gishya cya Buri Kwezi',
+  'additional monthly money to add (rwf)': 'Amafaranga Yiyongeraho Buri Kwezi (RWF)',
+  'salary before → after': 'Umushahara Mbere → Nyuma',
+  'proposed monthly cost': 'Ikiguzi cya Buri Kwezi Giteganyijwe',
+  'net monthly profit impact': 'Ingaruka ku Nyungu Nyayo y\'Ukwezi',
+  'business remains profitable': 'Ubucuruzi buzakomeza kubona inyungu',
+  'extra monthly sales to earn it': 'Igurisha Ryiyongeraho mu Kwezi ngo Ayo Mafaranga Aboneke',
+  'extra daily sales target': 'Intego y\'Igurisha Ryiyongeraho Buri Munsi',
+  'required from staff work each day': 'Bikenewe mu kazi k\'abakozi buri munsi',
+  'updating salary...': 'Guhindura Umushahara...',
+  'update amount': 'Hindura Amafaranga',
+  'adjust salary': 'Hindura Umushahara',
+  'edit bill': 'Hindura Fagitire',
+  'simulate raise': 'Suzuma Inyongera',
+  'monthly salary': 'Umushahara w\'Ukwezi',
+  'profit earned': 'Inyungu Yinjijwe',
+  'salary return': 'Umusaruro w\'Umushahara',
+  'salary not yet earned': 'Umushahara Nturavamo',
+  'earned salary + raise eligible': 'Yinjije Umushahara + Akwiriye Inyongera',
+  'salary earned & covered': 'Umushahara Wose Wawukoreye',
+  'no employees on payroll yet. click "add employee" to measure their monthly work and profit against their salary.': 'Nta bakozi barashyirwa ku rutonde rw\'imishahara. Kanda "Ongeramo Umukozi" kugira ngo upime akazi n\'inyungu binjiza ugereranyije n\'umushahara wabo.'
 }
 
 const DYNAMIC_PATTERNS = [
@@ -1643,6 +1684,30 @@ const DYNAMIC_PATTERNS = [
   {
     regex: /^Hide Top Sold Products \((\d+)\)$/i,
     replace: (_, n) => `Hisha Ibicuruzwa Byagurishijwe Cyane (${n})`
+  },
+  {
+    regex: /^Employees & Salaries \((\d+)\)$/i,
+    replace: (_, n) => `Abakozi n'Imishahara (${n})`
+  },
+  {
+    regex: /^Rent & Fixed Bills \((\d+)\)$/i,
+    replace: (_, n) => `Ubukode na Fagitire Zihoraho (${n})`
+  },
+  {
+    regex: /^Work Return:\s*(.+)$/i,
+    replace: (_, val) => `Umusaruro w'Akazi: ${val}`
+  },
+  {
+    regex: /^Apply New Salary \((.+)\)$/i,
+    replace: (_, val) => `Emeza Umushahara Mushya (${val})`
+  },
+  {
+    regex: /^Up to \+(.+)\/mo$/i,
+    replace: (_, val) => `Kugeza kuri +${val}/ukwezi`
+  },
+  {
+    regex: /^Staff & Branch Salary vs\. Monthly Work & Profit Scorecard \((.+)\)$/i,
+    replace: (_, m) => `Isuzuma ry'Umushahara w'Abakozi n'Ishami ugereranyije n'Akazi n'Inyungu (${m})`
   },
   {
     regex: /^Page (\d+) of (\d+) \((\d+) (products|actions)\)$/i,

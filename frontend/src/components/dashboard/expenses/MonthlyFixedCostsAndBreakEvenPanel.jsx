@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import {
   Users,
   Building2,
@@ -10,6 +10,10 @@ import {
   Clock,
   DollarSign,
   Target,
+  ShieldAlert,
+  Award,
+  Calculator,
+  Edit3,
   X
 } from 'lucide-react'
 import { exbosApi } from '../../../utils/apiClient'
@@ -34,9 +38,9 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
   hideFinancials = false,
   addToast
 }) {
-  const { enqueueOfflineAction } = useExbos()
+  const { enqueueOfflineAction, allWorkspaces = {}, branches = [] } = useExbos()
   const [monthKey, setMonthKey] = useState(() => new Date().toISOString().slice(0, 7))
-  const [activeTab, setActiveTab] = useState('employees') // 'employees' | 'bills'
+  const [activeTab, setActiveTab] = useState('employees') // 'employees' | 'bills' | 'simulator' | 'scorecard'
   const [loading, setLoading] = useState(true)
   const [employees, setEmployees] = useState([])
   const [fixedBills, setFixedBills] = useState([])
@@ -44,8 +48,9 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
   const cacheKey = `exbos_commitments_${activeArchId}_${activeBranchId || 'main'}_${monthKey}`
 
-  // Add Employee / Fixed Bill inline form
+  // Add / Edit Employee / Fixed Bill inline form
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingCommitment, setEditingCommitment] = useState(null)
   const [formKind, setFormKind] = useState('employee')
   const [formName, setFormName] = useState('')
   const [formRoleOrCat, setFormRoleOrCat] = useState('Cashier')
@@ -53,6 +58,11 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
   const [formMonthlyAmt, setFormMonthlyAmt] = useState('')
   const [formDueDay, setFormDueDay] = useState('28')
   const [savingForm, setSavingForm] = useState(false)
+
+  // Salary Increase & Affordability Simulator state
+  const [simTargetId, setSimTargetId] = useState('NEW_HIRE')
+  const [simAdditionalRWF, setSimAdditionalRWF] = useState('30,000')
+  const [applyingRaise, setApplyingRaise] = useState(false)
 
   // Pay Salary / Pay Bill modal
   const [payTarget, setPayTarget] = useState(null)
@@ -102,6 +112,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
   }, [loadData])
 
   const openAdd = (kind) => {
+    setEditingCommitment(null)
     setFormKind(kind)
     setFormName('')
     setFormRoleOrCat(kind === 'employee' ? 'Cashier' : 'Shop Rent')
@@ -111,11 +122,109 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
     setShowAddForm(true)
   }
 
+  const openEditCommitment = (item) => {
+    setEditingCommitment(item)
+    setFormKind(item.kind || 'employee')
+    setFormName(item.name || '')
+    setFormRoleOrCat(item.roleOrCategory || (item.kind === 'employee' ? 'Cashier' : 'Shop Rent'))
+    setFormPhone(item.phone || '')
+    setFormMonthlyAmt(formatWithCommas(String(item.monthlyAmountRWF || '')))
+    setFormDueDay(String(item.dueDay || 28))
+    setShowAddForm(true)
+  }
+
+  const handleUpdateCommitmentAmount = async (item, nextAmountRWF, customUpdates = null) => {
+    const cleanAmt = Math.max(1, Math.round(Number(nextAmountRWF || 0)))
+    const updates = customUpdates || {
+      name: item.name,
+      roleOrCategory: item.roleOrCategory,
+      phone: item.phone || '',
+      monthlyAmountRWF: cleanAmt,
+      dueDay: Number(item.dueDay || 28)
+    }
+    const applyLocalUpdate = () => {
+      const patchItem = (it) => {
+        if (it.id !== item.id) return it
+        const paid = Number(it.paidThisMonthRWF || 0)
+        const rem = Math.max(0, cleanAmt - paid)
+        return {
+          ...it,
+          ...updates,
+          monthlyAmountRWF: cleanAmt,
+          remainingThisMonthRWF: rem,
+          monthStatus: rem <= 0 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid'
+        }
+      }
+      const nextEmps = employees.map(patchItem)
+      const nextBills = fixedBills.map(patchItem)
+      setEmployees(nextEmps)
+      setFixedBills(nextBills)
+      writeOfflineJsonCache(cacheKey, { employees: nextEmps, fixedBills: nextBills, breakEven })
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      applyLocalUpdate()
+      enqueueOfflineAction?.({ type: 'commitment_update', commitmentId: item.id, payload: updates })
+      addToast?.({
+        type: 'warning',
+        title: 'Updated Locally (Offline)',
+        message: `Updated ${updates.name} to ${formatRWF(cleanAmt)}/mo. Will sync when online.`
+      })
+      return true
+    }
+
+    const res = await exbosApi.updateCommitment(item.id, updates)
+    if (!res?.ok && (res?.offline || res?.status === 0)) {
+      applyLocalUpdate()
+      enqueueOfflineAction?.({ type: 'commitment_update', commitmentId: item.id, payload: updates })
+      addToast?.({
+        type: 'warning',
+        title: 'Updated Locally (Offline)',
+        message: `Updated ${updates.name} to ${formatRWF(cleanAmt)}/mo. Will sync when online.`
+      })
+      return true
+    }
+    if (!res?.ok) {
+      addToast?.({
+        type: 'error',
+        title: 'Update Failed',
+        message: res?.data?.error || res?.error || 'Could not update monthly amount.'
+      })
+      return false
+    }
+    applyLocalUpdate()
+    addToast?.({
+      type: 'success',
+      title: item.kind === 'employee' ? 'Monthly Salary Updated' : 'Monthly Bill Updated',
+      message: `${updates.name} is now set to ${formatRWF(cleanAmt)}/month.`
+    })
+    loadData()
+    return true
+  }
+
   const handleSaveCommitment = async (e) => {
     e.preventDefault()
     const amt = parseNumericInput(formMonthlyAmt)
     if (!formName.trim() || amt <= 0) return
     setSavingForm(true)
+    if (editingCommitment) {
+      try {
+        const ok = await handleUpdateCommitmentAmount(editingCommitment, amt, {
+          name: formName.trim(),
+          roleOrCategory: formRoleOrCat.trim(),
+          phone: formPhone.trim(),
+          monthlyAmountRWF: amt,
+          dueDay: Number(formDueDay || 28)
+        })
+        if (ok) {
+          setShowAddForm(false)
+          setEditingCommitment(null)
+        }
+      } finally {
+        setSavingForm(false)
+      }
+      return
+    }
     const payload = {
       kind: formKind,
       name: formName.trim(),
@@ -278,23 +387,358 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
     }
   }
 
-  const be = breakEven || {
-    totalMonthlySalariesRWF: 0,
-    totalMonthlyFixedBillsRWF: 0,
-    totalMonthlyFixedRWF: 0,
-    paidFixedThisMonthRWF: 0,
-    remainingFixedThisMonthRWF: 0,
-    monthSalesRWF: 0,
-    monthGrossProfitRWF: 0,
-    monthVariableExpensesRWF: 0,
-    totalMonthlyBurdenRWF: 0,
-    netMonthlyProfitOrLossRWF: 0,
-    profitGapToBreakEvenRWF: 0,
-    salesNeededToBreakEvenRWF: 0,
-    breakEvenPercent: 0,
-    isProfitable: false,
-    remainingDaysInMonth: 15,
-    dailySalesTargetToBreakEvenRWF: 0
+  // Live reactive monthly calculation combining server breakEven with local workspace sales/expenses & commitments
+  const be = useMemo(() => {
+    const totalSalaries = employees.reduce((s, e) => s + Number(e.monthlyAmountRWF || 0), 0)
+    const totalFixedBills = fixedBills.reduce((s, b) => s + Number(b.monthlyAmountRWF || 0), 0)
+    const totalMonthlyFixed = totalSalaries + totalFixedBills
+    const paidFixed = [...employees, ...fixedBills].reduce(
+      (s, c) => s + Math.min(Number(c.monthlyAmountRWF || 0), Number(c.paidThisMonthRWF || 0)),
+      0
+    )
+    const remainingFixed = Math.max(0, totalMonthlyFixed - paidFixed)
+
+    const ws = allWorkspaces?.[activeArchId] || {}
+    const records = ws.records || {}
+    const salesList = [
+      ...(records.Sales || []),
+      ...(records.ServiceJobs || []),
+      ...(records.KitchenOrders || []),
+      ...(records.MixedSales || [])
+    ]
+    const expensesList = records.Expenses || []
+    const catalog = [...(records.Inventory || []), ...(records.Products || [])]
+    const costByTitle = {}
+    catalog.forEach((p) => {
+      const t = String(p?.title || p?.name || '').trim().toLowerCase()
+      if (t && costByTitle[t] === undefined) {
+        costByTitle[t] = Number(p.purchasePriceRWF ?? p.unitCostRWF ?? p.costPerUnitRWF ?? 0)
+      }
+    })
+
+    let localMonthSales = 0
+    let localMonthGrossProfit = 0
+    salesList.forEach((s) => {
+      if (!s || typeof s !== 'object') return
+      const bId = String(s.branchId || 'main').trim()
+      if (activeBranchId && activeBranchId !== 'ALL' && bId !== activeBranchId) return
+      const m = String(s.date || s.createdAt || s.timestamp || '').slice(0, 7)
+      if (m !== monthKey) return
+      const rev = Math.max(0, Number(s.amountRWF ?? s.totalAmount ?? 0))
+      const qty = Math.max(1, Number(s.quantity ?? 1))
+      const pKey = String(s.productTitle || s.title || s.name || '').trim().toLowerCase()
+      const unitCost = Number(s.unitCostRWF ?? s.purchasePriceRWF ?? costByTitle[pKey] ?? 0)
+      const gp =
+        s.profitRWF !== undefined && Number(s.profitRWF) !== 0
+          ? Number(s.profitRWF)
+          : unitCost > 0
+          ? rev - Math.round(unitCost * qty)
+          : Math.round(rev * 0.35)
+      localMonthSales += rev
+      localMonthGrossProfit += gp
+    })
+
+    let localVarExpenses = 0
+    expensesList.forEach((exp) => {
+      if (!exp || typeof exp !== 'object') return
+      const bId = String(exp.branchId || 'main').trim()
+      if (activeBranchId && activeBranchId !== 'ALL' && bId !== activeBranchId) return
+      const m = String(exp.monthKey || exp.date || exp.createdAt || '').slice(0, 7)
+      if (m !== monthKey) return
+      if (!exp.commitmentId) {
+        localVarExpenses += Math.max(0, Number(exp.amountRWF || 0))
+      }
+    })
+
+    const monthSalesRWF = Math.max(localMonthSales, Number(breakEven?.monthSalesRWF || 0))
+    const monthGrossProfitRWF =
+      localMonthSales > 0 ? Math.round(localMonthGrossProfit) : Number(breakEven?.monthGrossProfitRWF || 0)
+    const monthVariableExpensesRWF =
+      localVarExpenses > 0 ? Math.round(localVarExpenses) : Number(breakEven?.monthVariableExpensesRWF || 0)
+
+    const totalMonthlyBurdenRWF = Math.round(totalMonthlyFixed + monthVariableExpensesRWF)
+    const netMonthlyProfitOrLossRWF = Math.round(monthGrossProfitRWF - totalMonthlyBurdenRWF)
+    const isProfitable = netMonthlyProfitOrLossRWF >= 0 && (monthGrossProfitRWF > 0 || totalMonthlyBurdenRWF === 0)
+    const breakEvenPercent =
+      totalMonthlyBurdenRWF > 0
+        ? Math.min(100, Math.max(0, Math.round((monthGrossProfitRWF / totalMonthlyBurdenRWF) * 100)))
+        : monthGrossProfitRWF > 0
+        ? 100
+        : 0
+    const profitGapToBreakEvenRWF = Math.max(0, totalMonthlyBurdenRWF - monthGrossProfitRWF)
+    const avgMarginRatio =
+      monthSalesRWF > 0 && monthGrossProfitRWF > 0
+        ? Math.max(0.1, Math.min(0.95, monthGrossProfitRWF / monthSalesRWF))
+        : 0.35
+    const salesNeededToBreakEvenRWF =
+      profitGapToBreakEvenRWF > 0 ? Math.round(profitGapToBreakEvenRWF / avgMarginRatio) : 0
+    const remainingDaysInMonth = Number(breakEven?.remainingDaysInMonth || 15)
+    const dailySalesTargetToBreakEvenRWF =
+      salesNeededToBreakEvenRWF > 0 ? Math.round(salesNeededToBreakEvenRWF / Math.max(1, remainingDaysInMonth)) : 0
+
+    return {
+      totalMonthlySalariesRWF: totalSalaries,
+      totalMonthlyFixedBillsRWF: totalFixedBills,
+      totalMonthlyFixedRWF: totalMonthlyFixed,
+      paidFixedThisMonthRWF: paidFixed,
+      remainingFixedThisMonthRWF: remainingFixed,
+      monthSalesRWF,
+      monthGrossProfitRWF,
+      monthVariableExpensesRWF,
+      totalMonthlyBurdenRWF,
+      netMonthlyProfitOrLossRWF,
+      profitGapToBreakEvenRWF,
+      salesNeededToBreakEvenRWF,
+      breakEvenPercent,
+      isProfitable,
+      remainingDaysInMonth,
+      dailySalesTargetToBreakEvenRWF,
+      avgMarginRatio
+    }
+  }, [employees, fixedBills, breakEven, allWorkspaces, activeArchId, activeBranchId, monthKey])
+
+  // Idea 1: Expense & Overhead Affordability Diagnostic (Rent Burden, Payroll Burden, Safe Raise Buffer)
+  const affordability = useMemo(() => {
+    const gp = Math.max(0, be.monthGrossProfitRWF)
+    const rentAndBills = be.totalMonthlyFixedBillsRWF
+    const payroll = be.totalMonthlySalariesRWF
+    const rentPct = gp > 0 ? Math.round((rentAndBills / gp) * 100) : rentAndBills > 0 ? 100 : 0
+    const payrollPct = gp > 0 ? Math.round((payroll / gp) * 100) : payroll > 0 ? 100 : 0
+    const totalBurdenPct = gp > 0 ? Math.round((be.totalMonthlyBurdenRWF / gp) * 100) : be.totalMonthlyBurdenRWF > 0 ? 100 : 0
+
+    const rentVerdict =
+      rentAndBills === 0
+        ? { status: 'neutral', label: 'No Rent Recorded', detail: 'Add your monthly shop rent to evaluate affordability.' }
+        : gp >= rentAndBills && rentPct <= 25
+        ? {
+            status: 'safe',
+            label: 'Safe & Covered',
+            detail: `Rent & bills take ${rentPct}% of monthly profit (within the 25% safe limit).`
+          }
+        : gp >= rentAndBills && rentPct <= 45
+        ? {
+            status: 'warning',
+            label: 'Heavy Burden',
+            detail: `Rent & bills consume ${rentPct}% of profit. Increase sales before adding new bills.`
+          }
+        : {
+            status: 'danger',
+            label: 'Over-Burdened',
+            detail:
+              gp < rentAndBills
+                ? `Rent exceeds monthly profit by ${formatRWF(rentAndBills - gp, hideFinancials)}.`
+                : `Rent consumes ${rentPct}% of your entire monthly profit.`
+          }
+
+    const payrollVerdict =
+      payroll === 0
+        ? { status: 'neutral', label: 'No Payroll Recorded', detail: 'Add employees to evaluate payroll affordability.' }
+        : gp >= payroll && payrollPct <= 35
+        ? {
+            status: 'safe',
+            label: 'Healthy Payroll',
+            detail: `Salaries take ${payrollPct}% of gross profit, leaving strong business surplus.`
+          }
+        : gp >= payroll && payrollPct <= 55
+        ? {
+            status: 'warning',
+            label: 'Tight Payroll',
+            detail: `Salaries consume ${payrollPct}% of gross profit. Tie any raise to higher sales.`
+          }
+        : {
+            status: 'danger',
+            label: 'Over-Extended',
+            detail:
+              gp < payroll
+                ? `Salaries exceed monthly profit by ${formatRWF(payroll - gp, hideFinancials)}.`
+                : `Salaries consume ${payrollPct}% of gross profit.`
+          }
+
+    // Safe raise pool: keep at least 30% of gross profit as owner business buffer after all fixed + variable costs
+    const targetOwnerReserveRWF = Math.round(gp * 0.3)
+    const maxSafeAdditionalSalaryRWF = Math.max(0, Math.round(be.netMonthlyProfitOrLossRWF - targetOwnerReserveRWF))
+
+    return {
+      rentPct,
+      payrollPct,
+      totalBurdenPct,
+      rentVerdict,
+      payrollVerdict,
+      targetOwnerReserveRWF,
+      maxSafeAdditionalSalaryRWF
+    }
+  }, [be, hideFinancials])
+
+  // Idea 2: "What-If" Salary Increase & New Hire Affordability Simulator
+  const simEvaluation = useMemo(() => {
+    const addAmt = Math.max(0, parseNumericInput(simAdditionalRWF))
+    const targetEmp = employees.find((e) => e.id === simTargetId) || null
+    const currentSalary = targetEmp ? Number(targetEmp.monthlyAmountRWF || 0) : 0
+    const newSalary = currentSalary + addAmt
+    const netBefore = be.netMonthlyProfitOrLossRWF
+    const netAfter = netBefore - addAmt
+    const canCurrentProfitCover = netAfter >= 0
+    const isWithinSafeReserve = addAmt <= affordability.maxSafeAdditionalSalaryRWF && netAfter >= 0
+    const extraSalesPerMonthRequired =
+      addAmt > 0 ? Math.round(addAmt / Math.max(0.1, be.avgMarginRatio || 0.35)) : 0
+    const extraSalesPerDayRequired = Math.round(extraSalesPerMonthRequired / 30)
+    const profitShortfallIfAddedNow = netAfter < 0 ? Math.abs(netAfter) : 0
+    const salesNeededToAvoidLoss =
+      profitShortfallIfAddedNow > 0
+        ? Math.round(profitShortfallIfAddedNow / Math.max(0.1, be.avgMarginRatio || 0.35))
+        : 0
+
+    return {
+      addAmt,
+      targetEmp,
+      currentSalary,
+      newSalary,
+      netBefore,
+      netAfter,
+      canCurrentProfitCover,
+      isWithinSafeReserve,
+      extraSalesPerMonthRequired,
+      extraSalesPerDayRequired,
+      profitShortfallIfAddedNow,
+      salesNeededToAvoidLoss
+    }
+  }, [simAdditionalRWF, simTargetId, employees, be, affordability])
+
+  // Idea 3: Staff & Branch Salary-to-Work Productivity Scorecard ("Did Their Work Earn Their Salary?")
+  const staffProductivity = useMemo(() => {
+    const ws = allWorkspaces?.[activeArchId] || {}
+    const records = ws.records || {}
+    const salesList = [
+      ...(records.Sales || []),
+      ...(records.ServiceJobs || []),
+      ...(records.KitchenOrders || []),
+      ...(records.MixedSales || [])
+    ]
+    const catalog = [...(records.Inventory || []), ...(records.Products || [])]
+    const costByTitle = {}
+    catalog.forEach((p) => {
+      const t = String(p?.title || p?.name || '').trim().toLowerCase()
+      if (t && costByTitle[t] === undefined) {
+        costByTitle[t] = Number(p.purchasePriceRWF ?? p.unitCostRWF ?? p.costPerUnitRWF ?? 0)
+      }
+    })
+
+    const monthSalesRecords = salesList.filter((s) => {
+      if (!s || typeof s !== 'object') return false
+      const m = String(s.date || s.createdAt || s.timestamp || '').slice(0, 7)
+      return m === monthKey
+    })
+
+    const empCountInBranch = {}
+    employees.forEach((e) => {
+      const b = String(e.branchId || activeBranchId || 'main').trim()
+      empCountInBranch[b] = (empCountInBranch[b] || 0) + 1
+    })
+
+    return employees.map((emp) => {
+      const empNameLow = String(emp.name || '').trim().toLowerCase()
+      const empBranch = String(emp.branchId || activeBranchId || 'main').trim()
+      const branchObj = branches.find((b) => b.id === empBranch)
+      const branchName = branchObj?.name || (empBranch === 'main' ? 'Main HQ' : empBranch)
+      const salary = Math.max(1, Number(emp.monthlyAmountRWF || 0))
+
+      let directSalesCount = 0
+      let directRevenueRWF = 0
+      let directProfitRWF = 0
+      const directDaysSet = new Set()
+
+      let branchSalesCount = 0
+      let branchRevenueRWF = 0
+      let branchProfitRWF = 0
+      const branchDaysSet = new Set()
+
+      monthSalesRecords.forEach((s) => {
+        const rev = Math.max(0, Number(s.amountRWF ?? s.totalAmount ?? 0))
+        const qty = Math.max(1, Number(s.quantity ?? 1))
+        const pKey = String(s.productTitle || s.title || s.name || '').trim().toLowerCase()
+        const unitCost = Number(s.unitCostRWF ?? s.purchasePriceRWF ?? costByTitle[pKey] ?? 0)
+        const gp =
+          s.profitRWF !== undefined && Number(s.profitRWF) !== 0
+            ? Number(s.profitRWF)
+            : unitCost > 0
+            ? rev - Math.round(unitCost * qty)
+            : Math.round(rev * 0.35)
+        const dayIso = String(s.date || s.createdAt || s.timestamp || '').slice(0, 10)
+        const actor = String(s.recordedByName || s.cashierName || s.createdBy || '').trim().toLowerCase()
+        const recBranch = String(s.branchId || 'main').trim()
+
+        if (actor && empNameLow && (actor.includes(empNameLow) || empNameLow.includes(actor))) {
+          directSalesCount += 1
+          directRevenueRWF += rev
+          directProfitRWF += gp
+          if (dayIso) directDaysSet.add(dayIso)
+        }
+        if (recBranch === empBranch) {
+          branchSalesCount += 1
+          branchRevenueRWF += rev
+          branchProfitRWF += gp
+          if (dayIso) branchDaysSet.add(dayIso)
+        }
+      })
+
+      // Use direct attributed sales if present; otherwise allocate branch's sales across staff in that branch
+      const staffShareDivisor = Math.max(1, empCountInBranch[empBranch] || 1)
+      const hasDirect = directSalesCount > 0
+      const salesCount = hasDirect ? directSalesCount : Math.round(branchSalesCount / staffShareDivisor)
+      const activeDays = hasDirect ? directDaysSet.size : branchDaysSet.size
+      const revenueGeneratedRWF = hasDirect ? Math.round(directRevenueRWF) : Math.round(branchRevenueRWF / staffShareDivisor)
+      const profitGeneratedRWF = hasDirect ? Math.round(directProfitRWF) : Math.round(branchProfitRWF / staffShareDivisor)
+
+      const netContributionAfterSalaryRWF = profitGeneratedRWF - salary
+      const returnMultiplier = Number((profitGeneratedRWF / salary).toFixed(2))
+      const salaryCoveragePct = Math.min(300, Math.max(0, Math.round((profitGeneratedRWF / salary) * 100)))
+
+      // Determine if work earned the salary and how much raise they can safely receive (up to 25% of net surplus above 2x salary)
+      const recommendedMaxRaiseRWF =
+        profitGeneratedRWF > salary * 2
+          ? Math.round((profitGeneratedRWF - salary * 2) * 0.25)
+          : 0
+
+      let evaluationStatus = 'deficit'
+      let evaluationLabel = 'Salary Not Yet Earned'
+      let recommendation = `Needs ${formatRWF(Math.max(0, salary - profitGeneratedRWF), hideFinancials)} more profit to cover their monthly salary.`
+      if (returnMultiplier >= 2.5) {
+        evaluationStatus = 'raise_eligible'
+        evaluationLabel = 'Earned Salary + Raise Eligible'
+        recommendation = `Generated ${returnMultiplier}x their salary in profit. Safe performance raise / bonus pool: up to +${formatRWF(recommendedMaxRaiseRWF, hideFinancials)}.`
+      } else if (returnMultiplier >= 1.0) {
+        evaluationStatus = 'covered'
+        evaluationLabel = 'Salary Earned & Covered'
+        recommendation = `Covered 100% of salary plus +${formatRWF(netContributionAfterSalaryRWF, hideFinancials)} for rent & business profit.`
+      }
+
+      return {
+        ...emp,
+        branchName,
+        hasDirectAttribution: hasDirect,
+        salesCount,
+        activeDays,
+        revenueGeneratedRWF,
+        profitGeneratedRWF,
+        netContributionAfterSalaryRWF,
+        returnMultiplier,
+        salaryCoveragePct,
+        recommendedMaxRaiseRWF,
+        evaluationStatus,
+        evaluationLabel,
+        recommendation
+      }
+    })
+  }, [employees, allWorkspaces, activeArchId, activeBranchId, monthKey, branches, hideFinancials])
+
+  const handleApplySimulatedRaise = async () => {
+    if (!simEvaluation.targetEmp || simEvaluation.addAmt <= 0) return
+    setApplyingRaise(true)
+    try {
+      await handleUpdateCommitmentAmount(simEvaluation.targetEmp, simEvaluation.newSalary)
+    } finally {
+      setApplyingRaise(false)
+    }
   }
 
   const activeList = activeTab === 'employees' ? employees : fixedBills
@@ -435,50 +879,140 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
           </div>
         </div>
 
-        {/* 2. EMPLOYEES & FIXED BILLS TABS */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="inline-flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
+        {/* EXPENSE & SALARY AFFORDABILITY DIAGNOSTIC STRIP ("Can My Income Handle Rent & Salaries?") */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase font-bold text-slate-400">Rent &amp; Fixed Bills Burden</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  affordability.rentVerdict.status === 'safe'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                    : affordability.rentVerdict.status === 'warning'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                    : affordability.rentVerdict.status === 'danger'
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                    : 'bg-white/10 text-slate-300'
+                }`}
+              >
+                {affordability.rentVerdict.label}
+              </span>
+            </div>
+            <div className="font-orbitron text-xs sm:text-sm font-bold text-white">
+              {mask(be.totalMonthlyFixedBillsRWF)} ({affordability.rentPct}% of Profit)
+            </div>
+            <p className="text-[11px] text-slate-300">{affordability.rentVerdict.detail}</p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase font-bold text-slate-400">Payroll &amp; Salaries Burden</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  affordability.payrollVerdict.status === 'safe'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                    : affordability.payrollVerdict.status === 'warning'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                    : affordability.payrollVerdict.status === 'danger'
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                    : 'bg-white/10 text-slate-300'
+                }`}
+              >
+                {affordability.payrollVerdict.label}
+              </span>
+            </div>
+            <div className="font-orbitron text-xs sm:text-sm font-bold text-white">
+              {mask(be.totalMonthlySalariesRWF)} ({affordability.payrollPct}% of Profit)
+            </div>
+            <p className="text-[11px] text-slate-300">{affordability.payrollVerdict.detail}</p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-[#218DFF]/30 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase font-bold text-[#9EDCFF]">Safe Salary Raise Capacity</span>
+              <Calculator className="w-3.5 h-3.5 text-[#218DFF]" />
+            </div>
+            <div className="font-orbitron text-xs sm:text-sm font-bold text-emerald-300">
+              {affordability.maxSafeAdditionalSalaryRWF > 0
+                ? `Up to +${mask(affordability.maxSafeAdditionalSalaryRWF)}/mo`
+                : '0 RWF (Increase Sales First)'}
+            </div>
+            <p className="text-[11px] text-slate-300">
+              {affordability.maxSafeAdditionalSalaryRWF > 0
+                ? `Keeps ${mask(affordability.targetOwnerReserveRWF)} (30% profit) as safe business reserve.`
+                : 'Current profit does not yet leave a 30% safety reserve for salary increases.'}
+            </p>
+          </div>
+        </div>
+
+        {/* 2. 4-TAB SEGMENTED NAVIGATION (Zero Mobile Scroll Overload) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#030B24] border border-white/10 flex-1">
             <button
               type="button"
               onClick={() => setActiveTab('employees')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
                 activeTab === 'employees' ? 'bg-[#218DFF] text-white shadow' : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Employees &amp; Salaries ({employees.length})</span>
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Employees &amp; Salaries ({employees.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('bills')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
                 activeTab === 'bills' ? 'bg-[#218DFF] text-white shadow' : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>Rent &amp; Fixed Bills ({fixedBills.length})</span>
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Rent &amp; Fixed Bills ({fixedBills.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('simulator')}
+              className={`px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                activeTab === 'simulator'
+                  ? 'bg-emerald-500 text-slate-950 font-extrabold shadow'
+                  : 'text-[#9EDCFF] hover:text-white'
+              }`}
+            >
+              <Calculator className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Salary Raise Simulator</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('scorecard')}
+              className={`px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                activeTab === 'scorecard'
+                  ? 'bg-emerald-500 text-slate-950 font-extrabold shadow'
+                  : 'text-emerald-300 hover:text-white'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Salary vs. Work Scorecard</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => openAdd('employee')}
-              className="px-3 py-1.5 rounded-xl bg-[#218DFF] hover:bg-[#197be6] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-[#218DFF] hover:bg-[#197be6] text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Employee
             </button>
             <button
               type="button"
               onClick={() => openAdd('fixed_bill')}
-              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[#9EDCFF] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#9EDCFF] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Rent / Bill
             </button>
           </div>
         </div>
 
-        {/* Inline Add Form */}
+        {/* Inline Add / Edit Form */}
         {showAddForm && (
           <form
             onSubmit={handleSaveCommitment}
@@ -544,11 +1078,14 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                 disabled={savingForm}
                 className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer"
               >
-                {savingForm ? 'Saving...' : 'Save'}
+                {savingForm ? 'Saving...' : editingCommitment ? 'Update Amount' : 'Save'}
               </button>
               <button
                 type="button"
-                onClick={() => setShowAddForm(false)}
+                onClick={() => {
+                  setShowAddForm(false)
+                  setEditingCommitment(null)
+                }}
                 className="p-2 rounded-xl bg-white/10 text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -557,84 +1094,374 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
           </form>
         )}
 
-        {/* Commitments List */}
-        {loading ? (
-          <div className="py-4 text-center text-xs text-slate-400">Loading monthly payroll &amp; fixed bills...</div>
-        ) : activeList.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-[#030B24]/60 border border-white/10 text-center text-xs text-slate-300">
-            {activeTab === 'employees'
-              ? 'No employees recorded yet. Click "Add Employee" to track monthly salaries and remaining payroll owed.'
-              : 'No monthly rent or fixed bills recorded yet. Click "Add Rent / Bill" to include them in your Break-Even calculator.'}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            {activeList.map((item) => {
-              const isPaid = item.monthStatus === 'Paid'
-              return (
-                <div
-                  key={item.id}
-                  className="p-3.5 rounded-2xl bg-[#030B24]/80 border border-white/10 flex flex-col justify-between gap-2.5"
+        {/* TAB 3: SALARY RAISE & NEW EXPENSE AFFORDABILITY SIMULATOR */}
+        {activeTab === 'simulator' && (
+          <div className="p-4 rounded-2xl bg-[#030B24]/90 border border-emerald-400/35 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-orbitron text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-emerald-400" />
+                  <span>Salary Increase &amp; New Expense Affordability Simulator</span>
+                </h4>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Test whether your monthly profit can handle adding money to an employee&apos;s salary (or hiring a new staff member) and see the exact sales required to earn it.
+                </p>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
+                  simEvaluation.isWithinSafeReserve
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                    : simEvaluation.canCurrentProfitCover
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                    : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                }`}
+              >
+                {simEvaluation.isWithinSafeReserve
+                  ? 'Affordable Within Safe Profit Reserve'
+                  : simEvaluation.canCurrentProfitCover
+                  ? 'Covered by Profit (Reduces Owner Buffer)'
+                  : 'Exceeds Current Monthly Profit'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  Select Employee or New Expense to Investigate
+                </label>
+                <select
+                  value={simTargetId}
+                  onChange={(e) => setSimTargetId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#06143D] border border-white/15 text-white font-semibold"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-sm">{item.name}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-[#9EDCFF]">
-                          {item.roleOrCategory}
+                  <option value="NEW_HIRE">+ New Employee Hire / New Monthly Expense</option>
+                  {employees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({emp.roleOrCategory}) — Current: {formatRWF(emp.monthlyAmountRWF)}/mo
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  Additional Monthly Money to Add (RWF)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={simAdditionalRWF}
+                  onChange={(e) => setSimAdditionalRWF(formatWithCommas(e.target.value))}
+                  placeholder="e.g. 30,000"
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#06143D] border border-emerald-400/40 text-emerald-300 font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
+                <span className="text-[10px] uppercase text-slate-400 block">
+                  {simEvaluation.targetEmp ? 'Salary Before → After' : 'Proposed Monthly Cost'}
+                </span>
+                <strong className="font-orbitron text-xs sm:text-sm text-white block mt-1">
+                  {simEvaluation.targetEmp
+                    ? `${mask(simEvaluation.currentSalary)} → ${mask(simEvaluation.newSalary)}`
+                    : `+${mask(simEvaluation.addAmt)}/mo`}
+                </strong>
+                <span className="text-[10px] text-emerald-300">
+                  +{mask(simEvaluation.addAmt)} monthly addition
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
+                <span className="text-[10px] uppercase text-slate-400 block">Net Monthly Profit Impact</span>
+                <strong
+                  className={`font-orbitron text-xs sm:text-sm block mt-1 ${
+                    simEvaluation.netAfter >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {mask(simEvaluation.netBefore)} → {mask(simEvaluation.netAfter)}
+                </strong>
+                <span className="text-[10px] text-slate-300">
+                  {simEvaluation.netAfter >= 0
+                    ? 'Business remains profitable'
+                    : `Creates ${mask(simEvaluation.profitShortfallIfAddedNow)} deficit`}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
+                <span className="text-[10px] uppercase text-slate-400 block">Extra Monthly Sales to Earn It</span>
+                <strong className="font-orbitron text-xs sm:text-sm text-[#9EDCFF] block mt-1">
+                  +{mask(simEvaluation.extraSalesPerMonthRequired)}
+                </strong>
+                <span className="text-[10px] text-slate-300">
+                  At your {Math.round((be.avgMarginRatio || 0.35) * 100)}% profit margin
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
+                <span className="text-[10px] uppercase text-slate-400 block">Extra Daily Sales Target</span>
+                <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-1">
+                  +{mask(simEvaluation.extraSalesPerDayRequired)}/day
+                </strong>
+                <span className="text-[10px] text-slate-300">
+                  Required from staff work each day
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#06143D]/90 border border-[#218DFF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] text-slate-200">
+                {simEvaluation.canCurrentProfitCover ? (
+                  <span>
+                    <strong>Verdict:</strong> Your current monthly profit covers this{' '}
+                    <strong>+{mask(simEvaluation.addAmt)}</strong> increase and leaves{' '}
+                    <strong className="text-emerald-300">{mask(simEvaluation.netAfter)}</strong> net profit. To keep your existing owner profit unchanged, require{' '}
+                    <strong className="text-[#9EDCFF]">+{mask(simEvaluation.extraSalesPerDayRequired)}/day</strong> in additional sales.
+                  </span>
+                ) : (
+                  <span>
+                    <strong className="text-rose-300">Warning:</strong> Adding{' '}
+                    <strong>+{mask(simEvaluation.addAmt)}</strong> right now pushes your monthly expenses above current profit by{' '}
+                    <strong className="text-rose-300">{mask(simEvaluation.profitShortfallIfAddedNow)}</strong>. The business must first sell{' '}
+                    <strong className="text-amber-300">+{mask(simEvaluation.salesNeededToAvoidLoss)}</strong> more this month to afford it.
+                  </span>
+                )}
+              </div>
+
+              {simEvaluation.targetEmp && simEvaluation.addAmt > 0 && (
+                <button
+                  type="button"
+                  disabled={applyingRaise}
+                  onClick={handleApplySimulatedRaise}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold shrink-0 cursor-pointer"
+                >
+                  {applyingRaise
+                    ? 'Updating Salary...'
+                    : `Apply New Salary (${mask(simEvaluation.newSalary)})`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: STAFF & BRANCH SALARY-TO-WORK PRODUCTIVITY SCORECARD */}
+        {activeTab === 'scorecard' && (
+          <div className="p-4 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-3.5 text-xs">
+            <div>
+              <h4 className="font-orbitron text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                <Award className="w-4 h-4 text-emerald-400" />
+                <span>Staff &amp; Branch Salary vs. Monthly Work &amp; Profit Scorecard ({monthKey})</span>
+              </h4>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                Measures whether the work and profit generated by each employee/branch actually earned their monthly salary and identifies who qualifies for a salary increase.
+              </p>
+            </div>
+
+            {staffProductivity.length === 0 ? (
+              <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-center text-slate-400">
+                No employees on payroll yet. Click &quot;Add Employee&quot; to measure their monthly work and profit against their salary.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {staffProductivity.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="p-3.5 rounded-2xl bg-[#06143D]/70 border border-white/10 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-sm text-white">{sp.name}</strong>
+                          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-[#9EDCFF]">
+                            {sp.roleOrCategory}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#218DFF]/20 text-[10px] text-slate-200">
+                            {sp.branchName}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {sp.salesCount} sales · {sp.activeDays} active day{sp.activeDays === 1 ? '' : 's'} worked in {monthKey}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          sp.evaluationStatus === 'raise_eligible'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                            : sp.evaluationStatus === 'covered'
+                            ? 'bg-[#218DFF]/25 text-[#9EDCFF] border border-[#218DFF]/40'
+                            : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                        }`}
+                      >
+                        {sp.evaluationLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div className="p-2 rounded-xl bg-black/25 border border-white/5">
+                        <span className="text-[9px] uppercase text-slate-400 block">Monthly Salary</span>
+                        <strong className="font-orbitron text-white">{mask(sp.monthlyAmountRWF)}</strong>
+                      </div>
+                      <div className="p-2 rounded-xl bg-black/25 border border-white/5">
+                        <span className="text-[9px] uppercase text-slate-400 block">Profit Earned</span>
+                        <strong className="font-orbitron text-emerald-300">{mask(sp.profitGeneratedRWF)}</strong>
+                      </div>
+                      <div className="p-2 rounded-xl bg-black/25 border border-white/5">
+                        <span className="text-[9px] uppercase text-slate-400 block">Salary Return</span>
+                        <strong
+                          className={`font-orbitron ${
+                            sp.returnMultiplier >= 1 ? 'text-emerald-300' : 'text-rose-300'
+                          }`}
+                        >
+                          {sp.returnMultiplier}x ({sp.salaryCoveragePct}%)
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        style={{ width: `${Math.min(100, sp.salaryCoveragePct)}%` }}
+                        className={`h-full rounded-full ${
+                          sp.evaluationStatus === 'raise_eligible'
+                            ? 'bg-emerald-400'
+                            : sp.evaluationStatus === 'covered'
+                            ? 'bg-[#218DFF]'
+                            : 'bg-rose-500'
+                        }`}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+                      <span className="text-[11px] text-slate-300 flex-1">{sp.recommendation}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSimTargetId(sp.id)
+                          if (sp.recommendedMaxRaiseRWF > 0) {
+                            setSimAdditionalRWF(formatWithCommas(String(sp.recommendedMaxRaiseRWF)))
+                          }
+                          setActiveTab('simulator')
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[#9EDCFF] text-[10px] font-bold cursor-pointer shrink-0"
+                      >
+                        Simulate Raise
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 1 & TAB 2: EMPLOYEES & FIXED BILLS LIST */}
+        {(activeTab === 'employees' || activeTab === 'bills') && (
+          <>
+            {loading ? (
+              <div className="py-4 text-center text-xs text-slate-400">Loading monthly payroll &amp; fixed bills...</div>
+            ) : activeList.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-[#030B24]/60 border border-white/10 text-center text-xs text-slate-300">
+                {activeTab === 'employees'
+                  ? 'No employees recorded yet. Click "Add Employee" to track monthly salaries and remaining payroll owed.'
+                  : 'No monthly rent or fixed bills recorded yet. Click "Add Rent / Bill" to include them in your Break-Even calculator.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                {activeList.map((item) => {
+                  const isPaid = item.monthStatus === 'Paid'
+                  const prodInfo =
+                    item.kind === 'employee'
+                      ? staffProductivity.find((sp) => sp.id === item.id)
+                      : null
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl bg-[#030B24]/80 border border-white/10 flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-white text-sm">{item.name}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-[#9EDCFF]">
+                              {item.roleOrCategory}
+                            </span>
+                            {prodInfo && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  prodInfo.returnMultiplier >= 1
+                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                    : 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
+                                }`}
+                              >
+                                Work Return: {prodInfo.returnMultiplier}x
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Monthly: <strong className="text-white">{mask(item.monthlyAmountRWF)}</strong> · Paid:{' '}
+                            <strong className="text-emerald-300">{mask(item.paidThisMonthRWF)}</strong> · Remaining:{' '}
+                            <strong className={item.remainingThisMonthRWF > 0 ? 'text-amber-300' : 'text-emerald-300'}>
+                              {mask(item.remainingThisMonthRWF)}
+                            </strong>
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 inline-flex items-center gap-1 ${
+                            isPaid
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : item.monthStatus === 'Partial'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-rose-500/20 text-rose-300'
+                          }`}
+                        >
+                          {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          {item.monthStatus}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        Monthly: <strong className="text-white">{mask(item.monthlyAmountRWF)}</strong> · Paid:{' '}
-                        <strong className="text-emerald-300">{mask(item.paidThisMonthRWF)}</strong> · Remaining:{' '}
-                        <strong className={item.remainingThisMonthRWF > 0 ? 'text-amber-300' : 'text-emerald-300'}>
-                          {mask(item.remainingThisMonthRWF)}
-                        </strong>
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 inline-flex items-center gap-1 ${
-                        isPaid
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : item.monthStatus === 'Partial'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                      {item.monthStatus}
-                    </span>
-                  </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => openPayModal(item)}
-                      className="px-3 py-1.5 rounded-xl bg-[#218DFF] hover:bg-[#197be6] text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <DollarSign className="w-3.5 h-3.5" />
-                      <span>
-                        {item.kind === 'employee'
-                          ? isPaid
-                            ? 'Pay Bonus / Extra'
-                            : 'Pay Salary'
-                          : isPaid
-                          ? 'Record Payment'
-                          : 'Pay Bill'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCommitment(item)}
-                      className="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                      title="Remove commitment"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openPayModal(item)}
+                            className="px-3 py-1.5 rounded-xl bg-[#218DFF] hover:bg-[#197be6] text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" />
+                            <span>
+                              {item.kind === 'employee'
+                                ? isPaid
+                                  ? 'Pay Bonus / Extra'
+                                  : 'Pay Salary'
+                                : isPaid
+                                ? 'Record Payment'
+                                : 'Pay Bill'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditCommitment(item)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[#9EDCFF] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit or increase monthly amount"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{item.kind === 'employee' ? 'Adjust Salary' : 'Edit Bill'}</span>
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCommitment(item)}
+                          className="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                          title="Remove commitment"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 

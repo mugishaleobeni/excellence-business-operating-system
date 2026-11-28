@@ -1653,6 +1653,8 @@ export function ExbosProvider({ children }) {
             res = await exbosApi.patchWorkspace(item.archId, item.payload)
           } else if (item.type === 'commitment_add') {
             res = await exbosApi.createCommitment(item.payload)
+          } else if (item.type === 'commitment_update') {
+            res = await exbosApi.updateCommitment(item.commitmentId, item.payload)
           } else if (item.type === 'commitment_delete') {
             res = await exbosApi.deleteCommitment(item.commitmentId)
           } else if (item.type === 'commitment_pay') {
