@@ -705,37 +705,94 @@ export default function InteractiveModulePanel({
     ]
   }, [activeArchId])
 
+  const deletedCategoriesStorageKey = `exbos_deleted_categories_${activeArchId}`
+
+  const readDeletedCategoryNames = () => {
+    try {
+      const raw = localStorage.getItem(deletedCategoriesStorageKey)
+      const arr = raw ? JSON.parse(raw) : []
+      return new Set(Array.isArray(arr) ? arr.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean) : [])
+    } catch {
+      return new Set()
+    }
+  }
+
+  const recordDeletedCategoryName = (catName) => {
+    const low = String(catName || '').trim().toLowerCase()
+    if (!low || low === 'general') return
+    try {
+      const cur = readDeletedCategoryNames()
+      cur.add(low)
+      localStorage.setItem(deletedCategoriesStorageKey, JSON.stringify([...cur]))
+    } catch {}
+  }
+
+  const clearDeletedCategoryName = (catName) => {
+    const low = String(catName || '').trim().toLowerCase()
+    if (!low) return
+    try {
+      const cur = readDeletedCategoryNames()
+      if (cur.has(low)) {
+        cur.delete(low)
+        localStorage.setItem(deletedCategoriesStorageKey, JSON.stringify([...cur]))
+      }
+    } catch {}
+  }
+
+  const filterOutDeletedCategories = (list) => {
+    const delSet = readDeletedCategoryNames()
+    if (!Array.isArray(list)) return []
+    const seen = new Set()
+    const out = []
+    list.forEach((c) => {
+      const cName = typeof c === 'string' ? c : (c?.name || c?.title || '')
+      const low = String(cName || '').trim().toLowerCase()
+      if (!low || delSet.has(low) || seen.has(low)) return
+      seen.add(low)
+      out.push(typeof c === 'string' ? { id: `cat-${low.replace(/[^a-z0-9]/g, '-')}`, name: c, status: 'Active' } : c)
+    })
+    return out
+  }
+
   const [categoriesList, setCategoriesList] = useState(() => {
     try {
       const saved = localStorage.getItem(`exbos_categories_${activeArchId}`)
-      if (saved) return JSON.parse(saved)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) return filterOutDeletedCategories(parsed)
+      }
     } catch {
       // ignore
     }
-    return DEFAULT_CATEGORIES
+    return filterOutDeletedCategories(DEFAULT_CATEGORIES)
   })
 
   useEffect(() => {
     if (Array.isArray(recordsMap['Categories']) && recordsMap['Categories'].length > 0) {
-      setCategoriesList(recordsMap['Categories'])
+      const cleaned = filterOutDeletedCategories(recordsMap['Categories'])
+      setCategoriesList(cleaned)
       return
     }
     try {
       const saved = localStorage.getItem(`exbos_categories_${activeArchId}`)
       if (saved) {
-        setCategoriesList(JSON.parse(saved))
-      } else {
-        setCategoriesList(DEFAULT_CATEGORIES)
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          setCategoriesList(filterOutDeletedCategories(parsed))
+          return
+        }
       }
+      setCategoriesList(filterOutDeletedCategories(DEFAULT_CATEGORIES))
     } catch {
-      setCategoriesList(DEFAULT_CATEGORIES)
+      setCategoriesList(filterOutDeletedCategories(DEFAULT_CATEGORIES))
     }
   }, [activeArchId, DEFAULT_CATEGORIES, recordsMap])
 
-  const saveCategoriesList = (newList) => {
-    setCategoriesList(newList)
+  const saveCategoriesList = (newList, extraRecordUpdates = {}) => {
+    const cleanedList = filterOutDeletedCategories(newList)
+    setCategoriesList(cleanedList)
     try {
-      localStorage.setItem(`exbos_categories_${activeArchId}`, JSON.stringify(newList))
+      localStorage.setItem(`exbos_categories_${activeArchId}`, JSON.stringify(cleanedList))
     } catch (err) {
       console.error('Failed to save categories', err)
     }
@@ -743,15 +800,17 @@ export default function InteractiveModulePanel({
       updateDemoWorkspace(activeArchId, {
         records: {
           ...recordsMap,
-          Categories: newList
+          ...extraRecordUpdates,
+          Categories: cleanedList
         }
       })
     }
   }
 
-  // Merge any product category so every category is represented in catalog
+  // Merge any product category (except explicitly deleted categories) so every active category is represented
   const allCategories = useMemo(() => {
-    const list = Array.isArray(categoriesList) ? [...categoriesList] : []
+    const delSet = readDeletedCategoryNames()
+    const list = filterOutDeletedCategories(categoriesList)
     const existingNames = new Set(
       list
         .map((c) => {
@@ -767,9 +826,9 @@ export default function InteractiveModulePanel({
         const catStr = typeof prod.category === 'string'
           ? prod.category
           : (prod.category?.name || prod.category?.label || prod.category?.title || String(prod.category))
-        const catLower = String(catStr).toLowerCase()
+        const catLower = String(catStr).trim().toLowerCase()
 
-        if (catStr && !existingNames.has(catLower)) {
+        if (catStr && !existingNames.has(catLower) && !delSet.has(catLower)) {
           existingNames.add(catLower)
           list.push({
             id: `cat-auto-${catLower.replace(/[^a-z0-9]/g, '-') || Date.now()}`,
@@ -782,7 +841,7 @@ export default function InteractiveModulePanel({
     }
 
     return list
-  }, [categoriesList, rawModuleRecords])
+  }, [categoriesList, rawModuleRecords, activeArchId])
 
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
   const [forceProductModal, setForceProductModal] = useState(false)
@@ -805,6 +864,7 @@ export default function InteractiveModulePanel({
   const handleAddCategory = (catData) => {
     const name = typeof catData === "string" ? catData : catData?.name
     if (!name || !name.trim()) return
+    clearDeletedCategoryName(name.trim())
     const newCat = {
       id: `cat-${Date.now().toString().slice(-4)}`,
       name: name.trim(),
@@ -910,6 +970,7 @@ export default function InteractiveModulePanel({
         return
       }
 
+      clearDeletedCategoryName(trimmed)
       const newCat = {
         id: `cat-${Date.now()}`,
         name: trimmed,
@@ -930,7 +991,9 @@ export default function InteractiveModulePanel({
   }
 
   const handleDeleteCategory = (cat) => {
-    if (cat.name === 'General') {
+    const targetName = String(cat?.name || cat?.title || '').trim()
+    const targetNameLow = targetName.toLowerCase()
+    if (targetNameLow === 'general') {
       addToast && addToast({
         type: 'error',
         title: 'Default Category',
@@ -939,12 +1002,46 @@ export default function InteractiveModulePanel({
       return
     }
 
-    const filtered = categoriesList.filter((c) => c.id !== cat.id && String(c?.name || '').toLowerCase() !== String(cat?.name || '').toLowerCase())
-    saveCategoriesList(filtered)
+    // 1. Permanently tombstone the deleted category name so neither DEFAULT_CATEGORIES nor products resurrect it
+    recordDeletedCategoryName(targetName)
+
+    // 2. Filter out the deleted category from allCategories (including default and auto-derived categories)
+    const baseSource = allCategories.length > 0 ? allCategories : categoriesList
+    const filtered = baseSource.filter(
+      (c) =>
+        c.id !== cat.id &&
+        String(c?.name || c?.title || '').trim().toLowerCase() !== targetNameLow
+    )
+
+    // 3. Reassign any products in Inventory/Products that referenced the deleted category to 'General'
+    const extraProductBucketUpdates = {}
+    ;['Inventory', 'Products', 'FinishedGoods', 'Stock'].forEach((bName) => {
+      const bList = recordsMap[bName]
+      if (!Array.isArray(bList)) return
+      let modified = false
+      const nextBList = bList.map((prod) => {
+        if (!prod || typeof prod !== 'object') return prod
+        const pCat = String(prod.category?.name || prod.category || '').trim().toLowerCase()
+        if (pCat && pCat === targetNameLow) {
+          modified = true
+          return { ...prod, category: 'General' }
+        }
+        return prod
+      })
+      if (modified) {
+        extraProductBucketUpdates[bName] = nextBList
+      }
+    })
+
+    // 4. Delete from backend Categories bucket (writes tombstone to db.deleted_records) & update workspace
+    if (deleteDemoRecord && cat?.id) {
+      deleteDemoRecord(activeArchId, 'Categories', cat.id)
+    }
+    saveCategoriesList(filtered, extraProductBucketUpdates)
     addToast && addToast({
       type: 'info',
       title: 'Category Deleted',
-      message: `Category "${cat.name}" has been deleted.`
+      message: `Category "${targetName}" has been permanently deleted.`
     })
   }
 

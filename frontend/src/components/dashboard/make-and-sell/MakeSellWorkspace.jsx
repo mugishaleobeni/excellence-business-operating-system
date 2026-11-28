@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useExbos } from '../../../context/ExbosContext'
 import StockWorkspace from './views/StockWorkspace'
 import ProductionWorkspace from './views/ProductionWorkspace'
@@ -32,6 +32,7 @@ export default function MakeSellWorkspace({
     addDemoRecord,
     updateDemoRecord,
     deleteDemoRecord,
+    updateDemoWorkspace,
     addTransaction,
     addToast
   } = useExbos()
@@ -84,10 +85,28 @@ export default function MakeSellWorkspace({
   const customers = Array.isArray(recordsMap['Customers']) ? recordsMap['Customers'] : []
   const suppliers = Array.isArray(recordsMap['Suppliers']) ? recordsMap['Suppliers'] : []
   const expenses = Array.isArray(recordsMap['Expenses']) ? recordsMap['Expenses'] : []
-  const categories =
-    Array.isArray(recordsMap['Categories']) && recordsMap['Categories'].length > 0
-      ? recordsMap['Categories']
-      : DEFAULT_CATEGORIES
+  const readMakeSellDeletedCats = () => {
+    try {
+      const raw = localStorage.getItem('exbos_deleted_categories_make-and-sell')
+      const arr = raw ? JSON.parse(raw) : []
+      return new Set(Array.isArray(arr) ? arr.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean) : [])
+    } catch {
+      return new Set()
+    }
+  }
+
+  const categories = useMemo(() => {
+    const delSet = readMakeSellDeletedCats()
+    const rawSource =
+      Array.isArray(recordsMap['Categories']) && recordsMap['Categories'].length > 0
+        ? recordsMap['Categories']
+        : DEFAULT_CATEGORIES
+    return rawSource.filter((c) => {
+      const cName = typeof c === 'string' ? c : (c?.name || c?.title || '')
+      const low = String(cName || '').trim().toLowerCase()
+      return low && !delSet.has(low)
+    })
+  }, [recordsMap])
 
   const updateBucket = (bucketName, nextValueOrFn) => {
     const currentList = Array.isArray(recordsMap[bucketName]) ? recordsMap[bucketName] : []
@@ -180,7 +199,45 @@ export default function MakeSellWorkspace({
       })
     }
   }
-  const handleUpdateCategories = (next) => updateBucket('Categories', next)
+  const handleUpdateCategories = (next) => {
+    const resolved = typeof next === 'function' ? next(categories) : next
+    if (!Array.isArray(resolved)) return
+    const nextNamesLow = new Set(
+      resolved
+        .map((c) => (typeof c === 'string' ? c : (c?.name || c?.title || '')))
+        .map((s) => String(s || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+    const delSet = readMakeSellDeletedCats()
+    // Clear tombstone if user re-added a category name
+    nextNamesLow.forEach((nLow) => delSet.delete(nLow))
+    // Record tombstone & delete on server for any category that was removed
+    categories.forEach((oldC) => {
+      const oldName = typeof oldC === 'string' ? oldC : (oldC?.name || oldC?.title || '')
+      const oldLow = String(oldName || '').trim().toLowerCase()
+      const oldId = typeof oldC === 'object' ? oldC?.id : ''
+      if (oldLow && !nextNamesLow.has(oldLow)) {
+        delSet.add(oldLow)
+        if (deleteDemoRecord) {
+          deleteDemoRecord('make-and-sell', 'Categories', oldId || oldName)
+        }
+      }
+    })
+    try {
+      localStorage.setItem('exbos_deleted_categories_make-and-sell', JSON.stringify([...delSet]))
+    } catch {}
+
+    if (updateDemoWorkspace) {
+      updateDemoWorkspace('make-and-sell', {
+        records: {
+          ...recordsMap,
+          Categories: resolved
+        }
+      })
+    } else {
+      updateBucket('Categories', resolved)
+    }
+  }
 
   // Subpage router
   switch (activeModule) {

@@ -1030,6 +1030,49 @@ export function ExbosProvider({ children }) {
   const activeScopeRef = useRef('')
   activeScopeRef.current = String(user?.ownerScopeKey || user?.email || '').trim().toLowerCase()
 
+  const getDeletedTombstonesKey = (scope) =>
+    scope ? `exbos_deleted_tombstones_${scope}` : 'exbos_deleted_tombstones_default'
+
+  const persistDeletedTombstone = (idOrKey, scopeOverride = '') => {
+    const clean = String(idOrKey || '').trim()
+    if (!clean) return
+    recentlyDeletedIdsRef.current.add(clean)
+    try {
+      const tKey = getDeletedTombstonesKey(scopeOverride || activeScopeRef.current)
+      const existing = JSON.parse(localStorage.getItem(tKey) || '[]')
+      const arr = Array.isArray(existing) ? existing : []
+      if (!arr.includes(clean)) {
+        const next = [clean, ...arr].slice(0, 600)
+        localStorage.setItem(tKey, JSON.stringify(next))
+      }
+    } catch {}
+  }
+
+  const clearDeletedTombstone = (idOrKey, scopeOverride = '') => {
+    const clean = String(idOrKey || '').trim()
+    if (!clean) return
+    recentlyDeletedIdsRef.current.delete(clean)
+    try {
+      const tKey = getDeletedTombstonesKey(scopeOverride || activeScopeRef.current)
+      const existing = JSON.parse(localStorage.getItem(tKey) || '[]')
+      if (Array.isArray(existing) && existing.includes(clean)) {
+        localStorage.setItem(tKey, JSON.stringify(existing.filter((x) => x !== clean)))
+      }
+    } catch {}
+  }
+
+  useEffect(() => {
+    try {
+      const tKey = getDeletedTombstonesKey(activeScopeRef.current)
+      const saved = JSON.parse(localStorage.getItem(tKey) || '[]')
+      if (Array.isArray(saved)) {
+        saved.forEach((id) => {
+          if (id) recentlyDeletedIdsRef.current.add(String(id))
+        })
+      }
+    } catch {}
+  }, [user?.email, user?.ownerScopeKey])
+
   const getScopedCacheKey = (scope) =>
     scope ? `exbos_offline_cache_${scope}` : ''
 
@@ -1099,10 +1142,24 @@ export function ExbosProvider({ children }) {
         const combined = []
         // Server (MongoDB Atlas) is the source of truth for confirmed records
         for (const item of [...serverArr, ...extraProductArr]) {
-          if (!item || typeof item !== 'object') continue
+          if (!item || (typeof item !== 'object' && typeof item !== 'string')) continue
+          if (typeof item === 'string' && bName === 'Categories') {
+            const cLow = item.trim().toLowerCase()
+            if (!cLow || deletedIds.has(`cat-name:${cLow}`) || seen.has(`cat-name:${cLow}`)) continue
+            seen.add(`cat-name:${cLow}`)
+            combined.push({ id: `cat-${cLow.replace(/[^a-z0-9]/g, '-')}`, name: item.trim(), status: 'Active' })
+            continue
+          }
+          if (typeof item !== 'object') continue
           const idStr = String(item.id || '')
+          const catNameLow =
+            bName === 'Categories'
+              ? String(item.name || item.title || item.category || '').trim().toLowerCase()
+              : ''
           if (!idStr || seen.has(idStr) || deletedIds.has(idStr)) continue
+          if (catNameLow && (deletedIds.has(`cat-name:${catNameLow}`) || seen.has(`cat-name:${catNameLow}`))) continue
           seen.add(idStr)
+          if (catNameLow) seen.add(`cat-name:${catNameLow}`)
           // Server has confirmed this item; clear any pending optimistic hold
           if (pendingMap.has(idStr) && !queuedAddIds.has(idStr)) {
             pendingMap.delete(idStr)
@@ -1117,11 +1174,17 @@ export function ExbosProvider({ children }) {
         for (const lItem of localArr) {
           if (!lItem || typeof lItem !== 'object') continue
           const idStr = String(lItem.id || '')
+          const catNameLow =
+            bName === 'Categories'
+              ? String(lItem.name || lItem.title || lItem.category || '').trim().toLowerCase()
+              : ''
           if (!idStr || seen.has(idStr) || deletedIds.has(idStr)) continue
+          if (catNameLow && (deletedIds.has(`cat-name:${catNameLow}`) || seen.has(`cat-name:${catNameLow}`))) continue
           const pendingTs = pendingMap.get(idStr)
           const isRecentOptimistic = Boolean(pendingTs && nowTs - pendingTs < 45000)
           if (lItem._pendingSync || queuedAddIds.has(idStr) || isRecentOptimistic) {
             seen.add(idStr)
+            if (catNameLow) seen.add(`cat-name:${catNameLow}`)
             preservedLocal.push(lItem)
           }
         }
@@ -1890,13 +1953,78 @@ export function ExbosProvider({ children }) {
   const updateWorkspace = (archId, updates) => {
     const targetArch = archId || user?.architectureId || 'buy-and-sell'
     isHydratedRef.current = true
+    lastMutationTsRef.current = Date.now()
     setWorkspaces((prev) => {
       const cleanMap = createCleanWorkspaces()
       const base = prev[targetArch] || cleanMap[targetArch]
+      const incomingRecs = updates.records || {}
+      const removedItemsToPurge = []
+
+      Object.keys(incomingRecs).forEach((bKey) => {
+        const prevList = Array.isArray(base.records?.[bKey]) ? base.records[bKey] : []
+        const nextList = Array.isArray(incomingRecs[bKey]) ? incomingRecs[bKey] : []
+        const nextIdSet = new Set(
+          nextList.map((it) => (typeof it === 'object' ? String(it?.id || '') : '')).filter(Boolean)
+        )
+        const nextCatSet = new Set(
+          nextList
+            .map((it) =>
+              typeof it === 'string'
+                ? it.trim().toLowerCase()
+                : String(it?.name || it?.title || it?.category || '').trim().toLowerCase()
+            )
+            .filter(Boolean)
+        )
+        // Clear tombstones for any newly added or kept category names
+        if (bKey === 'Categories') {
+          nextCatSet.forEach((cLow) => clearDeletedTombstone(`cat-name:${cLow}`))
+        }
+        nextIdSet.forEach((idVal) => clearDeletedTombstone(idVal))
+
+        prevList.forEach((oldIt) => {
+          const oldId = typeof oldIt === 'object' ? String(oldIt?.id || '') : ''
+          const oldCat =
+            bKey === 'Categories'
+              ? typeof oldIt === 'string'
+                ? oldIt.trim().toLowerCase()
+                : String(oldIt?.name || oldIt?.title || oldIt?.category || '').trim().toLowerCase()
+              : ''
+          const idRemoved = Boolean(oldId && !nextIdSet.has(oldId))
+          const catRemoved = Boolean(bKey === 'Categories' && oldCat && !nextCatSet.has(oldCat))
+          if (idRemoved || catRemoved) {
+            if (oldId) persistDeletedTombstone(oldId)
+            if (catRemoved) persistDeletedTombstone(`cat-name:${oldCat}`)
+            removedItemsToPurge.push({ bucket: bKey, id: oldId || oldCat, catName: oldCat })
+          }
+        })
+      })
+
       const mergedRecords = {
         ...base.records,
-        ...(updates.records || {})
+        ...incomingRecs
       }
+
+      // If any Category was removed, automatically reassign products in that category to 'General'
+      const removedCatNames = new Set(
+        removedItemsToPurge
+          .filter((x) => x.bucket === 'Categories' && x.catName)
+          .map((x) => x.catName)
+      )
+      if (removedCatNames.size > 0) {
+        ;['Inventory', 'Products', 'FinishedGoods', 'Stock'].forEach((pb) => {
+          const pArr = mergedRecords[pb]
+          if (!Array.isArray(pArr)) return
+          mergedRecords[pb] = pArr.map((p) => {
+            if (!p || typeof p !== 'object') return p
+            const pCat = String(p.category?.name || p.category || '').trim().toLowerCase()
+            if (pCat && removedCatNames.has(pCat)) {
+              return { ...p, category: 'General' }
+            }
+            return p
+          })
+        })
+      }
+
       const nextWorkspace = {
         ...base,
         ...updates,
@@ -1906,9 +2034,28 @@ export function ExbosProvider({ children }) {
         },
         records: mergedRecords
       }
-      // Immediately persist workspace update to MongoDB backend or queue if offline
+      const nextState = {
+        ...prev,
+        [targetArch]: nextWorkspace
+      }
+      const activeScope = String(user?.ownerScopeKey || user?.email || '').trim().toLowerCase()
+      if (activeScope) {
+        writeScopedOfflineCache(activeScope, nextState, transactions)
+      }
+
+      // Immediately persist workspace update + explicit deletions to MongoDB backend or queue if offline
       const persistWorkspace = async () => {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          removedItemsToPurge.forEach((rm) => {
+            if (rm.id) {
+              enqueueOfflineAction({
+                type: 'delete',
+                archId: targetArch,
+                moduleName: rm.bucket,
+                recordId: rm.id
+              })
+            }
+          })
           enqueueOfflineAction({
             type: 'workspace',
             archId: targetArch,
@@ -1920,11 +2067,23 @@ export function ExbosProvider({ children }) {
           })
           return
         }
-        const res = await exbosApi.patchWorkspace(targetArch, {
-          ...updates,
-          metrics: nextWorkspace.metrics,
-          records: updates.records ? mergedRecords : undefined
-        })
+        inFlightMutationCountRef.current += 1
+        let res
+        try {
+          for (const rm of removedItemsToPurge) {
+            if (rm.id) {
+              await exbosApi.deleteModuleRecord(targetArch, rm.bucket, rm.id).catch(() => {})
+            }
+          }
+          res = await exbosApi.patchWorkspace(targetArch, {
+            ...updates,
+            metrics: nextWorkspace.metrics,
+            records: updates.records ? mergedRecords : undefined
+          })
+        } finally {
+          inFlightMutationCountRef.current = Math.max(0, inFlightMutationCountRef.current - 1)
+          lastMutationTsRef.current = Date.now()
+        }
         if (!res?.ok && (res?.status === 0 || (typeof navigator !== 'undefined' && !navigator.onLine))) {
           enqueueOfflineAction({
             type: 'workspace',
@@ -1938,10 +2097,7 @@ export function ExbosProvider({ children }) {
         }
       }
       persistWorkspace()
-      return {
-        ...prev,
-        [targetArch]: nextWorkspace
-      }
+      return nextState
     })
   }
 
@@ -2287,7 +2443,7 @@ export function ExbosProvider({ children }) {
     isHydratedRef.current = true
     lastMutationTsRef.current = Date.now()
     const recIdStr = String(recordId)
-    recentlyDeletedIdsRef.current.add(recIdStr)
+    persistDeletedTombstone(recIdStr)
 
     // Simultaneously purge from transactions in case the record is linked to cashflow ledger
     const linkedTxIds = transactions
@@ -2369,13 +2525,51 @@ export function ExbosProvider({ children }) {
       if (!base) return prev
       const existingList = base.records?.[moduleName] || []
       const deletedItem =
-        existingList.find((r) => String(r.id) === recIdStr) ||
-        (base.records?.Products || []).find((r) => String(r.id) === recIdStr) ||
-        (base.records?.Inventory || []).find((r) => String(r.id) === recIdStr)
-      const filtered = existingList.filter((r) => String(r.id) !== recIdStr)
+        existingList.find(
+          (r) =>
+            String(r?.id) === recIdStr ||
+            (moduleName === 'Categories' &&
+              String(r?.name || r?.title || r || '').trim().toLowerCase() === recIdStr.toLowerCase())
+        ) ||
+        (base.records?.Products || []).find((r) => String(r?.id) === recIdStr) ||
+        (base.records?.Inventory || []).find((r) => String(r?.id) === recIdStr)
+      const delCatNameLow =
+        moduleName === 'Categories'
+          ? String(deletedItem?.name || deletedItem?.title || (typeof deletedItem === 'string' ? deletedItem : '') || '')
+              .trim()
+              .toLowerCase()
+          : ''
+      if (delCatNameLow) {
+        persistDeletedTombstone(`cat-name:${delCatNameLow}`)
+      }
+      const filtered = existingList.filter((r) => {
+        if (String(r?.id) === recIdStr) return false
+        if (
+          moduleName === 'Categories' &&
+          delCatNameLow &&
+          String(r?.name || r?.title || r || '').trim().toLowerCase() === delCatNameLow
+        ) {
+          return false
+        }
+        return true
+      })
       const nextRecords = {
         ...base.records,
         [moduleName]: filtered
+      }
+      if (moduleName === 'Categories' && delCatNameLow) {
+        ;['Inventory', 'Products', 'FinishedGoods', 'Stock'].forEach((pb) => {
+          const pArr = nextRecords[pb]
+          if (!Array.isArray(pArr)) return
+          nextRecords[pb] = pArr.map((p) => {
+            if (!p || typeof p !== 'object') return p
+            const pCat = String(p.category?.name || p.category || '').trim().toLowerCase()
+            if (pCat === delCatNameLow) {
+              return { ...p, category: 'General' }
+            }
+            return p
+          })
+        })
       }
       // Purge mirrored product copies across all sibling product buckets so deleted items
       // NEVER reappear on refresh or live sync

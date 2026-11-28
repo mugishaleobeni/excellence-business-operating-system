@@ -125,6 +125,47 @@ def _mirror_product(db, scope_key: str, arch_id: str, item: dict, now_iso: str) 
     )
 
 
+def _extract_category_name_lower(item) -> str:
+    if isinstance(item, str):
+        return item.strip().lower()
+    if isinstance(item, dict):
+        return str(item.get("name") or item.get("title") or item.get("category") or "").strip().lower()
+    return ""
+
+
+def _record_tombstone(db, scope_key: str, arch_id: str, bucket_name: str, rec_id: str, now_iso: str, cat_name_lower: str = "") -> None:
+    if rec_id:
+        db.deleted_records.update_one(
+            {"scopeKey": scope_key, "architectureId": arch_id, "id": str(rec_id)},
+            {
+                "$set": {
+                    "scopeKey": scope_key,
+                    "architectureId": arch_id,
+                    "id": str(rec_id),
+                    "bucket": bucket_name,
+                    "deletedAt": now_iso,
+                }
+            },
+            upsert=True,
+        )
+    if cat_name_lower:
+        tomb_cat_id = f"cat-name:{cat_name_lower}"
+        db.deleted_records.update_one(
+            {"scopeKey": scope_key, "architectureId": arch_id, "id": tomb_cat_id},
+            {
+                "$set": {
+                    "scopeKey": scope_key,
+                    "architectureId": arch_id,
+                    "id": tomb_cat_id,
+                    "bucket": "Categories",
+                    "categoryName": cat_name_lower,
+                    "deletedAt": now_iso,
+                }
+            },
+            upsert=True,
+        )
+
+
 def _sync_bucket_to_module_records(
     db, scope_key: str, arch_id: str, bucket_name: str, records_list: list, now_iso: str
 ) -> None:
@@ -132,15 +173,33 @@ def _sync_bucket_to_module_records(
     Mirror every record in a workspace bucket into the top-level `db.module_records`
     collection so every record across all 6 architectures can be inspected and queried
     directly by `scopeKey`, `architectureId`, and `bucket`.
+    Also writes deletion tombstones to `db.deleted_records` for any records removed from the bucket.
     """
     if not isinstance(records_list, list):
         return
     keep_ids: list[str] = []
+    keep_cat_names: set[str] = set()
     for idx, item in enumerate(records_list):
+        if isinstance(item, str) and bucket_name == "Categories":
+            c_low = item.strip().lower()
+            if not c_low:
+                continue
+            item = {"id": f"cat-{c_low.replace(' ', '-')}", "name": item.strip(), "status": "Active"}
         if not isinstance(item, dict):
             continue
         rec_id = str(item.get("id") or f"REC-{arch_id}-{bucket_name}-{idx}")
         keep_ids.append(rec_id)
+        if bucket_name == "Categories":
+            c_low = _extract_category_name_lower(item)
+            if c_low:
+                keep_cat_names.add(c_low)
+                # If a user re-creates a previously deleted category name, clear its tombstone
+                db.deleted_records.delete_one(
+                    {"scopeKey": scope_key, "architectureId": arch_id, "id": f"cat-name:{c_low}"}
+                )
+        db.deleted_records.delete_one(
+            {"scopeKey": scope_key, "architectureId": arch_id, "id": rec_id}
+        )
         doc = {
             **item,
             "id": rec_id,
@@ -162,6 +221,22 @@ def _sync_bucket_to_module_records(
         )
         if bucket_name in PRODUCT_BUCKETS:
             _mirror_product(db, scope_key, arch_id, {**item, "id": rec_id}, now_iso)
+
+    # Identify and tombstone any records in db.module_records that were removed from this bucket
+    removed_query = {
+        "scopeKey": scope_key,
+        "architectureId": arch_id,
+        "bucket": bucket_name,
+    }
+    if keep_ids:
+        removed_query["id"] = {"$nin": keep_ids}
+    for rem_doc in list(db.module_records.find(removed_query)):
+        rem_id = str(rem_doc.get("id") or "")
+        rem_cat = _extract_category_name_lower(rem_doc) if bucket_name == "Categories" else ""
+        if rem_cat and rem_cat in keep_cat_names:
+            rem_cat = ""
+        _record_tombstone(db, scope_key, arch_id, bucket_name, rem_id, now_iso, rem_cat)
+
     # Remove any records from db.module_records that were deleted from the bucket
     if keep_ids:
         db.module_records.delete_many(
@@ -334,6 +409,52 @@ def update_workspace(arch_id: str, validated_data: WorkspacePatchSchema):
         merged_records = ws_existing.get("records", create_empty_record_buckets())
         for bucket_key, bucket_items in updates["records"].items():
             if isinstance(bucket_items, list):
+                old_items = merged_records.get(bucket_key) or []
+                new_id_set = {
+                    str(it.get("id") or "")
+                    for it in bucket_items
+                    if isinstance(it, dict) and it.get("id")
+                }
+                new_cat_set = {
+                    _extract_category_name_lower(it)
+                    for it in bucket_items
+                    if _extract_category_name_lower(it)
+                }
+                removed_cat_names: set[str] = set()
+                for old_it in old_items:
+                    old_id = str(old_it.get("id") or "") if isinstance(old_it, dict) else ""
+                    old_cat = _extract_category_name_lower(old_it) if bucket_key == "Categories" else ""
+                    if (old_id and old_id not in new_id_set) or (old_cat and old_cat not in new_cat_set):
+                        _record_tombstone(
+                            db,
+                            scope_key,
+                            arch_id,
+                            bucket_key,
+                            old_id,
+                            now_iso,
+                            old_cat if old_cat not in new_cat_set else "",
+                        )
+                        if old_cat and old_cat not in new_cat_set:
+                            removed_cat_names.add(old_cat)
+
+                # If any category was deleted via PATCH workspace, reassign products in that category to 'General'
+                if bucket_key == "Categories" and removed_cat_names:
+                    for pb in ("Inventory", "Products", "FinishedGoods", "Stock"):
+                        p_list = merged_records.get(pb)
+                        if not isinstance(p_list, list):
+                            continue
+                        changed_pb = False
+                        for p_idx, prod in enumerate(p_list):
+                            if not isinstance(prod, dict):
+                                continue
+                            p_cat = _extract_category_name_lower({"name": prod.get("category")})
+                            if p_cat in removed_cat_names:
+                                p_list[p_idx] = {**prod, "category": "General", "updatedAt": now_iso}
+                                changed_pb = True
+                        if changed_pb:
+                            merged_records[pb] = p_list
+                            _sync_bucket_to_module_records(db, scope_key, arch_id, pb, p_list, now_iso)
+
                 merged_records[bucket_key] = bucket_items
                 _sync_bucket_to_module_records(
                     db, scope_key, arch_id, bucket_key, bucket_items, now_iso
@@ -636,6 +757,17 @@ def create_module_record(
     else:
         bucket_list.insert(0, record_doc)
     records_map[module_name] = bucket_list
+
+    # When adding a Category, clear any previous deletion tombstone for its ID or name
+    if module_name == "Categories":
+        cat_low = _extract_category_name_lower(record_doc)
+        if cat_low:
+            db.deleted_records.delete_one(
+                {"scopeKey": scope_key, "architectureId": arch_id, "id": f"cat-name:{cat_low}"}
+            )
+    db.deleted_records.delete_one(
+        {"scopeKey": scope_key, "architectureId": arch_id, "id": rec_id}
+    )
 
     # Mirror into top-level db.module_records collection
     db.module_records.update_one(
@@ -1382,7 +1514,15 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
 
     sibling_product_buckets = ("Inventory", "Products", "FinishedGoods", "Stock")
     deleted_item = next(
-        (item for item in bucket_list if str(item.get("id")) == str(record_id)),
+        (
+            item
+            for item in bucket_list
+            if (isinstance(item, dict) and str(item.get("id")) == str(record_id))
+            or (
+                module_name == "Categories"
+                and _extract_category_name_lower(item) == str(record_id).strip().lower()
+            )
+        ),
         None,
     )
     if deleted_item is None and module_name in sibling_product_buckets:
@@ -1425,10 +1565,55 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
                     status_code=403,
                 )
 
-    new_list = [item for item in bucket_list if str(item.get("id")) != str(record_id)]
+    del_cat_name_lower = ""
+    if module_name == "Categories":
+        del_cat_name_lower = _extract_category_name_lower(deleted_item)
+        if not del_cat_name_lower and str(record_id).startswith("cat-auto-"):
+            del_cat_name_lower = str(record_id)[len("cat-auto-") :].replace("-", " ").strip().lower()
+
+    new_list = []
+    for item in bucket_list:
+        if isinstance(item, dict) and str(item.get("id")) == str(record_id):
+            continue
+        if module_name == "Categories" and del_cat_name_lower and _extract_category_name_lower(item) == del_cat_name_lower:
+            continue
+        new_list.append(item)
     records_map[module_name] = new_list
 
     ws_updates: dict = {f"records.{module_name}": new_list, "updated_at": now_iso}
+
+    # If deleting a Category, also reassign any products using that category to 'General'
+    # and record a category-name tombstone so neither products nor snapshots can resurrect it.
+    if module_name == "Categories":
+        _record_tombstone(db, scope_key, arch_id, "Categories", str(record_id), now_iso, del_cat_name_lower)
+        if del_cat_name_lower:
+            db.module_records.delete_many(
+                {
+                    "scopeKey": scope_key,
+                    "architectureId": arch_id,
+                    "bucket": "Categories",
+                }
+            )
+            _sync_bucket_to_module_records(db, scope_key, arch_id, "Categories", new_list, now_iso)
+            for pb in sibling_product_buckets:
+                p_list = records_map.get(pb)
+                if not isinstance(p_list, list) or not p_list:
+                    continue
+                pb_changed = False
+                for p_idx, prod in enumerate(p_list):
+                    if not isinstance(prod, dict):
+                        continue
+                    p_cat_raw = prod.get("category")
+                    p_cat = _extract_category_name_lower(
+                        p_cat_raw if isinstance(p_cat_raw, dict) else {"name": p_cat_raw}
+                    )
+                    if p_cat == del_cat_name_lower:
+                        p_list[p_idx] = {**prod, "category": "General", "updatedAt": now_iso}
+                        pb_changed = True
+                if pb_changed:
+                    records_map[pb] = p_list
+                    ws_updates[f"records.{pb}"] = p_list
+                    _sync_bucket_to_module_records(db, scope_key, arch_id, pb, p_list, now_iso)
 
     # If deleting a product/catalog item, also purge any mirrored copy in sibling product buckets
     # (Inventory <-> Products <-> FinishedGoods <-> Stock) so it never resurrects on refresh.

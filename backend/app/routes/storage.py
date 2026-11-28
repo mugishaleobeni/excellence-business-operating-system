@@ -47,6 +47,36 @@ def get_storage_snapshot():
     db = get_db()
     scope_key = _resolve_scope_key(db)
 
+    # 0. Load deletion tombstones per architecture so deleted products or categories NEVER resurrect
+    tombstones_by_arch: dict[str, set[str]] = {}
+    if scope_key and scope_key != "default":
+        for td in db.deleted_records.find({"scopeKey": scope_key}):
+            t_arch = str(td.get("architectureId") or "buy-and-sell")
+            t_id = str(td.get("id") or "")
+            if t_id:
+                tombstones_by_arch.setdefault(t_arch, set()).add(t_id)
+            t_cat = str(td.get("categoryName") or "").strip().lower()
+            if t_cat:
+                tombstones_by_arch.setdefault(t_arch, set()).add(f"cat-name:{t_cat}")
+
+    def _is_tombstoned(arch_id_val: str, bucket_val: str, item_val) -> bool:
+        t_set = tombstones_by_arch.get(arch_id_val)
+        if not t_set:
+            return False
+        if isinstance(item_val, dict):
+            iid = str(item_val.get("id") or "")
+            if iid and iid in t_set:
+                return True
+            if bucket_val == "Categories":
+                c_low = str(item_val.get("name") or item_val.get("title") or "").strip().lower()
+                if c_low and f"cat-name:{c_low}" in t_set:
+                    return True
+        elif isinstance(item_val, str) and bucket_val == "Categories":
+            c_low = item_val.strip().lower()
+            if c_low and f"cat-name:{c_low}" in t_set:
+                return True
+        return False
+
     # 1. Assemble all 6 architecture workspaces and union with db.module_records
     workspaces_map = get_default_workspaces()
     cursor = db.workspaces.find({"scopeKey": scope_key})
@@ -61,7 +91,13 @@ def get_storage_snapshot():
                 records_obj = create_empty_record_buckets()
             else:
                 for b in MODULE_RECORD_BUCKETS:
-                    records_obj.setdefault(b, [])
+                    raw_b_list = records_obj.get(b, [])
+                    if isinstance(raw_b_list, list):
+                        records_obj[b] = [
+                            it for it in raw_b_list if not _is_tombstoned(arch_id, b, it)
+                        ]
+                    else:
+                        records_obj[b] = []
             clean_ws["records"] = records_obj
             workspaces_map[arch_id] = {**workspaces_map.get(arch_id, {}), **clean_ws}
 
@@ -76,6 +112,8 @@ def get_storage_snapshot():
             m_bucket = clean_m.get("bucket") or "Inventory"
             m_id = str(clean_m.get("id") or "")
             if not m_id or m_arch not in workspaces_map:
+                continue
+            if _is_tombstoned(m_arch, m_bucket, clean_m):
                 continue
             ws_records = workspaces_map[m_arch].setdefault("records", create_empty_record_buckets())
             target_buckets = [m_bucket]
@@ -179,11 +217,12 @@ def save_storage_snapshot(validated_data: StorageSnapshotSchema):
                 existing_records = existing_ws.get("records") or {}
                 merged_records = dict(existing_records)
                 # Load tombstones of explicitly deleted records so stale snapshots NEVER resurrect them
-                tombstone_ids: set[str] = {
-                    str(td.get("id") or "")
-                    for td in db.deleted_records.find({"scopeKey": scope_key, "architectureId": arch_id})
-                    if td.get("id")
-                }
+                tombstone_ids: set[str] = set()
+                for td in db.deleted_records.find({"scopeKey": scope_key, "architectureId": arch_id}):
+                    if td.get("id"):
+                        tombstone_ids.add(str(td.get("id")))
+                    if td.get("categoryName"):
+                        tombstone_ids.add(f"cat-name:{str(td.get('categoryName')).strip().lower()}")
 
                 # Query live IDs in db.module_records for this architecture so a stale snapshot from
                 # another device (e.g. PC vs Phone PWA) never wipes out records added on the other device.
@@ -208,31 +247,47 @@ def save_storage_snapshot(validated_data: StorageSnapshotSchema):
                     if not isinstance(bucket_items, list):
                         continue
                     seen_ids: set[str] = set()
+                    seen_cat_names: set[str] = set()
                     combined_bucket: list[dict] = []
                     for item in bucket_items:
+                        if isinstance(item, str) and bucket_name == "Categories":
+                            c_low = item.strip().lower()
+                            if not c_low or f"cat-name:{c_low}" in tombstone_ids:
+                                continue
+                            item = {"id": f"cat-{c_low.replace(' ', '-')}", "name": item.strip(), "status": "Active"}
                         if not isinstance(item, dict):
                             continue
                         iid = str(item.get("id") or "")
                         if iid and iid in tombstone_ids:
                             continue
+                        if bucket_name == "Categories":
+                            c_low = str(item.get("name") or item.get("title") or "").strip().lower()
+                            if c_low and f"cat-name:{c_low}" in tombstone_ids:
+                                continue
+                            if c_low:
+                                if c_low in seen_cat_names:
+                                    continue
+                                seen_cat_names.add(c_low)
                         if iid:
                             seen_ids.add(iid)
                         combined_bucket.append(item)
-                    # Preserve any live cloud records from db.module_records not yet present in this device's snapshot
-                    for live_id, live_item in live_by_bucket.get(bucket_name, {}).items():
-                        if live_id not in seen_ids and live_id not in tombstone_ids:
-                            combined_bucket.insert(0, live_item)
-                            seen_ids.add(live_id)
+
+                    # For Categories, incoming_records["Categories"] is the complete authoritative list;
+                    # never re-insert categories from db.module_records that the user deleted!
+                    if bucket_name != "Categories":
+                        for live_id, live_item in live_by_bucket.get(bucket_name, {}).items():
+                            if live_id not in seen_ids and live_id not in tombstone_ids:
+                                combined_bucket.insert(0, live_item)
+                                seen_ids.add(live_id)
 
                     merged_records[bucket_name] = combined_bucket
-                    if len(combined_bucket) > 0:
-                        _sync_bucket_to_module_records(
-                            db, scope_key, arch_id, bucket_name, combined_bucket, now_iso
-                        )
+                    _sync_bucket_to_module_records(
+                        db, scope_key, arch_id, bucket_name, combined_bucket, now_iso
+                    )
                 ws_data = {**ws_data, "records": merged_records}
             elif isinstance(incoming_records, dict):
                 for bucket_name, bucket_items in incoming_records.items():
-                    if isinstance(bucket_items, list) and len(bucket_items) > 0:
+                    if isinstance(bucket_items, list):
                         _sync_bucket_to_module_records(
                             db, scope_key, arch_id, bucket_name, bucket_items, now_iso
                         )
