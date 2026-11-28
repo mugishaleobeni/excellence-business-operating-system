@@ -1823,6 +1823,24 @@ export const KINYARWANDA_DICT = {
   'total owed across all clients': 'Umwenda wose abakiriya bafite',
   'awaiting payment collection': 'Bitegereje kwishyuzwa',
   'phone / whatsapp number': 'Telefoni / Nimero ya WhatsApp',
+  'owner take-home income waterfall · after paying workers, rent & expenses': "Incamake y'Inyungu Isigarira Nyir'Ubucuruzi · Nyuma yo Kwishyura Abakozi, Ubukode n'Ibikoreshwa",
+  'owner net income summary · after workers, rent & all expenses': "Incamake y'Inyungu Nziza ya Nyir'Ubucuruzi · Nyuma y'Abakozi, Ubukode n'Ibikoreshwa Byose",
+  'what remains as true income for the business owner': "Amafaranga Nyayo Asigarira Nyir'Ubucuruzi nk'Inyungu Ye",
+  'open salaries & expenses ->': 'Fungura Imishahara n\'Ibikoreshwa ->',
+  '1. total sales': '1. Ibyagurishijwe Byose',
+  '2. − stock cost': '2. − Ikiguzi cy\'Ibicuruzwa',
+  '3. − staff salaries': '3. − Imishahara y\'Abakozi',
+  '4. − rent & bills': '4. − Ubukode na Fagitire',
+  '5. − daily expenses': '5. − Ibikoreshwa bya Buri Munsi',
+  '6. = remains for owner': "6. = Asigarira Nyir'Ubucuruzi",
+  'money from customers': 'Amafaranga yavuye mu bakiriya',
+  'all sales revenue': 'Amafaranga yose yinjiye muigurisha',
+  'paid to workers': 'Ayishyuwe abakozi',
+  'rent, power, water': 'Ubukode, umuriro, amazi',
+  'other operating costs': 'Ibindi bikoreshwa mu kazi',
+  'transport, repairs, misc': 'Ingendo, gusana n\'ibindi',
+  'safe to keep or reinvest': 'Ameze neza kubikwa cyangwa gushorwa',
+  'true remaining owner income': "Inyungu nyayo isigarira nyir'ubucuruzi",
   'credit limit (rwf)': 'Umwenda Ntaho Urenga (RWF)',
   'notes / preferences': 'Ibisobanuro / Ibyifuzo',
   'send whatsapp reminder': 'Ohereza Ibutsa kuri WhatsApp',
@@ -2213,6 +2231,26 @@ const DYNAMIC_PATTERNS = [
   {
     regex: /^Staff & Branch Salary vs\. Monthly Work & Profit Scorecard \((.+)\)$/i,
     replace: (_, m) => `Isuzuma ry'Umushahara w'Abakozi n'Ishami ugereranyije n'Akazi n'Inyungu (${m})`
+  },
+  {
+    regex: /^What Remains for the Business Owner This Month \((.+)\)$/i,
+    replace: (_, m) => `Amafaranga Asigarira Nyir'Ubucuruzi muri uku Kwezi (${m})`
+  },
+  {
+    regex: /^Remaining Owner Income:\s*(.+)$/i,
+    replace: (_, val) => `Inyungu Isigarira Nyir'Ubucuruzi: ${val}`
+  },
+  {
+    regex: /^Remains for Owner:\s*(.+)$/i,
+    replace: (_, val) => `Asigarira Nyir'Ubucuruzi: ${val}`
+  },
+  {
+    regex: /^Shortfall \/ Deficit:\s*(.+)$/i,
+    replace: (_, val) => `Igihombo / Icyuho: ${val}`
+  },
+  {
+    regex: /^Net Deficit:\s*(.+)$/i,
+    replace: (_, val) => `Igihombo Rusange: ${val}`
   },
   {
     regex: /^Page (\d+) of (\d+) \((\d+) (products|actions)\)$/i,

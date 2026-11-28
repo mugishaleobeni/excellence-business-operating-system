@@ -879,6 +879,105 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
           </div>
         </div>
 
+        {/* WHAT REMAINS FOR BUSINESS OWNER AFTER ALL EXPENSES & STAFF SALARIES (Step-by-Step Waterfall) */}
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-[#041035] via-[#06184D] to-[#041035] border border-emerald-400/35 shadow-lg space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+            <div>
+              <span className="text-[10px] font-orbitron font-bold uppercase tracking-wider text-emerald-300 block">
+                OWNER TAKE-HOME INCOME WATERFALL · AFTER PAYING WORKERS, RENT &amp; EXPENSES
+              </span>
+              <h4 className="font-orbitron text-xs sm:text-sm font-extrabold text-white mt-0.5">
+                What Remains for the Business Owner This Month ({monthKey})
+              </h4>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-3 py-1 rounded-xl font-orbitron text-xs sm:text-sm font-extrabold border ${
+                  be.netMonthlyProfitOrLossRWF >= 0
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                    : 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+                }`}
+              >
+                {be.netMonthlyProfitOrLossRWF >= 0 ? 'Remaining Owner Income: +' : 'Shortfall / Deficit: '}
+                {mask(be.netMonthlyProfitOrLossRWF)}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+              <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Total Sales</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-white block mt-0.5">
+                {mask(be.monthSalesRWF)}
+              </strong>
+              <span className="text-[10px] text-slate-400">Money from customers</span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+              <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Stock Cost</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-slate-200 block mt-0.5">
+                −{mask(Math.max(0, be.monthSalesRWF - be.monthGrossProfitRWF))}
+              </strong>
+              <span className="text-[10px] text-[#9EDCFF]">
+                = {mask(be.monthGrossProfitRWF)} Gross Profit
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+              <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Staff Salaries</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
+                −{mask(be.totalMonthlySalariesRWF)}
+              </strong>
+              <span className="text-[10px] text-slate-400">
+                {employees.length} employee{employees.length === 1 ? '' : 's'} ({affordability.payrollPct}% of profit)
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+              <span className="text-[10px] text-amber-300 font-bold uppercase block">4. − Rent &amp; Bills</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
+                −{mask(be.totalMonthlyFixedBillsRWF)}
+              </strong>
+              <span className="text-[10px] text-slate-400">
+                {fixedBills.length} fixed bill{fixedBills.length === 1 ? '' : 's'} ({affordability.rentPct}% of profit)
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+              <span className="text-[10px] text-rose-300 font-bold uppercase block">5. − Daily Expenses</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-rose-300 block mt-0.5">
+                −{mask(be.monthVariableExpensesRWF)}
+              </strong>
+              <span className="text-[10px] text-slate-400">Transport, repairs, misc</span>
+            </div>
+
+            <div
+              className={`p-2.5 rounded-xl border ${
+                be.netMonthlyProfitOrLossRWF >= 0
+                  ? 'bg-emerald-500/15 border-emerald-400/50'
+                  : 'bg-rose-500/15 border-rose-400/50'
+              }`}
+            >
+              <span className="text-[10px] font-extrabold uppercase block text-white">
+                6. = Remains for Owner
+              </span>
+              <strong
+                className={`font-orbitron text-xs sm:text-sm font-black block mt-0.5 ${
+                  be.netMonthlyProfitOrLossRWF >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {be.netMonthlyProfitOrLossRWF >= 0 ? '+' : ''}
+                {mask(be.netMonthlyProfitOrLossRWF)}
+              </strong>
+              <span className="text-[10px] text-slate-200">
+                {be.netMonthlyProfitOrLossRWF >= 0
+                  ? `Safe to keep or reinvest`
+                  : `Need ${mask(be.profitGapToBreakEvenRWF)} more profit`}
+              </span>
+            </div>
+          </div>
+        </div>
+
         {/* EXPENSE & SALARY AFFORDABILITY DIAGNOSTIC STRIP ("Can My Income Handle Rent & Salaries?") */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
           <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-1">

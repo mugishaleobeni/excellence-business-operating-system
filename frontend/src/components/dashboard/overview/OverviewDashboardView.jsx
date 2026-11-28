@@ -7,6 +7,7 @@ import CashFlowCurveChart from './CashFlowCurveChart'
 import BranchPerformanceCenterPanel from './BranchPerformanceCenterPanel'
 import RecentActivityTable from './RecentActivityTable'
 import { useExbos } from '../../../context/ExbosContext'
+import { formatRWF } from '../../../utils/currencyWords'
 import WidgetCustomizerModal from '../layout/WidgetCustomizerModal'
 import LiveWorkflowModal from '../modals/LiveWorkflowModal'
 import MobileFintechDashboardHeader from '../layout/MobileFintechDashboardHeader'
@@ -63,6 +64,82 @@ export default function OverviewDashboardView({
   const quickActions =
     DASHBOARD_QUICK_ACTIONS[activeArchId] ||
     DASHBOARD_QUICK_ACTIONS['buy-and-sell']
+
+  // Live Owner Take-Home Income Waterfall (Total Sales -> Stock Cost -> Salaries & Expenses = What Remains for Owner)
+  const ownerWaterfall = useMemo(() => {
+    const ws = demoWorkspaces?.[activeArchId] || {}
+    const recs = ws.records || {}
+    const salesList = [
+      ...(recs.Sales || []),
+      ...(recs.ServiceJobs || []),
+      ...(recs.KitchenOrders || []),
+      ...(recs.MixedSales || [])
+    ]
+    const expensesList = recs.Expenses || []
+    const catalog = [...(recs.Inventory || []), ...(recs.Products || [])]
+    const costMap = {}
+    catalog.forEach((p) => {
+      const k = String(p?.title || p?.name || '').trim().toLowerCase()
+      if (k && costMap[k] === undefined) {
+        costMap[k] = Number(p.purchasePriceRWF ?? p.unitCostRWF ?? p.costPerUnitRWF ?? 0)
+      }
+    })
+
+    let totalSales = 0
+    let totalGrossProfit = 0
+    salesList.forEach((s) => {
+      if (!s || typeof s !== 'object') return
+      const rev = Math.max(0, Number(s.amountRWF ?? s.totalAmount ?? 0))
+      const qty = Math.max(1, Number(s.quantity ?? 1))
+      const k = String(s.productTitle || s.title || s.name || '').trim().toLowerCase()
+      const unitC = Number(s.unitCostRWF ?? s.purchasePriceRWF ?? costMap[k] ?? 0)
+      const gp =
+        s.profitRWF !== undefined && Number(s.profitRWF) !== 0
+          ? Number(s.profitRWF)
+          : unitC > 0
+          ? rev - Math.round(unitC * qty)
+          : Math.round(rev * 0.35)
+      totalSales += rev
+      totalGrossProfit += gp
+    })
+
+    if (totalSales === 0 && Number(liveDashboardData?.totalRevenueRWF || 0) > 0) {
+      totalSales = Number(liveDashboardData.totalRevenueRWF || 0)
+      totalGrossProfit = Number(liveDashboardData.grossProfitRWF || Math.round(totalSales * 0.35))
+    }
+
+    let salariesAndPayrollPaid = 0
+    let rentAndBillsPaid = 0
+    let dailyExpensesPaid = 0
+
+    expensesList.forEach((e) => {
+      if (!e || typeof e !== 'object') return
+      const amt = Math.max(0, Number(e.amountRWF ?? e.totalAmount ?? 0))
+      const cat = `${e.category || ''} ${e.title || ''}`.toLowerCase()
+      if (cat.includes('salar') || cat.includes('payroll') || cat.includes('wage') || cat.includes('umushahara') || cat.includes('worker') || cat.includes('employee')) {
+        salariesAndPayrollPaid += amt
+      } else if (cat.includes('rent') || cat.includes('ubukode') || cat.includes('lease') || cat.includes('utility') || cat.includes('electricity') || cat.includes('water') || cat.includes('internet')) {
+        rentAndBillsPaid += amt
+      } else {
+        dailyExpensesPaid += amt
+      }
+    })
+
+    const totalExpensesAll = salariesAndPayrollPaid + rentAndBillsPaid + dailyExpensesPaid
+    const stockCost = Math.max(0, totalSales - totalGrossProfit)
+    const remainingForOwner = totalGrossProfit - totalExpensesAll
+
+    return {
+      totalSales,
+      stockCost,
+      totalGrossProfit,
+      salariesAndPayrollPaid,
+      rentAndBillsPaid,
+      dailyExpensesPaid,
+      totalExpensesAll,
+      remainingForOwner
+    }
+  }, [demoWorkspaces, activeArchId, liveDashboardData])
 
   return (
     <div className="flex flex-col gap-6">
@@ -236,6 +313,112 @@ export default function OverviewDashboardView({
         widgetStyle={widgetStyle}
         handleRemoveCard={handleRemoveCard}
       />
+
+      {/* WHAT REMAINS FOR BUSINESS OWNER AFTER ALL EXPENSES & STAFF SALARIES */}
+      <div className="rounded-3xl border border-emerald-400/35 bg-gradient-to-r from-[#061542] via-[#081E5C] to-[#051238] p-4 sm:p-5 shadow-xl space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+          <div>
+            <span className="text-[10px] font-orbitron font-bold uppercase tracking-wider text-emerald-300 block">
+              OWNER NET INCOME SUMMARY · AFTER WORKERS, RENT &amp; ALL EXPENSES
+            </span>
+            <h3 className="font-orbitron text-sm sm:text-base font-extrabold text-white mt-0.5">
+              What Remains as True Income for the Business Owner
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`px-3 py-1.5 rounded-xl font-orbitron text-xs sm:text-sm font-black border ${
+                ownerWaterfall.remainingForOwner >= 0
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                  : 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+              }`}
+            >
+              {ownerWaterfall.remainingForOwner >= 0 ? 'Remains for Owner: +' : 'Net Deficit: '}
+              {formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (navigateToModulePage) {
+                  navigateToModulePage('Expenses', 'Expenses')
+                } else {
+                  handleModuleClick('Expenses')
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#218DFF]/20 hover:bg-[#218DFF]/35 border border-[#218DFF]/40 text-xs font-bold text-[#9EDCFF] hover:text-white cursor-pointer transition"
+            >
+              Open Salaries &amp; Expenses -&gt;
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+            <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Total Sales</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-white block mt-0.5">
+              {formatRWF(ownerWaterfall.totalSales, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-slate-400">All sales revenue</span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+            <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Stock Cost</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-slate-200 block mt-0.5">
+              −{formatRWF(ownerWaterfall.stockCost, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-[#9EDCFF]">
+              = {formatRWF(ownerWaterfall.totalGrossProfit, hideFinancials)} Gross Profit
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+            <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Staff Salaries</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
+              −{formatRWF(ownerWaterfall.salariesAndPayrollPaid, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-slate-400">Paid to workers</span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+            <span className="text-[10px] text-amber-300 font-bold uppercase block">4. − Rent &amp; Bills</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
+              −{formatRWF(ownerWaterfall.rentAndBillsPaid, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-slate-400">Rent, power, water</span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+            <span className="text-[10px] text-rose-300 font-bold uppercase block">5. − Daily Expenses</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-rose-300 block mt-0.5">
+              −{formatRWF(ownerWaterfall.dailyExpensesPaid, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-slate-400">Other operating costs</span>
+          </div>
+
+          <div
+            className={`p-2.5 rounded-xl border ${
+              ownerWaterfall.remainingForOwner >= 0
+                ? 'bg-emerald-500/15 border-emerald-400/50'
+                : 'bg-rose-500/15 border-rose-400/50'
+            }`}
+          >
+            <span className="text-[10px] font-extrabold uppercase block text-white">
+              6. = Remains for Owner
+            </span>
+            <strong
+              className={`font-orbitron text-xs sm:text-sm font-black block mt-0.5 ${
+                ownerWaterfall.remainingForOwner >= 0 ? 'text-emerald-300' : 'text-rose-300'
+              }`}
+            >
+              {ownerWaterfall.remainingForOwner >= 0 ? '+' : ''}
+              {formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}
+            </strong>
+            <span className="text-[10px] text-slate-200">
+              True remaining owner income
+            </span>
+          </div>
+        </div>
+      </div>
 
       {/* Main HQ Center: GitHub Contribution Heatmap & Best Performing Branch Graph */}
       <BranchPerformanceCenterPanel

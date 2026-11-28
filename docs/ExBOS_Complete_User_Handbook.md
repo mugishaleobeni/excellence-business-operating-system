@@ -251,7 +251,11 @@ The Expenses module manages both daily variable expenses (transport, packaging, 
 
 1. Daily Expense: Click '+ New Expense', enter title, category, amount (RWF), and payment method. (If a branch has a Max Single Expense Limit set by Main HQ, expenses above that cap are blocked for Branch Managers.)
 
-2. Expense & Salary Affordability Diagnostic Strip ('Can My Income Handle My Rent & Salaries?'): Right below the Break-Even progress bar, ExBOS evaluates three live health indicators against your Month-to-Date Gross Profit:
+2. Owner Take-Home Income Waterfall Banner ('What Remains for the Business Owner After Paying Workers, Rent & Expenses'): Shown right at the top of both Overview and Expenses so the Business Owner sees in 1 glance what money actually remains after every deduction:
+
+  - Step 1: Total Sales (all money received from customers) -> Step 2: minus Stock Cost (= Gross Profit) -> Step 3: minus Staff Salaries (all employee wages) -> Step 4: minus Rent & Fixed Bills (shop rent, electricity, water, internet) -> Step 5: minus Daily Expenses (transport, packaging, repairs) -> Step 6: = Remains for Owner (the true bottom-line income left for the Business Owner to keep or reinvest).
+
+3. Expense & Salary Affordability Diagnostic Strip ('Can My Income Handle My Rent & Salaries?'): Right below the Break-Even progress bar and Owner Income Waterfall, ExBOS evaluates three live health indicators against your Month-to-Date Gross Profit:
 
   - Rent & Fixed Bills Burden (% of Gross Profit): Marks your rent and bills as 'Safe & Covered' (<= 25% of profit), 'Heavy Burden' (26%–45%), or 'Over-Burdened' (> 45% or exceeding monthly profit).
 
