@@ -299,25 +299,87 @@ export default function UniversalReportPanel({
       )}
 
       {/* Universal Report Export Drawer (Section 7) */}
-      <ExportDrawer
-        isOpen={exportDrawerOpen}
-        onClose={() => setExportDrawerOpen(false)}
-        title={`${normalizedPage} Audit Export`}
-        pageTitle={normalizedPage}
-        data={salesList.slice(0, 50).map((s) => ({
-          ID: s.id,
-          Title: s.productName || s.title || 'Record',
-          Amount: formatRWF(s.totalAmountRWF || s.amountRWF || 0),
-          Date: s.date || 'Today'
-        }))}
-        columns={[
+      {(() => {
+        let drawerData = []
+        let drawerCols = [
           { key: 'ID', label: 'Reference' },
           { key: 'Title', label: 'Item / Account' },
           { key: 'Amount', label: 'Amount' },
           { key: 'Date', label: 'Date' }
-        ]}
-        businessName={businessName}
-      />
+        ]
+        if (normalizedPage === 'Stock Report') {
+          drawerCols = [
+            { key: 'Title', label: 'Product' },
+            { key: 'Category', label: 'Category' },
+            { key: 'Qty', label: 'Stock Qty' },
+            { key: 'Price', label: 'Selling Price' }
+          ]
+          drawerData = inventoryList.map((p) => ({
+            Title: p.title || p.name || 'Product',
+            Category: p.category || 'General',
+            Qty: `${p.quantity ?? p.currentStock ?? 0} ${p.unit || 'pcs'}`,
+            Price: formatRWF(p.sellingPriceRWF || p.unitPriceRWF || 0)
+          }))
+        } else if (normalizedPage === 'Purchases Report') {
+          drawerData = purchasesList.map((p) => ({
+            ID: p.id || 'PUR',
+            Title: p.title || p.productTitle || 'Purchase',
+            Amount: formatRWF(p.amountRWF || p.totalAmountRWF || 0),
+            Date: p.date || '—'
+          }))
+        } else if (normalizedPage === 'Customer Debts') {
+          drawerCols = [
+            { key: 'Name', label: 'Customer' },
+            { key: 'Phone', label: 'Phone' },
+            { key: 'Owed', label: 'Balance Owed' },
+            { key: 'Status', label: 'Status' }
+          ]
+          drawerData = customersList.map((c) => ({
+            Name: c.name || c.customerName || c.title || 'Customer',
+            Phone: c.phone || '—',
+            Owed: formatRWF(c.balanceOwedRWF ?? c.amountRWF ?? 0),
+            Status: c.status || 'Active'
+          }))
+        } else if (normalizedPage === 'Supplier Debts') {
+          drawerCols = [
+            { key: 'Name', label: 'Supplier' },
+            { key: 'Phone', label: 'Phone' },
+            { key: 'Owed', label: 'Balance Owed' },
+            { key: 'Status', label: 'Status' }
+          ]
+          drawerData = suppliersList.map((s) => ({
+            Name: s.name || s.supplierName || s.title || 'Supplier',
+            Phone: s.phone || '—',
+            Owed: formatRWF(s.balanceOwedRWF ?? s.amountRWF ?? 0),
+            Status: s.status || 'Active'
+          }))
+        } else if (normalizedPage === 'Cash Movement') {
+          drawerData = archTransactions.map((t) => ({
+            ID: t.id || 'TX',
+            Title: `${t.type === 'in' || t.type === 'INFLOW' ? '[IN]' : '[OUT]'} ${t.title || t.category || 'Transaction'}`,
+            Amount: formatRWF(t.amountRWF || t.amount || 0),
+            Date: String(t.date || t.timestamp || '').slice(0, 10) || '—'
+          }))
+        } else {
+          drawerData = salesList.map((s) => ({
+            ID: s.id || 'SAL',
+            Title: s.productName || s.productTitle || s.title || 'Sale Record',
+            Amount: formatRWF(s.totalAmountRWF || s.amountRWF || 0),
+            Date: s.date || 'Today'
+          }))
+        }
+        return (
+          <ExportDrawer
+            isOpen={exportDrawerOpen}
+            onClose={() => setExportDrawerOpen(false)}
+            title={`${normalizedPage} Audit Export`}
+            pageTitle={normalizedPage}
+            data={drawerData}
+            columns={drawerCols}
+            businessName={businessName}
+          />
+        )
+      })()}
     </div>
   )
 }

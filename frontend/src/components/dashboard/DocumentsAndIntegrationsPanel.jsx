@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useExbos } from '../../context/ExbosContext'
 import { formatRWF } from '../../utils/currencyWords'
 import { printReportDocument } from '../../utils/printDocument'
+import { exportToCsv, exportToTextPdf } from './reports/reportUtils'
 import { exbosApi } from '../../utils/apiClient'
 import {
   Folder,
@@ -299,14 +300,33 @@ export default function DocumentsAndIntegrationsPanel({
         ]
       })
     } else if (destination === 'Direct Download') {
-      const content = `EXCELLENCE BOS REPORT\nTitle: ${reportType}\nPeriod: ${selectedPeriod}\nFormat: ${selectedFormat}\nBusiness: ${user?.businessName || 'Kigali Prime Hardware'}\nGenerated: ${entry.timestamp}\nNet Spendable Money: 4,820,000 RWF\nSix-Month Survival Reserve: 5,100,000 RWF\n`
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `ExBOS_${reportType.replace(/\s+/g, '_')}.${selectedFormat.toLowerCase()}`
-      a.click()
-      URL.revokeObjectURL(url)
+      const bName = user?.businessName || 'ExBOS Enterprise'
+      const baseFileName = `ExBOS_${reportType.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}`
+      const summaryCards = [
+        { title: 'Spendable Money', value: formatRWF(5070000, hideFinancials) },
+        { title: 'Stock on Shelf', value: formatRWF(4380000, hideFinancials) },
+        { title: 'Customer Debts', value: formatRWF(780000, hideFinancials) },
+        { title: '6-Month Reserve', value: formatRWF(5100000, hideFinancials) }
+      ]
+      const columns = [
+        { header: 'Ledger Category', key: 'category' },
+        { header: 'Item / Transaction', key: 'item' },
+        { header: 'Amount (RWF)', key: 'amount' },
+        { header: 'Verification Status', key: 'status' }
+      ]
+      const rows = [
+        { category: 'Cash & Bank', item: 'Operating Float (Cash + MoMo + Bank)', amount: '5,070,000 RWF', status: 'Reconciled' },
+        { category: 'Inventory', item: 'Stock on Shelf & Warehouse Balance', amount: '4,380,000 RWF', status: 'Audited' },
+        { category: 'Receivables', item: 'Active Customer Debts Receivable', amount: '780,000 RWF', status: 'Current' },
+        { category: 'Payables', item: 'Supplier Accounts Payable', amount: '350,000 RWF', status: 'Scheduled' }
+      ]
+
+      const fmt = String(selectedFormat || 'PDF').toUpperCase()
+      if (fmt === 'CSV' || fmt === 'XLSX' || fmt === 'EXCEL') {
+        exportToCsv(baseFileName, columns, rows)
+      } else {
+        exportToTextPdf(baseFileName, reportType, selectedPeriod, bName, summaryCards, columns, rows)
+      }
     }
   }
 

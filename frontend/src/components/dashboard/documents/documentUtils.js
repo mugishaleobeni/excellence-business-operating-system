@@ -3,6 +3,7 @@
  * Secure links, document generation, communication formatters, and default templates
  */
 import { formatRWF } from '../../../utils/currencyWords'
+import { exportToTextPdf } from '../reports/reportUtils'
 
 export const DEFAULT_DOCUMENT_TEMPLATE = {
   businessName: 'Excellence BOS Enterprise',
@@ -81,70 +82,62 @@ export function formatPaymentReminderMessage(invoice, businessInfo, secureLink) 
 }
 
 /**
- * Download document as printable/viewable PDF text file
+ * Download official business document (Invoice, Receipt, Quotation, Statement) as a real binary .pdf file
  */
 export function downloadDocumentFile(doc, template = DEFAULT_DOCUMENT_TEMPLATE) {
-  let content = `================================================================================\n`
-  content += `${(template.businessName || 'EXCELLENCE BOS ENTERPRISE').toUpperCase()}\n`
-  content += `${template.address || 'Kigali, Rwanda'}\n`
-  content += `Phone: ${template.phone || 'N/A'} | Email: ${template.email || 'N/A'} | TIN: ${template.taxId || 'N/A'}\n`
-  content += `================================================================================\n\n`
+  const bName = template.businessName || 'EXCELLENCE BOS ENTERPRISE'
+  const docType = doc.type || 'Official Document'
+  const docDate = doc.date || new Date().toISOString().slice(0, 10)
+  const items =
+    doc.items && doc.items.length > 0
+      ? doc.items
+      : [
+          {
+            name: doc.title || 'Standard Commercial Order',
+            quantity: 1,
+            unit: 'pcs',
+            unitPrice: doc.amount || 0,
+            total: doc.amount || 0
+          }
+        ]
 
-  content += `DOCUMENT: ${(doc.type || 'OFFICIAL DOCUMENT').toUpperCase()}\n`
-  content += `NUMBER:   ${doc.id}\n`
-  content += `DATE:     ${doc.date || new Date().toISOString().slice(0, 10)}\n`
-  if (doc.dueDate) content += `DUE DATE: ${doc.dueDate}\n`
-  if (doc.validUntil) content += `VALID UNTIL: ${doc.validUntil}\n`
-  content += `STATUS:   ${doc.status || 'Active'}\n\n`
+  const metaLines = [
+    `Document #: ${doc.id || 'DOC-001'}   |   Type: ${docType}   |   Date: ${docDate}   |   Status: ${doc.status || 'Active'}`,
+    `Recipient: ${doc.recipientName || 'Customer / Partner'}${doc.recipientPhone ? ` (${doc.recipientPhone})` : ''}${doc.recipientEmail ? ` · ${doc.recipientEmail}` : ''}`,
+    `Company Address: ${template.address || 'Kigali, Rwanda'}   |   Phone: ${template.phone || 'N/A'}   |   TIN: ${template.taxId || 'N/A'}`
+  ]
+  if (doc.dueDate || doc.validUntil) {
+    metaLines.push(`Due / Valid Until: ${doc.dueDate || doc.validUntil}`)
+  }
 
-  content += `RECIPIENT:\n`
-  content += `Name:     ${doc.recipientName || 'Customer / Partner'}\n`
-  if (doc.recipientPhone) content += `Phone:    ${doc.recipientPhone}\n`
-  if (doc.recipientEmail) content += `Email:    ${doc.recipientEmail}\n`
-  content += `--------------------------------------------------------------------------------\n\n`
-
-  content += `LINE ITEMS:\n`
-  content += `Item Description'.padEnd(36)} Qty   Unit Price       Total Amount\n`
-  content += `--------------------------------------------------------------------------------\n`
-
-  const items = doc.items && doc.items.length > 0
-    ? doc.items
-    : [{ name: doc.title || 'Standard Commercial Order', quantity: 1, unit: 'pcs', unitPrice: doc.amount, total: doc.amount }]
-
-  items.forEach((it) => {
-    const nameStr = String(it.name || it.product || 'Item').padEnd(36).slice(0, 36)
-    const qtyStr = String(it.quantity || 1).padStart(5)
-    const priceStr = formatRWF(it.unitPrice || 0, false).padStart(16)
-    const totalStr = formatRWF(it.total || ((it.quantity || 1) * (it.unitPrice || 0)), false).padStart(18)
-    content += `${nameStr} ${qtyStr} ${priceStr} ${totalStr}\n`
-  })
-
-  content += `--------------------------------------------------------------------------------\n`
-  content += `TOTAL AMOUNT:          ${formatRWF(doc.amount || 0, false).padStart(49)}\n`
+  const summaryCards = [
+    { title: 'Total Amount', value: formatRWF(doc.amount || 0, false) }
+  ]
   if (doc.paidAmount !== undefined) {
-    content += `AMOUNT PAID:           ${formatRWF(doc.paidAmount || 0, false).padStart(49)}\n`
-    content += `OUTSTANDING BALANCE:   ${formatRWF(doc.outstandingAmount || 0, false).padStart(49)}\n`
+    summaryCards.push({ title: 'Amount Paid', value: formatRWF(doc.paidAmount || 0, false) })
+    summaryCards.push({ title: 'Outstanding Balance', value: formatRWF(doc.outstandingAmount || 0, false) })
   }
-  content += `================================================================================\n\n`
 
+  const columns = [
+    { header: 'Item Description', accessor: (r) => r.name || r.product || 'Item' },
+    { header: 'Qty & Unit', accessor: (r) => `${r.quantity || 1} ${r.unit || 'pcs'}` },
+    { header: 'Unit Price (RWF)', accessor: (r) => formatRWF(r.unitPrice || 0, false) },
+    { header: 'Line Total (RWF)', accessor: (r) => formatRWF(r.total || (Number(r.quantity || 1) * Number(r.unitPrice || 0)), false) }
+  ]
+
+  const footerLines = [
+    `Payment Instructions: ${template.paymentInstructions || 'Direct Cash / Bank / MoMo'}`,
+    `Authorized Signatory: ${template.signatoryName || 'Authorized Signatory'} - ${template.signatoryTitle || 'Management'}`,
+    template.footerNote || 'Thank you for your business.'
+  ]
   if (doc.notes) {
-    content += `NOTES & SPECIAL CONDITIONS:\n${doc.notes}\n\n`
+    footerLines.unshift(`Notes: ${doc.notes}`)
   }
 
-  content += `PAYMENT INSTRUCTIONS:\n${template.paymentInstructions || 'Direct Cash / Bank / MoMo'}\n\n`
-  content += `AUTHORIZED SIGNATURE:\n${template.signatoryName || 'Authorized Signatory'} — ${template.signatoryTitle || 'Management'}\n\n`
-  content += `--------------------------------------------------------------------------------\n`
-  content += `${template.footerNote || 'Thank you for your business.'}\n`
-  content += `Generated via Excellence Business Operating System (ExBOS)\n`
-
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.setAttribute('href', url)
-  link.setAttribute('download', `${doc.id}_${(doc.type || 'Document')}.txt`)
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  const safeFileName = `${doc.id || 'DOC'}_${docType.replace(/\s+/g, '_')}`
+  exportToTextPdf(safeFileName, `${docType} #${doc.id || ''}`, docDate, bName, summaryCards, columns, items, {
+    metaLines,
+    footerLines
+  })
 }
 
