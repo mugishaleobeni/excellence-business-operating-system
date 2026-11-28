@@ -1841,6 +1841,40 @@ export const KINYARWANDA_DICT = {
   'transport, repairs, misc': 'Ingendo, gusana n\'ibindi',
   'safe to keep or reinvest': 'Ameze neza kubikwa cyangwa gushorwa',
   'true remaining owner income': "Inyungu nyayo isigarira nyir'ubucuruzi",
+  'your money summary · after paying workers, rent & bills': "Incamake y'Amafaranga Yawe · Nyuma yo Kwishyura Abakozi, Ubukode na Fagitire",
+  'how much money is left for you': 'Amafaranga Asigarira Wowe Nyir\'Ubucuruzi',
+  '1. money from sales': '1. Amafaranga y\'Ibyagurishijwe',
+  '2. − buying cost': '2. − Ikiguzi cyo Kurangura',
+  '3. − worker salaries': '3. − Imishahara y\'Abakozi',
+  '5. − daily spending': '5. − Ayakoreshejwe Buri Munsi',
+  '6. = money left for you': '6. = Amafaranga Akugumira',
+  '6. = left to cover': '6. = Asigaye Kwishyurwa',
+  'all customer sales': 'Ibyagurishijwe byose ku bakiriya',
+  'paid to your team': 'Ayishyuwe abakozi bawe',
+  'transport & small costs': 'Ingendo n\'utundi tuntu duto',
+  'yours to keep or grow shop': 'Ayawe yo kubika cyangwa kwagura ubucuruzi',
+  'monthly salaries, rent & bills tracker': 'Igenzura ry\'Imishahara, Ubukode na Fagitire za Buri Kwezi',
+  'all bills covered — making money': 'Fagitire Zose Zishyuwe — Uri Kunguka',
+  'still working to cover monthly bills': 'Uracyakora ngo Wishyure Fagitire z\'Ukwezi',
+  'profit on sold items': 'Inyungu ku Byagurishijwe',
+  'money left for you': 'Amafaranga Akugumira',
+  'left to cover bills': 'Asigaye Kwishyura Fagitire',
+  'daily sales goal': 'Intego yo Kugurisha Buri Munsi',
+  'all covered!': 'Byose Byishyuwe!',
+  'monthly bills covered so far:': 'Fagitire z\'Ukwezi Zimaze Kwishyurwa:',
+  'can sales pay rent & bills?': 'Ibyagurishijwe Byishyura Ubukode?',
+  'can sales pay salaries?': 'Ibyagurishijwe Byishyura Imishahara?',
+  'safe extra money for raises': 'Amafaranga Yizewe yo Kongera ku Mishahara',
+  '0 rwf (grow sales first)': '0 RWF (Banza Wongere Ibyagurishijwe)',
+  'no rent added yet': 'Nta Bukode Burashyirwamo',
+  'easy to afford': 'Biroroshye Kwishyura',
+  'watch carefully': 'Bikurikiranire Hafi',
+  'too high right now': 'Biri Hejuru Ubu',
+  'no salaries added yet': 'Nta Mishahara Irashyirwamo',
+  'getting tight': 'Biri Kugorana Gake',
+  'higher than profit': 'Birenze Inyungu Yabonetse',
+  'money left for you (before → after)': 'Amafaranga Akugumira (Mbere → Nyuma)',
+  'bills & salaries still covered': 'Fagitire n\'imishahara biracyishyurika',
   'credit limit (rwf)': 'Umwenda Ntaho Urenga (RWF)',
   'notes / preferences': 'Ibisobanuro / Ibyifuzo',
   'send whatsapp reminder': 'Ohereza Ibutsa kuri WhatsApp',
@@ -2250,7 +2284,27 @@ const DYNAMIC_PATTERNS = [
   },
   {
     regex: /^Net Deficit:\s*(.+)$/i,
-    replace: (_, val) => `Igihombo Rusange: ${val}`
+    replace: (_, val) => `Asigaye Kwishyurwa: ${val}`
+  },
+  {
+    regex: /^Money Left for You:\s*(.+)$/i,
+    replace: (_, val) => `Amafaranga Akugumira: ${val}`
+  },
+  {
+    regex: /^Still Needed to Cover Bills:\s*(.+)$/i,
+    replace: (_, val) => `Asigaye Ngo Fagitire Zose Zishyurwe: ${val}`
+  },
+  {
+    regex: /^How Much Money Is Left for You This Month \((.+)\)$/i,
+    replace: (_, m) => `Amafaranga Akugumira muri uku Kwezi (${m})`
+  },
+  {
+    regex: /^Monthly Salaries & Rent vs\. Money Earned \((.+)\)$/i,
+    replace: (_, m) => `Imishahara n'Ubukode ugereranyije n'Amafaranga Yinjiye (${m})`
+  },
+  {
+    regex: /^Sell ~(.+) more to cover$/i,
+    replace: (_, val) => `Gurisha nka ~${val} yiyongereyeho ngo byuzure`
   },
   {
     regex: /^Page (\d+) of (\d+) \((\d+) (products|actions)\)$/i,

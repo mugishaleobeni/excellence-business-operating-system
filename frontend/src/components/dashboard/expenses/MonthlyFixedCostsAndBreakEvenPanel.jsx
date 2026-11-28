@@ -508,50 +508,50 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
     const rentVerdict =
       rentAndBills === 0
-        ? { status: 'neutral', label: 'No Rent Recorded', detail: 'Add your monthly shop rent to evaluate affordability.' }
+        ? { status: 'neutral', label: 'No Rent Added Yet', detail: 'Add your monthly shop rent to check if sales cover it easily.' }
         : gp >= rentAndBills && rentPct <= 25
         ? {
             status: 'safe',
-            label: 'Safe & Covered',
-            detail: `Rent & bills take ${rentPct}% of monthly profit (within the 25% safe limit).`
+            label: 'Easy to Afford',
+            detail: `Rent & bills use ${rentPct}% of your monthly profit (very comfortable).`
           }
         : gp >= rentAndBills && rentPct <= 45
         ? {
             status: 'warning',
-            label: 'Heavy Burden',
-            detail: `Rent & bills consume ${rentPct}% of profit. Increase sales before adding new bills.`
+            label: 'Watch Carefully',
+            detail: `Rent & bills use ${rentPct}% of profit. Grow sales before adding new bills.`
           }
         : {
             status: 'danger',
-            label: 'Over-Burdened',
+            label: 'Too High Right Now',
             detail:
               gp < rentAndBills
-                ? `Rent exceeds monthly profit by ${formatRWF(rentAndBills - gp, hideFinancials)}.`
-                : `Rent consumes ${rentPct}% of your entire monthly profit.`
+                ? `Rent is ${formatRWF(rentAndBills - gp, hideFinancials)} higher than profit earned so far.`
+                : `Rent uses ${rentPct}% of your monthly profit.`
           }
 
     const payrollVerdict =
       payroll === 0
-        ? { status: 'neutral', label: 'No Payroll Recorded', detail: 'Add employees to evaluate payroll affordability.' }
+        ? { status: 'neutral', label: 'No Salaries Added Yet', detail: 'Add your workers to check if sales cover their salaries.' }
         : gp >= payroll && payrollPct <= 35
         ? {
             status: 'safe',
-            label: 'Healthy Payroll',
-            detail: `Salaries take ${payrollPct}% of gross profit, leaving strong business surplus.`
+            label: 'Easy to Afford',
+            detail: `Salaries use ${payrollPct}% of profit, leaving good money for you.`
           }
         : gp >= payroll && payrollPct <= 55
         ? {
             status: 'warning',
-            label: 'Tight Payroll',
-            detail: `Salaries consume ${payrollPct}% of gross profit. Tie any raise to higher sales.`
+            label: 'Getting Tight',
+            detail: `Salaries use ${payrollPct}% of profit. Increase sales before raising pay.`
           }
         : {
             status: 'danger',
-            label: 'Over-Extended',
+            label: 'Higher Than Profit',
             detail:
               gp < payroll
-                ? `Salaries exceed monthly profit by ${formatRWF(payroll - gp, hideFinancials)}.`
-                : `Salaries consume ${payrollPct}% of gross profit.`
+                ? `Salaries are ${formatRWF(payroll - gp, hideFinancials)} higher than profit earned so far.`
+                : `Salaries use ${payrollPct}% of your monthly profit.`
           }
 
     // Safe raise pool: keep at least 30% of gross profit as owner business buffer after all fixed + variable costs
@@ -752,7 +752,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-orbitron font-bold bg-[#218DFF]/20 text-[#9EDCFF] border border-[#218DFF]/35">
                 <Target className="w-3.5 h-3.5" />
-                MONTHLY PAYROLL, RENT &amp; BREAK-EVEN ENGINE
+                MONTHLY SALARIES, RENT &amp; BILLS TRACKER
               </span>
               <span
                 className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
@@ -760,18 +760,18 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                     ? 'bg-white/10 text-slate-300'
                     : be.isProfitable
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                    : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
                 }`}
               >
                 {be.totalMonthlyBurdenRWF === 0 && be.monthGrossProfitRWF === 0
                   ? 'Add Salaries & Rent Below'
                   : be.isProfitable
-                  ? 'Profit / Benefit Zone'
-                  : 'Loss Zone — Below Break-Even'}
+                  ? 'All Bills Covered — Making Money'
+                  : 'Still Working to Cover Monthly Bills'}
               </span>
             </div>
             <h3 className="font-orbitron text-base sm:text-lg font-extrabold text-white mt-1.5">
-              Monthly Fixed Costs vs. Live Profit ({monthKey})
+              Monthly Salaries &amp; Rent vs. Money Earned ({monthKey})
             </h3>
           </div>
 
@@ -801,13 +801,13 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
           <div className="p-3.5 rounded-2xl bg-[#030B24]/80 border border-white/10 space-y-1">
             <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
-              Month Gross Profit
+              Profit on Sold Items
             </span>
             <div className="font-orbitron text-sm sm:text-base font-extrabold text-[#9EDCFF]">
               {mask(be.monthGrossProfitRWF)}
             </div>
             <span className="text-[10px] text-slate-400 block">
-              From {mask(be.monthSalesRWF)} sales
+              From {mask(be.monthSalesRWF)} in sales
             </span>
           </div>
 
@@ -816,55 +816,56 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               {be.isProfitable ? (
                 <TrendingUp className="w-3 h-3 text-emerald-400" />
               ) : (
-                <TrendingDown className="w-3 h-3 text-rose-400" />
+                <TrendingDown className="w-3 h-3 text-amber-300" />
               )}
-              <span>Net Monthly Benefit / Loss</span>
+              <span>{be.netMonthlyProfitOrLossRWF >= 0 ? 'Money Left for You' : 'Left to Cover Bills'}</span>
             </span>
             <div
               className={`font-orbitron text-sm sm:text-base font-extrabold ${
-                be.netMonthlyProfitOrLossRWF >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                be.netMonthlyProfitOrLossRWF >= 0 ? 'text-emerald-300' : 'text-amber-300'
               }`}
             >
-              {be.netMonthlyProfitOrLossRWF > 0 ? '+' : ''}
-              {mask(be.netMonthlyProfitOrLossRWF)}
+              {be.netMonthlyProfitOrLossRWF >= 0
+                ? `+${mask(be.netMonthlyProfitOrLossRWF)}`
+                : mask(Math.abs(be.netMonthlyProfitOrLossRWF))}
             </div>
             <span className="text-[10px] text-slate-400 block">
-              After fixed + {mask(be.monthVariableExpensesRWF)} variable costs
+              After salaries, rent + {mask(be.monthVariableExpensesRWF)} daily costs
             </span>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-[#030B24]/80 border border-white/10 space-y-1">
             <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
-              Daily Sales Needed
+              Daily Sales Goal
             </span>
             <div className="font-orbitron text-sm sm:text-base font-extrabold text-amber-300">
               {be.isProfitable && be.totalMonthlyBurdenRWF > 0
-                ? 'Covered!'
+                ? 'All Covered!'
                 : mask(be.dailySalesTargetToBreakEvenRWF)}
             </div>
             <span className="text-[10px] text-slate-400 block">
               {be.isProfitable && be.totalMonthlyBurdenRWF > 0
                 ? 'All salaries & rent covered'
-                : `Over ${be.remainingDaysInMonth} day${be.remainingDaysInMonth === 1 ? '' : 's'} left`}
+                : `Per day over ${be.remainingDaysInMonth} day${be.remainingDaysInMonth === 1 ? '' : 's'} left`}
             </span>
           </div>
         </div>
 
-        {/* Break-Even Progress Gauge */}
+        {/* Monthly Bills Coverage Progress */}
         <div className="p-3.5 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-white">
-              Monthly Break-Even Progress:{' '}
+              Monthly Bills Covered So Far:{' '}
               <span className={be.isProfitable ? 'text-emerald-300' : 'text-[#9EDCFF]'}>
                 {be.breakEvenPercent}%
               </span>
             </span>
             <span className="text-[11px] text-slate-300">
               {be.totalMonthlyBurdenRWF <= 0
-                ? 'Add your employees and monthly rent below to activate your live Break-Even calculator.'
+                ? 'Add your workers and monthly rent below to track how easily your sales pay for them.'
                 : be.isProfitable
-                ? `All monthly costs covered! True net benefit so far: +${mask(be.netMonthlyProfitOrLossRWF)}.`
-                : `Need ${mask(be.profitGapToBreakEvenRWF)} more profit (~${mask(be.salesNeededToBreakEvenRWF)} in sales) to break even this month.`}
+                ? `All monthly costs are paid for! Money left for you so far: +${mask(be.netMonthlyProfitOrLossRWF)}.`
+                : `You need ${mask(be.profitGapToBreakEvenRWF)} more profit (~${mask(be.salesNeededToBreakEvenRWF)} in sales) to finish covering this month's bills.`}
             </span>
           </div>
           <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
@@ -872,22 +873,22 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               className={`h-full rounded-full transition-all duration-500 ${
                 be.isProfitable
                   ? 'bg-gradient-to-r from-[#218DFF] to-emerald-400'
-                  : 'bg-gradient-to-r from-rose-500 via-amber-400 to-[#218DFF]'
+                  : 'bg-gradient-to-r from-amber-500 via-amber-400 to-[#218DFF]'
               }`}
               style={{ width: `${Math.min(100, Math.max(0, be.breakEvenPercent))}%` }}
             />
           </div>
         </div>
 
-        {/* WHAT REMAINS FOR BUSINESS OWNER AFTER ALL EXPENSES & STAFF SALARIES (Step-by-Step Waterfall) */}
+        {/* YOUR TAKE-HOME MONEY SUMMARY (Simple Everyday Words) */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-[#041035] via-[#06184D] to-[#041035] border border-emerald-400/35 shadow-lg space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
             <div>
               <span className="text-[10px] font-orbitron font-bold uppercase tracking-wider text-emerald-300 block">
-                OWNER TAKE-HOME INCOME WATERFALL · AFTER PAYING WORKERS, RENT &amp; EXPENSES
+                YOUR MONEY SUMMARY · AFTER PAYING WORKERS, RENT &amp; BILLS
               </span>
               <h4 className="font-orbitron text-xs sm:text-sm font-extrabold text-white mt-0.5">
-                What Remains for the Business Owner This Month ({monthKey})
+                How Much Money Is Left for You This Month ({monthKey})
               </h4>
             </div>
             <div className="flex items-center gap-2">
@@ -895,41 +896,42 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                 className={`px-3 py-1 rounded-xl font-orbitron text-xs sm:text-sm font-extrabold border ${
                   be.netMonthlyProfitOrLossRWF >= 0
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                    : 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+                    : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
                 }`}
               >
-                {be.netMonthlyProfitOrLossRWF >= 0 ? 'Remaining Owner Income: +' : 'Shortfall / Deficit: '}
-                {mask(be.netMonthlyProfitOrLossRWF)}
+                {be.netMonthlyProfitOrLossRWF >= 0
+                  ? `Money Left for You: +${mask(be.netMonthlyProfitOrLossRWF)}`
+                  : `Still Needed to Cover Bills: ${mask(Math.abs(be.netMonthlyProfitOrLossRWF))}`}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
             <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Total Sales</span>
+              <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Money from Sales</span>
               <strong className="font-orbitron text-xs sm:text-sm text-white block mt-0.5">
                 {mask(be.monthSalesRWF)}
               </strong>
-              <span className="text-[10px] text-slate-400">Money from customers</span>
+              <span className="text-[10px] text-slate-400">All customer sales</span>
             </div>
 
             <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Stock Cost</span>
+              <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Buying Cost</span>
               <strong className="font-orbitron text-xs sm:text-sm text-slate-200 block mt-0.5">
                 −{mask(Math.max(0, be.monthSalesRWF - be.monthGrossProfitRWF))}
               </strong>
               <span className="text-[10px] text-[#9EDCFF]">
-                = {mask(be.monthGrossProfitRWF)} Gross Profit
+                = {mask(be.monthGrossProfitRWF)} Profit on Items
               </span>
             </div>
 
             <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-              <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Staff Salaries</span>
+              <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Worker Salaries</span>
               <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
                 −{mask(be.totalMonthlySalariesRWF)}
               </strong>
               <span className="text-[10px] text-slate-400">
-                {employees.length} employee{employees.length === 1 ? '' : 's'} ({affordability.payrollPct}% of profit)
+                {employees.length} worker{employees.length === 1 ? '' : 's'} ({affordability.payrollPct}% of profit)
               </span>
             </div>
 
@@ -939,50 +941,51 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                 −{mask(be.totalMonthlyFixedBillsRWF)}
               </strong>
               <span className="text-[10px] text-slate-400">
-                {fixedBills.length} fixed bill{fixedBills.length === 1 ? '' : 's'} ({affordability.rentPct}% of profit)
+                {fixedBills.length} monthly bill{fixedBills.length === 1 ? '' : 's'} ({affordability.rentPct}% of profit)
               </span>
             </div>
 
             <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-              <span className="text-[10px] text-rose-300 font-bold uppercase block">5. − Daily Expenses</span>
-              <strong className="font-orbitron text-xs sm:text-sm text-rose-300 block mt-0.5">
+              <span className="text-[10px] text-amber-200 font-bold uppercase block">5. − Daily Spending</span>
+              <strong className="font-orbitron text-xs sm:text-sm text-amber-200 block mt-0.5">
                 −{mask(be.monthVariableExpensesRWF)}
               </strong>
-              <span className="text-[10px] text-slate-400">Transport, repairs, misc</span>
+              <span className="text-[10px] text-slate-400">Transport &amp; small costs</span>
             </div>
 
             <div
               className={`p-2.5 rounded-xl border ${
                 be.netMonthlyProfitOrLossRWF >= 0
                   ? 'bg-emerald-500/15 border-emerald-400/50'
-                  : 'bg-rose-500/15 border-rose-400/50'
+                  : 'bg-amber-500/15 border-amber-400/50'
               }`}
             >
               <span className="text-[10px] font-extrabold uppercase block text-white">
-                6. = Remains for Owner
+                {be.netMonthlyProfitOrLossRWF >= 0 ? '6. = Money Left for You' : '6. = Left to Cover'}
               </span>
               <strong
                 className={`font-orbitron text-xs sm:text-sm font-black block mt-0.5 ${
-                  be.netMonthlyProfitOrLossRWF >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                  be.netMonthlyProfitOrLossRWF >= 0 ? 'text-emerald-300' : 'text-amber-300'
                 }`}
               >
-                {be.netMonthlyProfitOrLossRWF >= 0 ? '+' : ''}
-                {mask(be.netMonthlyProfitOrLossRWF)}
+                {be.netMonthlyProfitOrLossRWF >= 0
+                  ? `+${mask(be.netMonthlyProfitOrLossRWF)}`
+                  : mask(Math.abs(be.netMonthlyProfitOrLossRWF))}
               </strong>
               <span className="text-[10px] text-slate-200">
                 {be.netMonthlyProfitOrLossRWF >= 0
-                  ? `Safe to keep or reinvest`
-                  : `Need ${mask(be.profitGapToBreakEvenRWF)} more profit`}
+                  ? 'Yours to keep or grow shop'
+                  : `Sell ~${mask(be.salesNeededToBreakEvenRWF)} more to cover`}
               </span>
             </div>
           </div>
         </div>
 
-        {/* EXPENSE & SALARY AFFORDABILITY DIAGNOSTIC STRIP ("Can My Income Handle Rent & Salaries?") */}
+        {/* EXPENSE & SALARY COMFORT CHECK ("Can My Sales Easily Pay Rent & Salaries?") */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
           <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Rent &amp; Fixed Bills Burden</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400">Can Sales Pay Rent &amp; Bills?</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                   affordability.rentVerdict.status === 'safe'
@@ -1005,7 +1008,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
           <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-white/10 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Payroll &amp; Salaries Burden</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400">Can Sales Pay Salaries?</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                   affordability.payrollVerdict.status === 'safe'
@@ -1028,18 +1031,18 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
           <div className="p-3 rounded-2xl bg-[#030B24]/90 border border-[#218DFF]/30 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase font-bold text-[#9EDCFF]">Safe Salary Raise Capacity</span>
+              <span className="text-[10px] uppercase font-bold text-[#9EDCFF]">Safe Extra Money for Raises</span>
               <Calculator className="w-3.5 h-3.5 text-[#218DFF]" />
             </div>
             <div className="font-orbitron text-xs sm:text-sm font-bold text-emerald-300">
               {affordability.maxSafeAdditionalSalaryRWF > 0
                 ? `Up to +${mask(affordability.maxSafeAdditionalSalaryRWF)}/mo`
-                : '0 RWF (Increase Sales First)'}
+                : '0 RWF (Grow Sales First)'}
             </div>
             <p className="text-[11px] text-slate-300">
               {affordability.maxSafeAdditionalSalaryRWF > 0
-                ? `Keeps ${mask(affordability.targetOwnerReserveRWF)} (30% profit) as safe business reserve.`
-                : 'Current profit does not yet leave a 30% safety reserve for salary increases.'}
+                ? `Still keeps ${mask(affordability.targetOwnerReserveRWF)} safe for you.`
+                : 'Grow monthly sales first before adding extra salary costs.'}
             </p>
           </div>
         </div>
@@ -1273,18 +1276,18 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               </div>
 
               <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                <span className="text-[10px] uppercase text-slate-400 block">Net Monthly Profit Impact</span>
+                <span className="text-[10px] uppercase text-slate-400 block">Money Left for You (Before → After)</span>
                 <strong
                   className={`font-orbitron text-xs sm:text-sm block mt-1 ${
-                    simEvaluation.netAfter >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                    simEvaluation.netAfter >= 0 ? 'text-emerald-300' : 'text-amber-300'
                   }`}
                 >
                   {mask(simEvaluation.netBefore)} → {mask(simEvaluation.netAfter)}
                 </strong>
                 <span className="text-[10px] text-slate-300">
                   {simEvaluation.netAfter >= 0
-                    ? 'Business remains profitable'
-                    : `Creates ${mask(simEvaluation.profitShortfallIfAddedNow)} deficit`}
+                    ? 'Bills & salaries still covered'
+                    : `Needs ${mask(simEvaluation.profitShortfallIfAddedNow)} more profit`}
                 </span>
               </div>
 

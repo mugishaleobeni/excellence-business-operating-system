@@ -41,6 +41,7 @@ export default function OverviewDashboardView({
   const [addCardModalOpen, setAddCardModalOpen] = useState(false)
   const [workflowModalOpen, setWorkflowModalOpen] = useState(false)
   const [quickStartDismissed, setQuickStartDismissed] = useState(false)
+  const [ownerSummaryScope, setOwnerSummaryScope] = useState('month') // 'month' | 'all'
   const { activeBranch, demoWorkspaces } = useExbos()
 
   const showQuickStart = useMemo(() => {
@@ -65,7 +66,8 @@ export default function OverviewDashboardView({
     DASHBOARD_QUICK_ACTIONS[activeArchId] ||
     DASHBOARD_QUICK_ACTIONS['buy-and-sell']
 
-  // Live Owner Take-Home Income Waterfall (Total Sales -> Stock Cost -> Salaries & Expenses = What Remains for Owner)
+  // Live Owner Take-Home Income Summary (Total Sales -> Buying Cost -> Salaries & Expenses = Money Left for You)
+  const currentMonthKey = useMemo(() => new Date().toISOString().slice(0, 7), [])
   const ownerWaterfall = useMemo(() => {
     const ws = demoWorkspaces?.[activeArchId] || {}
     const recs = ws.records || {}
@@ -85,10 +87,16 @@ export default function OverviewDashboardView({
       }
     })
 
+    const matchesScope = (rec) => {
+      if (ownerSummaryScope !== 'month') return true
+      const d = String(rec?.monthKey || rec?.date || rec?.createdAt || rec?.timestamp || '').slice(0, 7)
+      return !d || d === currentMonthKey
+    }
+
     let totalSales = 0
     let totalGrossProfit = 0
     salesList.forEach((s) => {
-      if (!s || typeof s !== 'object') return
+      if (!s || typeof s !== 'object' || !matchesScope(s)) return
       const rev = Math.max(0, Number(s.amountRWF ?? s.totalAmount ?? 0))
       const qty = Math.max(1, Number(s.quantity ?? 1))
       const k = String(s.productTitle || s.title || s.name || '').trim().toLowerCase()
@@ -103,7 +111,7 @@ export default function OverviewDashboardView({
       totalGrossProfit += gp
     })
 
-    if (totalSales === 0 && Number(liveDashboardData?.totalRevenueRWF || 0) > 0) {
+    if (ownerSummaryScope === 'all' && totalSales === 0 && Number(liveDashboardData?.totalRevenueRWF || 0) > 0) {
       totalSales = Number(liveDashboardData.totalRevenueRWF || 0)
       totalGrossProfit = Number(liveDashboardData.grossProfitRWF || Math.round(totalSales * 0.35))
     }
@@ -113,7 +121,7 @@ export default function OverviewDashboardView({
     let dailyExpensesPaid = 0
 
     expensesList.forEach((e) => {
-      if (!e || typeof e !== 'object') return
+      if (!e || typeof e !== 'object' || !matchesScope(e)) return
       const amt = Math.max(0, Number(e.amountRWF ?? e.totalAmount ?? 0))
       const cat = `${e.category || ''} ${e.title || ''}`.toLowerCase()
       if (cat.includes('salar') || cat.includes('payroll') || cat.includes('wage') || cat.includes('umushahara') || cat.includes('worker') || cat.includes('employee')) {
@@ -128,6 +136,8 @@ export default function OverviewDashboardView({
     const totalExpensesAll = salariesAndPayrollPaid + rentAndBillsPaid + dailyExpensesPaid
     const stockCost = Math.max(0, totalSales - totalGrossProfit)
     const remainingForOwner = totalGrossProfit - totalExpensesAll
+    const marginRatio = totalSales > 0 && totalGrossProfit > 0 ? Math.max(0.15, totalGrossProfit / totalSales) : 0.35
+    const extraSalesToCoverAll = remainingForOwner < 0 ? Math.round(Math.abs(remainingForOwner) / marginRatio) : 0
 
     return {
       totalSales,
@@ -137,9 +147,10 @@ export default function OverviewDashboardView({
       rentAndBillsPaid,
       dailyExpensesPaid,
       totalExpensesAll,
-      remainingForOwner
+      remainingForOwner,
+      extraSalesToCoverAll
     }
-  }, [demoWorkspaces, activeArchId, liveDashboardData])
+  }, [demoWorkspaces, activeArchId, liveDashboardData, ownerSummaryScope, currentMonthKey])
 
   return (
     <div className="flex flex-col gap-6">
@@ -314,27 +325,48 @@ export default function OverviewDashboardView({
         handleRemoveCard={handleRemoveCard}
       />
 
-      {/* WHAT REMAINS FOR BUSINESS OWNER AFTER ALL EXPENSES & STAFF SALARIES */}
+      {/* YOUR TAKE-HOME MONEY SUMMARY (Simple Everyday Language — Zero Hard Finance Jargon) */}
       <div className="rounded-3xl border border-emerald-400/35 bg-gradient-to-r from-[#061542] via-[#081E5C] to-[#051238] p-4 sm:p-5 shadow-xl space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
           <div>
             <span className="text-[10px] font-orbitron font-bold uppercase tracking-wider text-emerald-300 block">
-              OWNER NET INCOME SUMMARY · AFTER WORKERS, RENT &amp; ALL EXPENSES
+              YOUR MONEY SUMMARY · AFTER PAYING WORKERS, RENT &amp; BILLS
             </span>
             <h3 className="font-orbitron text-sm sm:text-base font-extrabold text-white mt-0.5">
-              What Remains as True Income for the Business Owner
+              How Much Money Is Left for You
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-[#03091F] border border-white/15 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setOwnerSummaryScope('month')}
+                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                  ownerSummaryScope === 'month' ? 'bg-[#218DFF] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                This Month
+              </button>
+              <button
+                type="button"
+                onClick={() => setOwnerSummaryScope('all')}
+                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                  ownerSummaryScope === 'all' ? 'bg-[#218DFF] text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                All Time
+              </button>
+            </div>
             <span
               className={`px-3 py-1.5 rounded-xl font-orbitron text-xs sm:text-sm font-black border ${
                 ownerWaterfall.remainingForOwner >= 0
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                  : 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+                  : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
               }`}
             >
-              {ownerWaterfall.remainingForOwner >= 0 ? 'Remains for Owner: +' : 'Net Deficit: '}
-              {formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}
+              {ownerWaterfall.remainingForOwner >= 0
+                ? `Money Left for You: +${formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}`
+                : `Still Needed to Cover Bills: ${formatRWF(Math.abs(ownerWaterfall.remainingForOwner), hideFinancials)}`}
             </span>
             <button
               type="button"
@@ -354,29 +386,29 @@ export default function OverviewDashboardView({
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
           <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-            <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Total Sales</span>
+            <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Money from Sales</span>
             <strong className="font-orbitron text-xs sm:text-sm text-white block mt-0.5">
               {formatRWF(ownerWaterfall.totalSales, hideFinancials)}
             </strong>
-            <span className="text-[10px] text-slate-400">All sales revenue</span>
+            <span className="text-[10px] text-slate-400">All customer sales</span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-            <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Stock Cost</span>
+            <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Buying Cost</span>
             <strong className="font-orbitron text-xs sm:text-sm text-slate-200 block mt-0.5">
               −{formatRWF(ownerWaterfall.stockCost, hideFinancials)}
             </strong>
             <span className="text-[10px] text-[#9EDCFF]">
-              = {formatRWF(ownerWaterfall.totalGrossProfit, hideFinancials)} Gross Profit
+              = {formatRWF(ownerWaterfall.totalGrossProfit, hideFinancials)} Profit on Items
             </span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-            <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Staff Salaries</span>
+            <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Worker Salaries</span>
             <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
               −{formatRWF(ownerWaterfall.salariesAndPayrollPaid, hideFinancials)}
             </strong>
-            <span className="text-[10px] text-slate-400">Paid to workers</span>
+            <span className="text-[10px] text-slate-400">Paid to your team</span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
@@ -388,33 +420,36 @@ export default function OverviewDashboardView({
           </div>
 
           <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
-            <span className="text-[10px] text-rose-300 font-bold uppercase block">5. − Daily Expenses</span>
-            <strong className="font-orbitron text-xs sm:text-sm text-rose-300 block mt-0.5">
+            <span className="text-[10px] text-amber-200 font-bold uppercase block">5. − Daily Spending</span>
+            <strong className="font-orbitron text-xs sm:text-sm text-amber-200 block mt-0.5">
               −{formatRWF(ownerWaterfall.dailyExpensesPaid, hideFinancials)}
             </strong>
-            <span className="text-[10px] text-slate-400">Other operating costs</span>
+            <span className="text-[10px] text-slate-400">Transport &amp; small costs</span>
           </div>
 
           <div
             className={`p-2.5 rounded-xl border ${
               ownerWaterfall.remainingForOwner >= 0
                 ? 'bg-emerald-500/15 border-emerald-400/50'
-                : 'bg-rose-500/15 border-rose-400/50'
+                : 'bg-amber-500/15 border-amber-400/50'
             }`}
           >
             <span className="text-[10px] font-extrabold uppercase block text-white">
-              6. = Remains for Owner
+              {ownerWaterfall.remainingForOwner >= 0 ? '6. = Money Left for You' : '6. = Left to Cover'}
             </span>
             <strong
               className={`font-orbitron text-xs sm:text-sm font-black block mt-0.5 ${
-                ownerWaterfall.remainingForOwner >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                ownerWaterfall.remainingForOwner >= 0 ? 'text-emerald-300' : 'text-amber-300'
               }`}
             >
-              {ownerWaterfall.remainingForOwner >= 0 ? '+' : ''}
-              {formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}
+              {ownerWaterfall.remainingForOwner >= 0
+                ? `+${formatRWF(ownerWaterfall.remainingForOwner, hideFinancials)}`
+                : formatRWF(Math.abs(ownerWaterfall.remainingForOwner), hideFinancials)}
             </strong>
             <span className="text-[10px] text-slate-200">
-              True remaining owner income
+              {ownerWaterfall.remainingForOwner >= 0
+                ? 'Yours to keep or grow shop'
+                : `Sell ~${formatRWF(ownerWaterfall.extraSalesToCoverAll, hideFinancials)} more to cover`}
             </span>
           </div>
         </div>
