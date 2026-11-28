@@ -1,8 +1,13 @@
 # EXCELLENCE Business Operating System (ExBOS) — Complete User Handbook
 
-**Generated:** 2026-11-28  
+![ExBOS Official Handbook Cover Page & Brand Logo](handbook_screenshots/00_exbos_handbook_cover_banner.png)
+*Official Executive User Handbook & Multi-Branch Operating Manual — Excellence Business Operating System (ExBOS)*
+
+**Edition:** November 2026  
+**Prepared By:** Pylarix Corporation · Excellence Business Operating System (ExBOS)  
 **Platform:** ExBOS Web, Mobile PWA & 2-Way WhatsApp Business Operating System  
 **Languages Supported:** English & Ikinyarwanda  
+**Audience:** Business Owners, General Managers, Main HQ Managers, Regional Branch Managers, Accountants & Cashier Teams  
 
 ---
 

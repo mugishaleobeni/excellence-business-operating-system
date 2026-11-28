@@ -573,9 +573,14 @@ def build_markdown() -> str:
     lines = [
         "# EXCELLENCE Business Operating System (ExBOS) — Complete User Handbook",
         "",
-        f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d')}  ",
+        "![ExBOS Official Handbook Cover Page & Brand Logo](handbook_screenshots/00_exbos_handbook_cover_banner.png)",
+        "*Official Executive User Handbook & Multi-Branch Operating Manual — Excellence Business Operating System (ExBOS)*",
+        "",
+        f"**Edition:** {datetime.now(timezone.utc).strftime('%B %Y')}  ",
+        "**Prepared By:** Pylarix Corporation · Excellence Business Operating System (ExBOS)  ",
         "**Platform:** ExBOS Web, Mobile PWA & 2-Way WhatsApp Business Operating System  ",
         "**Languages Supported:** English & Ikinyarwanda  ",
+        "**Audience:** Business Owners, General Managers, Main HQ Managers, Regional Branch Managers, Accountants & Cashier Teams  ",
         "",
         "---",
         "",
@@ -613,6 +618,12 @@ def build_odt(output_path: Path):
 
     embedded_images: list[tuple[str, Path]] = []
     seen_files: set[str] = set()
+    for cover_fname in ("00_exbos_cover_logo_seal.png", "00_exbos_handbook_cover_banner.png"):
+        cfpath = SHOTS_DIR / cover_fname
+        if cfpath.exists() and cover_fname not in seen_files:
+            seen_files.add(cover_fname)
+            embedded_images.append((cover_fname, cfpath))
+
     for sec in HANDBOOK_SECTIONS:
         for blk in sec["blocks"]:
             for img in blk.get("images", []):
@@ -675,7 +686,17 @@ def build_odt(output_path: Path):
 """
 
     body_parts = []
-    # Cover Header
+    # Official Executive Cover Page with ExBOS Brand Logo Seal & Full Cover Banner
+    if (SHOTS_DIR / "00_exbos_cover_logo_seal.png").exists():
+        body_parts.append(
+            '<text:p text:style-name="ImagePara">'
+            '<draw:frame draw:style-name="ScreenshotFrame" draw:name="ExbosCoverLogoSeal" '
+            'text:anchor-type="as-char" svg:width="3.6cm" svg:height="3.6cm">'
+            '<draw:image xlink:href="Pictures/00_exbos_cover_logo_seal.png" xlink:type="simple" '
+            'xlink:show="embed" xlink:actuate="onLoad"/>'
+            '</draw:frame>'
+            '</text:p>'
+        )
     body_parts.append(
         '<text:p text:style-name="DocTitle">'
         "EXCELLENCE BUSINESS OPERATING SYSTEM (ExBOS)"
@@ -683,14 +704,56 @@ def build_odt(output_path: Path):
     )
     body_parts.append(
         '<text:p text:style-name="DocSubtitle">'
-        "Complete User Handbook: Business Introduction, Problem-to-Solution Guide &amp; Full Dashboard Walkthrough"
+        "Official Executive User Handbook: Business Problem-to-Solution Guide, 3-Level Multi-Branch Command Hierarchy, Expense &amp; Salary Affordability Diagnostics &amp; Complete Dashboard Walkthrough"
         "</text:p>"
     )
     body_parts.append(
         '<text:p text:style-name="DocMeta">'
-        f"Edition: {datetime.now(timezone.utc).strftime('%B %Y')} · Web, Mobile PWA &amp; 2-Way WhatsApp POS · English &amp; Ikinyarwanda"
+        f"Prepared by Pylarix Corporation · Edition: {datetime.now(timezone.utc).strftime('%B %Y')} · Web, Mobile PWA &amp; 2-Way WhatsApp POS · English &amp; Ikinyarwanda"
         "</text:p>"
     )
+    if (SHOTS_DIR / "00_exbos_handbook_cover_banner.png").exists():
+        body_parts.append(
+            '<text:p text:style-name="ImagePara">'
+            '<draw:frame draw:style-name="ScreenshotFrame" draw:name="ExbosHandbookCoverBanner" '
+            'text:anchor-type="as-char" svg:width="16.8cm" svg:height="10.32cm">'
+            '<draw:image xlink:href="Pictures/00_exbos_handbook_cover_banner.png" xlink:type="simple" '
+            'xlink:show="embed" xlink:actuate="onLoad"/>'
+            '</draw:frame>'
+            '</text:p>'
+        )
+        body_parts.append(
+            '<text:p text:style-name="CaptionPara">'
+            "Official ExBOS Enterprise Cover — 6 Specialized Architectures, Multi-Branch Command Hierarchy, Offline-First Engine &amp; RRA Tax Compliance"
+            '</text:p>'
+        )
+
+    # Cover Metadata & Document Control Table
+    body_parts.append('<table:table table:name="ExbosCoverMetaTable" table:style-name="DataTable">')
+    body_parts.append('<table:table-column table:style-name="TableCol" table:number-columns-repeated="2"/>')
+    cover_meta_rows = [
+        ("System & Brand Name", "EXCELLENCE Business Operating System (ExBOS) — Official Brand Seal & Audited Platform"),
+        ("Organization / Publisher", "Pylarix Corporation · Enterprise Business Intelligence & SME Operating Systems"),
+        ("Supported Platforms", "Desktop Web Browser, Mobile Responsive PWA (Android/iOS), 100% Offline Local Engine, and 2-Way WhatsApp POS Bot"),
+        ("Supported Languages", "Full Bilingual Interface: English (EN) and Ikinyarwanda (RW)"),
+        ("Intended Audience", "Business Owners (Master Executive Seat), Main HQ Managers, Regional Branch Managers, Accountants, and Sales Cashiers"),
+        ("Included Visual Figures", "22 Embedded High-Resolution Desktop & Mobile System Screenshots and Architecture Diagrams"),
+    ]
+    for k_label, v_val in cover_meta_rows:
+        body_parts.append('<table:table-row>')
+        body_parts.append(
+            '<table:table-cell table:style-name="HeaderCell" office:value-type="string">'
+            f'<text:p text:style-name="TableHeaderText">{escape(k_label)}</text:p>'
+            '</table:table-cell>'
+        )
+        body_parts.append(
+            '<table:table-cell table:style-name="DataCell" office:value-type="string">'
+            f'<text:p text:style-name="TableCellText">{escape(v_val)}</text:p>'
+            '</table:table-cell>'
+        )
+        body_parts.append('</table:table-row>')
+    body_parts.append('</table:table>')
+    body_parts.append('<text:p text:style-name="BodyPara"/>')
 
     tbl_counter = 0
     for sec in HANDBOOK_SECTIONS:
