@@ -711,156 +711,62 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
                   </div>
                 </form>
               ) : (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="text-sm font-bold text-white truncate">{b.name}</strong>
-                      {b.isMain && (
-                        <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                          Main HQ
-                        </span>
-                      )}
-                      {b.status === 'Frozen' && (
-                        <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                          Frozen
-                        </span>
-                      )}
-                      {!b.isMain && b.requirePinForMainSwitch !== false && (
-                        <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-[#218DFF]/20 text-[#9EDCFF] border border-[#218DFF]/30 flex items-center gap-0.5">
-                          <Lock className="w-2.5 h-2.5" />
-                          <span>HQ Locked</span>
-                        </span>
-                      )}
-                      {!b.isMain &&
-                        b.permissions?.canAddInventory === false &&
-                        b.permissions?.canEditProducts === false &&
-                        b.permissions?.canDeleteProducts === false && (
-                          <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35">
-                            Sales-Only
+                <div className="flex flex-col gap-3">
+                  {/* 1. Top Header: Full Branch Name, Location & Primary Switch/Active Button */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <strong className="text-sm sm:text-base font-bold text-white break-words">
+                          {b.name}
+                        </strong>
+                        {b.isMain && (
+                          <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
+                            Main HQ
                           </span>
                         )}
-                      {!b.isMain && b.permissions?.canDeleteRecords === false && (
-                        <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-400/30">
-                          No Delete
-                        </span>
+                        {b.status === 'Frozen' && (
+                          <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">
+                            Frozen
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-[11px] text-slate-300 flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-[#218DFF] shrink-0" />
+                        <span className="truncate">{b.location || 'Rwanda'}</span>
+                      </div>
+
+                      {!b.isMain && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {b.requirePinForMainSwitch !== false && (
+                            <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-[#218DFF]/20 text-[#9EDCFF] border border-[#218DFF]/30 inline-flex items-center gap-1 whitespace-nowrap">
+                              <Lock className="w-2.5 h-2.5 shrink-0" />
+                              <span>HQ Locked</span>
+                            </span>
+                          )}
+                          {b.permissions?.canAddInventory === false &&
+                            b.permissions?.canEditProducts === false &&
+                            b.permissions?.canDeleteProducts === false && (
+                              <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35 whitespace-nowrap">
+                                Sales-Only
+                              </span>
+                            )}
+                          {b.permissions?.canDeleteRecords === false && (
+                            <span className="text-[9px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-400/30 whitespace-nowrap">
+                              No Delete
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-300 flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3 h-3 text-[#218DFF]" />
-                      <span>{b.location || 'Rwanda'}</span>
-                    </div>
-                    {(b.manager?.email || b.manager?.name || b.manager?.status === 'Pending Setup') && (() => {
-                      const isDeactivated =
-                        String(b.manager?.status || '').toLowerCase() === 'deactivated' ||
-                        String(b.manager?.accountStatus || '').toLowerCase() === 'suspended'
-                      const isPending = b.manager?.status === 'Pending Setup'
-                      const isBusy = managerActionBusyId === b.id
-                      return (
-                        <div className="mt-2 pt-2 border-t border-white/10 space-y-2">
-                          <div className="text-[11px] text-[#9EDCFF] flex flex-wrap items-center gap-1.5">
-                            {isDeactivated ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-bold">
-                                Deactivated / Cut Off
-                              </span>
-                            ) : isPending ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-[10px] font-bold">
-                                Pending Manager Setup
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold">
-                                Active Manager
-                              </span>
-                            )}
-                            <span className="truncate">
-                              <strong>{b.manager.name || 'Invited Manager'}</strong>
-                              {b.manager.email ? ` (${b.manager.email})` : ''}
-                            </span>
-                            {b.manager.phone && (
-                              <span className="text-[10px] text-slate-400 font-mono">{b.manager.phone}</span>
-                            )}
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => openEditManager(b)}
-                              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                            >
-                              <UserCog className="w-3 h-3 text-[#9EDCFF]" />
-                              <span>Edit Manager</span>
-                            </button>
-
-                            {!isPending && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleToggleManagerStatus(b)}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
-                                  isDeactivated
-                                    ? 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30'
-                                    : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/30'
-                                }`}
-                              >
-                                {isDeactivated ? (
-                                  <>
-                                    <UserCheck className="w-3 h-3" />
-                                    <span>{isBusy ? 'Activating...' : 'Activate'}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserX className="w-3 h-3" />
-                                    <span>{isBusy ? 'Deactivating...' : 'Deactivate'}</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-
-                            {confirmRemoveMgrBranchId === b.id ? (
-                              <div className="flex items-center gap-1 bg-rose-500/15 border border-rose-400/40 rounded-lg px-2 py-0.5">
-                                <span className="text-[10px] text-rose-200 font-semibold">Remove permanently?</span>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleRemoveManager(b)}
-                                  className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
-                                >
-                                  {isBusy ? '...' : 'Yes'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmRemoveMgrBranchId(null)}
-                                  className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] cursor-pointer"
-                                >
-                                  No
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setConfirmRemoveMgrBranchId(b.id)}
-                                className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-400/25 text-[10px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Delete Manager</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })()}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => switchBranch && switchBranch(b.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 ${
                         isCurrent
-                          ? 'bg-[#218DFF] text-white'
-                          : 'bg-white/10 hover:bg-white/20 text-[#9EDCFF]'
+                          ? 'bg-[#218DFF] text-white shadow-[0_0_12px_rgba(33,141,255,0.4)]'
+                          : 'bg-white/10 hover:bg-white/20 text-[#9EDCFF] border border-white/10'
                       }`}
                     >
                       {b.isMain && activeBranchId !== 'main' && activeBranch?.requirePinForMainSwitch !== false && (
@@ -869,51 +775,167 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
                       <span>{isCurrent ? 'Active' : 'Switch'}</span>
                       {!isCurrent && <ArrowUpRight className="w-3.5 h-3.5" />}
                     </button>
+                  </div>
+
+                  {/* 2. Branch Action Toolbar (Never squeezes branch name or overlaps manager badge) */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10">
                     <button
                       type="button"
                       onClick={() => openSecurityPanel(b)}
                       title="Branch Security, HQ Lock & Manager Action Permissions"
-                      className="p-1.5 rounded-lg bg-[#218DFF]/20 hover:bg-[#218DFF]/35 text-[#9EDCFF] cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#218DFF]/20 hover:bg-[#218DFF]/35 text-[#9EDCFF] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Shield className="w-3.5 h-3.5" />
+                      <Shield className="w-3.5 h-3.5 shrink-0" />
+                      <span>Permissions</span>
                     </button>
                     {!b.isMain && (
                       <button
                         type="button"
                         onClick={() => openTransferPanel(b)}
                         title="Transfer Stock from Main HQ to this Branch"
-                        className="p-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Package className="w-3.5 h-3.5" />
+                        <Package className="w-3.5 h-3.5 shrink-0" />
+                        <span>Dispatch Stock</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => openAssignManager(b)}
                       title="Assign Branch Manager & Login Link"
-                      className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
+                      <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Assign Manager</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(b)}
-                      title="Edit Branch"
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    {!b.isMain && (
+                    <div className="flex items-center gap-1.5 ml-auto">
                       <button
                         type="button"
-                        onClick={() => handleDelete(b)}
-                        title="Delete Branch"
-                        className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
+                        onClick={() => startEdit(b)}
+                        title="Edit Branch"
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Pencil className="w-3.5 h-3.5" />
                       </button>
-                    )}
+                      {!b.isMain && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(b)}
+                          title="Delete Branch"
+                          className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* 3. Assigned Manager Info & Lifecycle Controls Box */}
+                  {(b.manager?.email || b.manager?.name || b.manager?.status === 'Pending Setup') && (() => {
+                    const isDeactivated =
+                      String(b.manager?.status || '').toLowerCase() === 'deactivated' ||
+                      String(b.manager?.accountStatus || '').toLowerCase() === 'suspended'
+                    const isPending = b.manager?.status === 'Pending Setup'
+                    const isBusy = managerActionBusyId === b.id
+                    return (
+                      <div className="p-3 rounded-xl bg-[#040D29]/85 border border-white/10 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-white break-words">
+                              {b.manager.name || 'Invited Manager'}
+                            </div>
+                            <div className="text-[11px] text-slate-300 break-all">
+                              {b.manager.email ? b.manager.email : ''}
+                              {b.manager.email && b.manager.phone ? ' · ' : ''}
+                              {b.manager.phone ? <span className="font-mono text-[#9EDCFF]">{b.manager.phone}</span> : ''}
+                            </div>
+                          </div>
+                          {isDeactivated ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-bold whitespace-nowrap shrink-0">
+                              Deactivated / Cut Off
+                            </span>
+                          ) : isPending ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-[10px] font-bold whitespace-nowrap shrink-0">
+                              Pending Manager Setup
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold whitespace-nowrap shrink-0">
+                              Active Manager
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => openEditManager(b)}
+                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <UserCog className="w-3 h-3 text-[#9EDCFF] shrink-0" />
+                            <span>Edit Manager</span>
+                          </button>
+
+                          {!isPending && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleManagerStatus(b)}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                                isDeactivated
+                                  ? 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30'
+                                  : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/30'
+                              }`}
+                            >
+                              {isDeactivated ? (
+                                <>
+                                  <UserCheck className="w-3 h-3 shrink-0" />
+                                  <span>{isBusy ? 'Activating...' : 'Activate'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <UserX className="w-3 h-3 shrink-0" />
+                                  <span>{isBusy ? 'Deactivating...' : 'Deactivate'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {confirmRemoveMgrBranchId === b.id ? (
+                            <div className="flex flex-wrap items-center gap-1 bg-rose-500/15 border border-rose-400/40 rounded-lg px-2 py-0.5">
+                              <span className="text-[10px] text-rose-200 font-semibold">Remove permanently?</span>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleRemoveManager(b)}
+                                className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                {isBusy ? '...' : 'Yes'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmRemoveMgrBranchId(null)}
+                                className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmRemoveMgrBranchId(b.id)}
+                              className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-400/25 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3 h-3 shrink-0" />
+                              <span>Delete Manager</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()}
                 </div>
               )}
             </div>
