@@ -93,7 +93,8 @@ export default function PublicFooter() {
               </li>
               <li>
                 <Link to="/about" className="text-slate-600 dark:text-slate-300 hover:text-[#218DFF] no-underline">
-                  About ExBOS & <span className="font-pylarix">PYLARIX</span>
+                  <span>About ExBOS &amp; </span>
+                  <span className="font-pylarix">PYLARIX</span>
                 </Link>
               </li>
             </ul>
@@ -141,7 +142,10 @@ export default function PublicFooter() {
 
         <div className="mt-12 pt-8 border-t border-blue-200/50 dark:border-[#9EDCFF]/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            © {new Date().getFullYear()} <strong className="font-pylarix text-[#071544] dark:text-white">PYLARIX</strong> · ExBOS (Excellence Business Operations System). All rights reserved.
+            <span>© {new Date().getFullYear()} </span>
+            <strong className="font-pylarix text-[#071544] dark:text-white">PYLARIX</strong>
+            <span> · ExBOS (Excellence Business Operations System). </span>
+            <span>All rights reserved.</span>
           </div>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1">

@@ -710,7 +710,11 @@ export default function FinancialToolsSection() {
               {user ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Signed in as <strong>{user.name}</strong> · Instant Calculation Active</span>
+                  <span>
+                    <span>Signed in as </span>
+                    <strong>{user.name}</strong>
+                    <span> · Instant Calculation Active</span>
+                  </span>
                 </>
               ) : (
                 <>
@@ -788,14 +792,22 @@ export default function FinancialToolsSection() {
                 <Sparkles className="w-6 h-6" />
               </div>
               <h4 className="font-orbitron text-xl font-bold text-white">
-                Ready to Calculate Your {activeTool.shortName}
+                {`Ready to Calculate Your ${activeTool.shortName}`}
               </h4>
               <p className="text-sm text-slate-300 leading-relaxed font-normal">
-                Enter your business numbers on the left—notice how EXCELLENCE BOS automatically formats your RWF amounts with commas and writes them out in words ({language === 'rw' ? 'Kinyarwanda' : 'English'}). Click <strong>Calculate &amp; Analyse</strong> to view your full survival and profitability breakdown.
+                {language === 'rw' ? (
+                  <>
+                    Andika imibare y&apos;ubucuruzi bwawe ibumoso — EXCELLENCE BOS ihita itunganya amafaranga ya RWF ikayandika no mu magambo (Ikinyarwanda). Kanda <strong>Bara &amp; Sesengura</strong> urebe isesengura ryuzuye ry&apos;uko ubucuruzi bwawe bwaramba kandi bukunguka.
+                  </>
+                ) : (
+                  <>
+                    Enter your business numbers on the left—notice how EXCELLENCE BOS automatically formats your RWF amounts with commas and writes them out in words (English). Click <strong>Calculate &amp; Analyse</strong> to view your full survival and profitability breakdown.
+                  </>
+                )}
               </p>
               <div className="p-4 rounded-2xl bg-[#071536]/80 border border-white/10 space-y-2">
                 <div className="text-xs font-orbitron uppercase text-[#9EDCFF]">
-                  Saved Financial Analyses ({savedAnalyses.length})
+                  {`Saved Financial Analyses (${savedAnalyses.length})`}
                 </div>
                 {savedAnalyses.slice(0, 3).map((item) => (
                   <div
@@ -848,7 +860,15 @@ export default function FinancialToolsSection() {
             </div>
 
             <p className="text-sm text-slate-200 leading-relaxed">
-              Your entered values for <strong>{activeTool.name}</strong> have been saved. Sign in or create a free EXCELLENCE BOS account to view your calculation and save it to your business workspace.
+              {language === 'rw' ? (
+                <>
+                  Imibare wanditse muri <strong>{activeTool.name}</strong> yabitswe neza. Injira cyangwa ufungure konti y&apos;ubuntu ya EXCELLENCE BOS kugira ngo urebe igisubizo cy&apos;imibare yawe kandi ukibike muri konti y&apos;ubucuruzi bwawe.
+                </>
+              ) : (
+                <>
+                  Your entered values for <strong>{activeTool.name}</strong> have been saved. Sign in or create a free EXCELLENCE BOS account to view your calculation and save it to your business workspace.
+                </>
+              )}
             </p>
 
             <div className="space-y-3">

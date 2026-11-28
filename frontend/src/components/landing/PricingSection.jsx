@@ -93,7 +93,7 @@ function PlanCard({ plan, language, onSelect }) {
           <span className="font-orbitron" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>
             {plan.priceRWF === 0 ? '0 RWF' : formatRWF(plan.priceRWF)}
           </span>
-          <span style={{ fontSize: 12, opacity: 0.85 }}>/ {plan.billingPeriod}</span>
+          <span style={{ fontSize: 12, opacity: 0.85 }}>{`/ ${plan.billingPeriod}`}</span>
         </div>
         <div className="flex items-center justify-between" style={{ gap: 8, marginTop: 6 }}>
           <span className="font-orbitron" style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#9EDCFF' }}>
@@ -108,7 +108,7 @@ function PlanCard({ plan, language, onSelect }) {
         <div style={{ fontSize: 11, fontStyle: 'italic', opacity: 0.85, marginTop: 6 }}>
           {plan.priceRWF === 0
             ? language === 'rw'
-              ? 'Ubuntu बुhoraho'
+              ? 'Ubuntu buhoraho'
               : 'Zero Rwandan francs forever'
             : amountToWords(plan.priceRWF, language)}
         </div>
@@ -344,7 +344,10 @@ export default function PricingSection() {
             <div className="lg:col-span-8 space-y-3">
               <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/15 border border-[#9EDCFF]/40 text-xs font-bold text-[#9EDCFF]">
                 <Gift className="w-3.5 h-3.5 text-[#9EDCFF]" />
-                <span>5. Platinum / Diamond Referral Membership · By <span className="font-pylarix">PYLARIX</span></span>
+                <span>
+                  <span>5. Platinum / Diamond Referral Membership · By </span>
+                  <span className="font-pylarix">PYLARIX</span>
+                </span>
               </div>
               <h3 className="font-orbitron text-2xl sm:text-3xl font-extrabold">
                 {platinumProgram.name}
@@ -356,16 +359,16 @@ export default function PricingSection() {
                 <div className="px-4 py-2 rounded-xl bg-[#03091F]/65 border border-[#9EDCFF]/30 flex items-center gap-2 text-xs">
                   <Users className="w-4 h-4 text-[#218DFF]" />
                   <span>
-                    Required Referrals:{' '}
+                    <span>Required Referrals: </span>
                     <strong className="font-orbitron text-[#9EDCFF]">
-                      {platinumProgram.requiredReferrals} Verified Businesses
+                      {`${platinumProgram.requiredReferrals} Verified Businesses`}
                     </strong>
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-[#03091F]/65 border border-[#9EDCFF]/30 flex items-center gap-2 text-xs">
                   <Sparkles className="w-4 h-4 text-[#9EDCFF]" />
                   <span>
-                    Reward Prize:{' '}
+                    <span>Reward Prize: </span>
                     <strong className="text-white">{platinumProgram.rewardTitle}</strong>
                   </span>
                 </div>

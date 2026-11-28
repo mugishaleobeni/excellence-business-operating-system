@@ -350,7 +350,7 @@ export default function ArchitectureShowcase() {
             <div className="p-4 sm:p-5 lg:p-6 rounded-2xl sm:rounded-3xl bg-[#071544]/75 backdrop-blur-2xl border border-[#9EDCFF]/30 shadow-sapphire-dark space-y-3 sm:space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#218DFF]/20 border border-[#218DFF]/50 text-[#9EDCFF] font-orbitron text-[11px] font-bold uppercase tracking-wider">
-                  Architecture {currentArch.number} — {currentArch.name}
+                  {`Architecture ${currentArch.number} — ${currentArch.name}`}
                 </span>
                 <Link
                   to={`/business-models/${currentArch.slug}`}
@@ -428,7 +428,7 @@ export default function ArchitectureShowcase() {
                   onClick={() => handleGetStartedWithArch(currentArch)}
                   className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#9EDCFF]/40 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-pointer transition-all"
                 >
-                  <span>Get Started with {currentArch.shortName}</span>
+                  <span>{`Get Started with ${currentArch.shortName}`}</span>
                   <ArrowRight className="w-3.5 h-3.5 text-[#9EDCFF]" />
                 </button>
               </div>
@@ -436,7 +436,9 @@ export default function ArchitectureShowcase() {
 
             {/* Bottom Brand Signature */}
             <p className="font-bold text-[11px] tracking-wider text-[#9EDCFF]/80 uppercase">
-              ExBOS by <span className="font-pylarix">PYLARIX</span> — Don&apos;t Just Run Your Business. Understand It.
+              <span>ExBOS by </span>
+              <span className="font-pylarix">PYLARIX</span>
+              <span> — Don&apos;t Just Run Your Business. Understand It.</span>
             </p>
           </div>
 
@@ -599,7 +601,7 @@ export default function ArchitectureShowcase() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#218DFF]/25 border border-[#9EDCFF]/40 text-xs font-orbitron text-[#9EDCFF]">
-                    {modalArch.number} · {modalArch.name} Architecture
+                    {`${modalArch.number} · ${modalArch.name} Architecture`}
                   </span>
                   <h3 id="arch-modal-title" className="font-orbitron text-2xl sm:text-3xl font-extrabold mt-2">
                     {modalArch.headline}
@@ -686,7 +688,7 @@ export default function ArchitectureShowcase() {
                   className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#9EDCFF]/30 text-xs sm:text-sm font-semibold text-[#9EDCFF] cursor-pointer flex items-center gap-2"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  <span>Preview {modalArch.shortName} Live Dashboard</span>
+                  <span>{`Preview ${modalArch.shortName} Live Dashboard`}</span>
                 </button>
 
                 <div className="flex items-center gap-2.5">
@@ -702,7 +704,7 @@ export default function ArchitectureShowcase() {
                     onClick={() => handleGetStartedWithArch(modalArch)}
                     className="btn-sapphire px-6 py-2.5 text-xs sm:text-sm"
                   >
-                    <span>Get Started with {modalArch.shortName}</span>
+                    <span>{`Get Started with ${modalArch.shortName}`}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
