@@ -481,6 +481,89 @@ HANDBOOK_SECTIONS = [
                     },
                 ],
             },
+            {
+                "heading": "5.8 How the Business Owner Sits Above Main HQ, the HQ Manager & All Branch Managers (3-Level Command Structure)",
+                "paragraphs": [
+                    "A common question for growing multi-branch businesses is: 'If Main Headquarters (Main HQ) also has its own HQ Manager running daily operations, where does the Business Owner go when they log in, and how does the Owner sit over all branches?'",
+                    "In ExBOS, the Business Owner and the HQ Manager do NOT share the same seat. Even when Main HQ has a dedicated HQ Manager, the Business Owner sits in a Master Executive Command Layer ABOVE every branch (including Main HQ):",
+                    "1. Level 1 — The Business Owner (Master Executive Seat Above All Branches):",
+                    "  - When the Business Owner logs in with their master email and password, they are recognized with 'role: Owner' and are NEVER locked inside a single branch.",
+                    "  - The Owner has two ways to oversee the entire company at any moment:",
+                    "    (a) Mode A — Consolidated 'Compare All Branches' Command Center: In Settings -> Branch Management -> Compare All Branches, the Owner sees Main HQ, Branch #2, and Branch #3 side-by-side on one screen: total company revenue and net profit, which branch leads today or this month, Top 5 / Top 10 / All Sold Products per branch, low-stock alerts, and the Staff & Branch Salary vs. Work Scorecard.",
+                    "    (b) Mode B — 1-Click Live Branch Teleport ('Switch'): Using the Top-Bar Branch Switcher (or the 'Switch' button on any branch card), the Owner can jump into Main HQ, Bugesera, or Kigali Enterprise in 1 click to inspect live stock, sales, expenses, or dispatch inventory between HQ and branches.",
+                    "2. Level 2A — The Main HQ Branch Manager (Dedicated Floor Manager for Main HQ):",
+                    "  - If the Business Owner hires an HQ Manager to run daily sales and stock at the Headquarters shop/office (by clicking the green 'Assign Manager' button on the MAIN HQ card), that HQ Manager logs in with their own separate email and password.",
+                    "  - The HQ Manager lands strictly inside Main HQ to record HQ sales, receive HQ stock, and log daily HQ operational expenses under the exact permissions ticked by the Owner.",
+                    "  - The HQ Manager CANNOT switch into other regional branches, CANNOT alter the Owner's account or branch structure, and every action they take is logged in the Silent Action History Audit Trail.",
+                    "3. Level 2B & 2C — Regional Branch Managers (Branch #2, Branch #3, etc.):",
+                    "  - Each regional Branch Manager logs in with their own assigned credentials and is locked strictly inside their assigned branch.",
+                    "  - They have zero visibility into Main HQ or other branches, cannot delete sales or lower HQ-locked prices when HQ Lock is active, and their monthly work output is automatically measured against their monthly salary in the Owner's Salary vs. Work Scorecard."
+                ],
+                "table": {
+                    "headers": [
+                        "Capability / Access Level",
+                        "Business Owner (Sits Above All Branches)",
+                        "HQ Manager (Assigned to Main HQ Branch)",
+                        "Regional Branch Manager (e.g. Branch #2)"
+                    ],
+                    "rows": [
+                        [
+                            "Login Account",
+                            "Owner's Master Email & Password",
+                            "HQ Manager's Own Email & Password",
+                            "Branch Manager's Own Email & Password"
+                        ],
+                        [
+                            "Where They Land on Login",
+                            "Master Executive Command (Unrestricted Top-Bar Branch Switcher + Compare All Branches)",
+                            "Locked strictly inside Main HQ daily operations",
+                            "Locked strictly inside their assigned regional branch"
+                        ],
+                        [
+                            "Can Switch to Other Branches?",
+                            "YES — 1-click switching across Main HQ and every branch",
+                            "NO — operates Main HQ floor only",
+                            "NO — cannot see Main HQ or other branches"
+                        ],
+                        [
+                            "Compare All Branches & Consolidated Profit",
+                            "YES — sees Main HQ + all branches side-by-side with company P&L",
+                            "NO (unless Owner explicitly grants View Profits for HQ)",
+                            "NO — sees only their assigned branch"
+                        ],
+                        [
+                            "Delete Records / Anti-Theft Protection",
+                            "YES — full control + views immutable Silent Action History Log",
+                            "Controlled by Owner (HQ Lock blocks deletions & price drops)",
+                            "Controlled by Owner (HQ Lock blocks deletions & price drops)"
+                        ],
+                        [
+                            "Manage Branches, Permissions & Salary Simulator",
+                            "YES — creates branches, edits/deactivates managers, runs Salary Simulator & Scorecard",
+                            "NO — cannot remove Owner or alter branch settings",
+                            "NO — cannot alter branch settings or permissions"
+                        ],
+                        [
+                            "Brand Logo PDF & Excel Report Exports",
+                            "YES — exports official ExBOS-logo-stamped PDF 1.4 & Excel reports for any or all branches",
+                            "Exports permitted Main HQ operational reports only",
+                            "Exports permitted branch operational reports only"
+                        ]
+                    ]
+                },
+                "images": [
+                    {
+                        "file": "19_owner_vs_hq_manager_hierarchy_desktop.png",
+                        "mode": "desktop",
+                        "caption": "Figure 5.10 (Desktop Architecture Diagram) — 3-Level Command Hierarchy: How the Business Owner Sits Above Main HQ, the HQ Manager & All Regional Branch Managers"
+                    },
+                    {
+                        "file": "20_mobile_branch_cards_and_inspector.png",
+                        "mode": "mobile",
+                        "caption": "Figure 5.11 (Mobile Responsive View) — Zero-Scroll Mobile Branch Management Cards, HQ Manager Assignment & Compare All Branches Inspector"
+                    },
+                ],
+            },
         ],
     },
 ]
