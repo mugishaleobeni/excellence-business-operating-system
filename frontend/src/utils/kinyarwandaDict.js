@@ -2244,6 +2244,26 @@ export const KINYARWANDA_DICT = {
   'your profit': 'Inyungu Yawe',
   'money left after all costs': 'Amafaranga asigara nyuma ya byose',
   'profit report': "Raporo y'Inyungu",
+  'test salary increase': 'Gerageza Kongera Umushahara',
+  'did workers earn their pay?': 'Abakozi Binjije Umushahara Wabo?',
+  'check if you can afford a salary increase or new cost': 'Reba Niba Inyungu Yawe Yabasha Kongera Umushahara cyangwa Ikiguzi Gishya',
+  "check if your monthly profit is enough to increase a worker's pay (or hire a new worker) and see how much more you need to sell to pay for it.": "Reba niba inyungu y'ukwezi ihagije kongera umushahara w'umukozi (cyangwa guha akazi umukozi mushya) n'ingano ukeneye kugurisha ngo byishyurike.",
+  'safe & easy to pay': 'Biroroshye Kwishyura',
+  'can pay (leaves less for you)': 'Byakwishyurwa (Ariko Bigabanya Inyungu Yawe)',
+  'need more sales first': 'Banza Wongere Ibyagurishijwe',
+  'choose worker or new monthly cost': 'Hitamo Umukozi cyangwa Ikiguzi Gishya cy\'Ukwezi',
+  '+ hire a new worker / add new monthly cost': '+ Shaka Umukozi Mushya / Ongeraho Ikiguzi cy\'Ukwezi',
+  'extra money to add each month (rwf)': 'Amafaranga Yiyongeraho Buri Kwezi (RWF)',
+  'new monthly cost': 'Ikiguzi Gishya cy\'Ukwezi',
+  'extra sales needed each month': 'Ibyagurishijwe Byiyongeraho Buri Kwezi',
+  'extra sales needed each day': 'Ibyagurishijwe Byiyongeraho Buri Munsi',
+  'what the team should sell extra per day': 'Ibyo abakozi bagomba kugurisha byiyongera ku munsi',
+  'shows how much profit each worker brought in compared to their monthly salary, so you can see who earned their pay and who deserves a raise.': 'Yerekana inyungu buri mukozi yinjije ugereranyije n\'umushahara we w\'ukwezi, ukabona uwakoze neza n\'ukwiye kongererwa.',
+  'needs more sales to cover salary': 'Akeneye Kugurisha Byinshi Ngo Yishyure Umushahara',
+  'earned their full salary': 'Yinjije Umushahara We Wose',
+  'earned salary + ready for a raise': 'Yinjije Umushahara + Akwiye Kongererwa',
+  'pay covered': 'Umushahara Yinjije',
+  'test a raise': 'Gerageza Kongera',
   'credit limit (rwf)': 'Umwenda Ntaho Urenga (RWF)',
   'notes / preferences': 'Ibisobanuro / Ibyifuzo',
   'send whatsapp reminder': 'Ohereza Ibutsa kuri WhatsApp',
@@ -2798,6 +2818,46 @@ const DYNAMIC_PATTERNS = [
   {
     regex: /^Your existing savings of (.+) already cover (\d+) months of unexpected business disruptions\.$/i,
     replace: (_, s, m) => `Ubwizigame usanganywe bwa ${s} bumaze kwishyura amezi ${m} y'umutekano w'ubucuruzi.`
+  },
+  {
+    regex: /^\+(.+) added each month$/i,
+    replace: (_, amt) => `+${amt} yiyongeraho buri kwezi`
+  },
+  {
+    regex: /^Short by (.+) right now$/i,
+    replace: (_, amt) => `Haburaho ${amt} ubu`
+  },
+  {
+    regex: /^Based on your (\d+)% profit on items$/i,
+    replace: (_, p) => `Ukurikije inyungu ya ${p}% ku bicuruzwa`
+  },
+  {
+    regex: /^Save New Salary \((.+)\)$/i,
+    replace: (_, amt) => `Emeza Umushahara Mushya (${amt})`
+  },
+  {
+    regex: /^Did Each Worker's Sales Earn Their Monthly Salary\? \((.+)\)$/i,
+    replace: (_, m) => `Ese Ibyo Buri Mukozi Yagurishije Byinjije Umushahara We? (${m})`
+  },
+  {
+    regex: /^Good News — You Can Afford It: Your profit this month can pay this extra \+(.+) and still leave (.+) for you\. To earn this extra money without reducing your own share, sell \+(.+)\/day more\.$/i,
+    replace: (_, add, left, day) => `Inkuru Nziza — Urabishoboye: Inyungu yawe y'uku kwezi ishobora kwishyura aya +${add} yiyongereyeho kandi hagakomeza kukugumira ${left}. Kugira ngo ayo mafaranga aboneke hadagabanutse inyungu yawe, gurisha +${day}/umunsi yiyongereyeho.`
+  },
+  {
+    regex: /^Not Enough Profit Yet: If you add \+(.+) now, your monthly bills and salaries will be (.+) more than the profit you made so far\. First sell about \+(.+) more this month so the business can pay for it easily\.$/i,
+    replace: (_, add, gap, sell) => `Inyungu Ntiraba Ihagije: Niba wongereyeho +${add} ubu, fagitire n'imishahara by'ukwezi bizaba birenze inyungu wakoze ho ${gap}. Banza ugurishe nka +${sell} yiyongereyeho muri uku kwezi kugira ngo ubucuruzi bubashe kubyishyura bitagoranye.`
+  },
+  {
+    regex: /^Still needs (.+) more profit from sales to pay for their monthly salary\.$/i,
+    replace: (_, amt) => `Aracyakeneye kwinjiza inyungu ya ${amt} mu byagurishijwe ngo yuzuze umushahara we w'ukwezi.`
+  },
+  {
+    regex: /^Paid for 100% of their salary and brought in \+(.+) extra for rent and your profit\.$/i,
+    replace: (_, amt) => `Yinjije 100% y'umushahara we anongeraho +${amt} yo kwishyura ubukode n'inyungu yawe.`
+  },
+  {
+    regex: /^Brought in (.+)x their salary in profit! You can safely reward them with up to \+(.+)\.$/i,
+    replace: (_, mult, amt) => `Yinjije inyungu ikubye inshuro ${mult}x umushahara we! Ushobora kumwongerera kugera kuri +${amt} nta kibazo.`
   },
   {
     regex: /^Page (\d+) of (\d+) \((\d+) (products|actions)\)$/i,

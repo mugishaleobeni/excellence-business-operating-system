@@ -700,16 +700,16 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
           : 0
 
       let evaluationStatus = 'deficit'
-      let evaluationLabel = 'Salary Not Yet Earned'
-      let recommendation = `Needs ${formatRWF(Math.max(0, salary - profitGeneratedRWF), hideFinancials)} more profit to cover their monthly salary.`
+      let evaluationLabel = 'Needs More Sales to Cover Salary'
+      let recommendation = `Still needs ${formatRWF(Math.max(0, salary - profitGeneratedRWF), hideFinancials)} more profit from sales to pay for their monthly salary.`
       if (returnMultiplier >= 2.5) {
         evaluationStatus = 'raise_eligible'
-        evaluationLabel = 'Earned Salary + Raise Eligible'
-        recommendation = `Generated ${returnMultiplier}x their salary in profit. Safe performance raise / bonus pool: up to +${formatRWF(recommendedMaxRaiseRWF, hideFinancials)}.`
+        evaluationLabel = 'Earned Salary + Ready for a Raise'
+        recommendation = `Brought in ${returnMultiplier}x their salary in profit! You can safely reward them with up to +${formatRWF(recommendedMaxRaiseRWF, hideFinancials)}.`
       } else if (returnMultiplier >= 1.0) {
         evaluationStatus = 'covered'
-        evaluationLabel = 'Salary Earned & Covered'
-        recommendation = `Covered 100% of salary plus +${formatRWF(netContributionAfterSalaryRWF, hideFinancials)} for rent & business profit.`
+        evaluationLabel = 'Earned Their Full Salary'
+        recommendation = `Paid for 100% of their salary and brought in +${formatRWF(netContributionAfterSalaryRWF, hideFinancials)} extra for rent and your profit.`
       }
 
       return {
@@ -1080,7 +1080,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               }`}
             >
               <Calculator className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Salary Raise Simulator</span>
+              <span className="truncate">Test Salary Increase</span>
             </button>
             <button
               type="button"
@@ -1092,7 +1092,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               }`}
             >
               <Award className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Salary vs. Work Scorecard</span>
+              <span className="truncate">Did Workers Earn Their Pay?</span>
             </button>
           </div>
 
@@ -1203,10 +1203,10 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
               <div>
                 <h4 className="font-orbitron text-xs sm:text-sm font-bold text-white flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-emerald-400" />
-                  <span>Salary Increase &amp; New Expense Affordability Simulator</span>
+                  <span>Check If You Can Afford a Salary Increase or New Cost</span>
                 </h4>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  Test whether your monthly profit can handle adding money to an employee&apos;s salary (or hiring a new staff member) and see the exact sales required to earn it.
+                  Check if your monthly profit is enough to increase a worker&apos;s pay (or hire a new worker) and see how much more you need to sell to pay for it.
                 </p>
               </div>
               <span
@@ -1215,28 +1215,28 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                     : simEvaluation.canCurrentProfitCover
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                    : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
                 }`}
               >
                 {simEvaluation.isWithinSafeReserve
-                  ? 'Affordable Within Safe Profit Reserve'
+                  ? 'Safe & Easy to Pay'
                   : simEvaluation.canCurrentProfitCover
-                  ? 'Covered by Profit (Reduces Owner Buffer)'
-                  : 'Exceeds Current Monthly Profit'}
+                  ? 'Can Pay (Leaves Less for You)'
+                  : 'Need More Sales First'}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Select Employee or New Expense to Investigate
+                  Choose Worker or New Monthly Cost
                 </label>
                 <select
                   value={simTargetId}
                   onChange={(e) => setSimTargetId(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl bg-[#06143D] border border-white/15 text-white font-semibold"
                 >
-                  <option value="NEW_HIRE">+ New Employee Hire / New Monthly Expense</option>
+                  <option value="NEW_HIRE">+ Hire a New Worker / Add New Monthly Cost</option>
                   {employees.map((emp) => (
                     <option key={emp.id} value={emp.id}>
                       {emp.name} ({emp.roleOrCategory}) — Current: {formatRWF(emp.monthlyAmountRWF)}/mo
@@ -1247,7 +1247,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
 
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Additional Monthly Money to Add (RWF)
+                  Extra Money to Add Each Month (RWF)
                 </label>
                 <input
                   type="text"
@@ -1263,7 +1263,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
                 <span className="text-[10px] uppercase text-slate-400 block">
-                  {simEvaluation.targetEmp ? 'Salary Before → After' : 'Proposed Monthly Cost'}
+                  {simEvaluation.targetEmp ? 'Salary Before → After' : 'New Monthly Cost'}
                 </span>
                 <strong className="font-orbitron text-xs sm:text-sm text-white block mt-1">
                   {simEvaluation.targetEmp
@@ -1271,7 +1271,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                     : `+${mask(simEvaluation.addAmt)}/mo`}
                 </strong>
                 <span className="text-[10px] text-emerald-300">
-                  +{mask(simEvaluation.addAmt)} monthly addition
+                  {`+${mask(simEvaluation.addAmt)} added each month`}
                 </span>
               </div>
 
@@ -1287,48 +1287,36 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                 <span className="text-[10px] text-slate-300">
                   {simEvaluation.netAfter >= 0
                     ? 'Bills & salaries still covered'
-                    : `Needs ${mask(simEvaluation.profitShortfallIfAddedNow)} more profit`}
+                    : `Short by ${mask(simEvaluation.profitShortfallIfAddedNow)} right now`}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                <span className="text-[10px] uppercase text-slate-400 block">Extra Monthly Sales to Earn It</span>
+                <span className="text-[10px] uppercase text-slate-400 block">Extra Sales Needed Each Month</span>
                 <strong className="font-orbitron text-xs sm:text-sm text-[#9EDCFF] block mt-1">
                   +{mask(simEvaluation.extraSalesPerMonthRequired)}
                 </strong>
                 <span className="text-[10px] text-slate-300">
-                  At your {Math.round((be.avgMarginRatio || 0.35) * 100)}% profit margin
+                  {`Based on your ${Math.round((be.avgMarginRatio || 0.35) * 100)}% profit on items`}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10">
-                <span className="text-[10px] uppercase text-slate-400 block">Extra Daily Sales Target</span>
+                <span className="text-[10px] uppercase text-slate-400 block">Extra Sales Needed Each Day</span>
                 <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-1">
                   +{mask(simEvaluation.extraSalesPerDayRequired)}/day
                 </strong>
                 <span className="text-[10px] text-slate-300">
-                  Required from staff work each day
+                  What the team should sell extra per day
                 </span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#06143D]/90 border border-[#218DFF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-[11px] text-slate-200">
-                {simEvaluation.canCurrentProfitCover ? (
-                  <span>
-                    <strong>Verdict:</strong> Your current monthly profit covers this{' '}
-                    <strong>+{mask(simEvaluation.addAmt)}</strong> increase and leaves{' '}
-                    <strong className="text-emerald-300">{mask(simEvaluation.netAfter)}</strong> net profit. To keep your existing owner profit unchanged, require{' '}
-                    <strong className="text-[#9EDCFF]">+{mask(simEvaluation.extraSalesPerDayRequired)}/day</strong> in additional sales.
-                  </span>
-                ) : (
-                  <span>
-                    <strong className="text-rose-300">Warning:</strong> Adding{' '}
-                    <strong>+{mask(simEvaluation.addAmt)}</strong> right now pushes your monthly expenses above current profit by{' '}
-                    <strong className="text-rose-300">{mask(simEvaluation.profitShortfallIfAddedNow)}</strong>. The business must first sell{' '}
-                    <strong className="text-amber-300">+{mask(simEvaluation.salesNeededToAvoidLoss)}</strong> more this month to afford it.
-                  </span>
-                )}
+            <div className="p-3.5 rounded-xl bg-[#06143D]/90 border border-[#218DFF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] sm:text-xs text-slate-100 leading-relaxed">
+                {simEvaluation.canCurrentProfitCover
+                  ? `Good News — You Can Afford It: Your profit this month can pay this extra +${mask(simEvaluation.addAmt)} and still leave ${mask(simEvaluation.netAfter)} for you. To earn this extra money without reducing your own share, sell +${mask(simEvaluation.extraSalesPerDayRequired)}/day more.`
+                  : `Not Enough Profit Yet: If you add +${mask(simEvaluation.addAmt)} now, your monthly bills and salaries will be ${mask(simEvaluation.profitShortfallIfAddedNow)} more than the profit you made so far. First sell about +${mask(simEvaluation.salesNeededToAvoidLoss)} more this month so the business can pay for it easily.`}
               </div>
 
               {simEvaluation.targetEmp && simEvaluation.addAmt > 0 && (
@@ -1340,7 +1328,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                 >
                   {applyingRaise
                     ? 'Updating Salary...'
-                    : `Apply New Salary (${mask(simEvaluation.newSalary)})`}
+                    : `Save New Salary (${mask(simEvaluation.newSalary)})`}
                 </button>
               )}
             </div>
@@ -1353,10 +1341,10 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
             <div>
               <h4 className="font-orbitron text-xs sm:text-sm font-bold text-white flex items-center gap-2">
                 <Award className="w-4 h-4 text-emerald-400" />
-                <span>Staff &amp; Branch Salary vs. Monthly Work &amp; Profit Scorecard ({monthKey})</span>
+                <span>{`Did Each Worker's Sales Earn Their Monthly Salary? (${monthKey})`}</span>
               </h4>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                Measures whether the work and profit generated by each employee/branch actually earned their monthly salary and identifies who qualifies for a salary increase.
+                Shows how much profit each worker brought in compared to their monthly salary, so you can see who earned their pay and who deserves a raise.
               </p>
             </div>
 
@@ -1409,10 +1397,10 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                         <strong className="font-orbitron text-emerald-300">{mask(sp.profitGeneratedRWF)}</strong>
                       </div>
                       <div className="p-2 rounded-xl bg-black/25 border border-white/5">
-                        <span className="text-[9px] uppercase text-slate-400 block">Salary Return</span>
+                        <span className="text-[9px] uppercase text-slate-400 block">Pay Covered</span>
                         <strong
                           className={`font-orbitron ${
-                            sp.returnMultiplier >= 1 ? 'text-emerald-300' : 'text-rose-300'
+                            sp.returnMultiplier >= 1 ? 'text-emerald-300' : 'text-amber-300'
                           }`}
                         >
                           {sp.returnMultiplier}x ({sp.salaryCoveragePct}%)
@@ -1428,7 +1416,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                             ? 'bg-emerald-400'
                             : sp.evaluationStatus === 'covered'
                             ? 'bg-[#218DFF]'
-                            : 'bg-rose-500'
+                            : 'bg-amber-500'
                         }`}
                       />
                     </div>
@@ -1446,7 +1434,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
                         }}
                         className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[#9EDCFF] text-[10px] font-bold cursor-pointer shrink-0"
                       >
-                        Simulate Raise
+                        Test a Raise
                       </button>
                     </div>
                   </div>
