@@ -33,6 +33,7 @@ const exbosLogo = OPTIMIZED_IMAGES.exbosLogo.small
 import { formatRWF } from '../../../utils/currencyWords'
 import AnimatedNumber from '../../common/AnimatedNumber'
 import { useExbos } from '../../../context/ExbosContext'
+import { OVERVIEW_PERIOD_OPTIONS } from '../hooks/useLiveDashboardData'
 import TradeSelectionModal from '../make-and-sell/modals/TradeSelectionModal'
 import { TRADE_PRESETS } from '../make-and-sell/data/tradePresets'
 
@@ -48,7 +49,13 @@ export default function MobileFintechDashboardHeader({
   setNotifOpen = () => {},
   activeBusinessAlerts = [],
   onOpenCustomize = () => {},
-  onLogout = () => {}
+  onLogout = () => {},
+  overviewPeriod = 'This month',
+  setOverviewPeriod = () => {},
+  overviewCustomStart = '',
+  setOverviewCustomStart = () => {},
+  overviewCustomEnd = '',
+  setOverviewCustomEnd = () => {}
 }) {
   const [selectedMetric, setSelectedMetric] = useState('netProfit')
   const [userDropdownOpen, setUserDropdownOpen] = useState(false)
@@ -435,7 +442,53 @@ export default function MobileFintechDashboardHeader({
           </div>
         </div>
 
-        {/* Segmented Control Pill (from Image 2) */}
+        {/* 7-Option Period Pill Bar (Today | This week | This month | 3 months | 6 months | 12 months | Custom) */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#03091E]/90 border border-white/10">
+            {OVERVIEW_PERIOD_OPTIONS.map((periodOpt) => {
+              const isPeriodActive = overviewPeriod === periodOpt
+              return (
+                <button
+                  key={periodOpt}
+                  type="button"
+                  onClick={() => setOverviewPeriod(periodOpt)}
+                  className={`flex-1 min-w-[70px] py-1.5 px-2 rounded-xl text-[10px] font-bold transition-all cursor-pointer text-center whitespace-nowrap ${
+                    isPeriodActive
+                      ? 'bg-white/15 text-white border border-white/25 shadow-sm'
+                      : 'text-slate-400 hover:text-white border border-transparent'
+                  }`}
+                >
+                  {periodOpt}
+                </button>
+              )
+            })}
+          </div>
+
+          {overviewPeriod === 'Custom' && (
+            <div className="grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-[#03091E]/90 border border-[#218DFF]/30 text-[11px]">
+              <div>
+                <label className="text-[10px] text-slate-400 font-bold block mb-1">From Date</label>
+                <input
+                  type="date"
+                  value={overviewCustomStart}
+                  onChange={(e) => setOverviewCustomStart(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-[#071536] border border-white/15 text-white text-[11px] font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 font-bold block mb-1">To Date</label>
+                <input
+                  type="date"
+                  value={overviewCustomEnd}
+                  onChange={(e) => setOverviewCustomEnd(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-[#071536] border border-white/15 text-white text-[11px] font-mono"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Segmented Control Pill (Profit | Sales | Expenses | Stock) */}
         <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#040C26]/80 border border-white/10">
           {metricsTabs.map((tab) => {
             const isTabActive = tab.id === selectedMetric
@@ -461,7 +514,9 @@ export default function MobileFintechDashboardHeader({
         <div className="rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3.5 bg-[#071536]/85 border border-white/15 flex items-center justify-between gap-3 shadow-inner">
           <div className="min-w-0 flex-1 overflow-hidden space-y-1">
             <span className="text-[10px] sm:text-[11px] font-semibold text-[#9EDCFF] block truncate">
-              {activeMetricObj.helper}
+              <span>{overviewPeriod}</span>
+              <span> · </span>
+              <span>{activeMetricObj.helper}</span>
             </span>
             <div className="flex items-baseline gap-2">
               <span className="text-[11px] sm:text-xs font-bold font-orbitron text-[#9EDCFF] uppercase tracking-wider shrink-0">

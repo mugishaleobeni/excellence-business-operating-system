@@ -197,11 +197,18 @@ export default function DashboardPage() {
   }
 
   const [widgetSearch, setWidgetSearch] = useState('')
+  const [overviewPeriod, setOverviewPeriod] = useState('This month')
+  const [overviewCustomStart, setOverviewCustomStart] = useState('')
+  const [overviewCustomEnd, setOverviewCustomEnd] = useState('')
 
   // Live aggregated financial and operational data across all navigation modules
   const liveDashboardData = useLiveDashboardData({
     activeWorkspace,
-    archTransactions
+    archTransactions,
+    activeArchId,
+    overviewPeriod,
+    overviewCustomStart,
+    overviewCustomEnd
   })
 
   const activeMetrics = activeWorkspace.metrics || {}
@@ -477,6 +484,12 @@ export default function DashboardPage() {
                 addDemoRecord={addDemoRecord}
                 widgetSearch={widgetSearch}
                 setWidgetSearch={setWidgetSearch}
+                overviewPeriod={overviewPeriod}
+                setOverviewPeriod={setOverviewPeriod}
+                overviewCustomStart={overviewCustomStart}
+                setOverviewCustomStart={setOverviewCustomStart}
+                overviewCustomEnd={overviewCustomEnd}
+                setOverviewCustomEnd={setOverviewCustomEnd}
               />
             )}
           </div>

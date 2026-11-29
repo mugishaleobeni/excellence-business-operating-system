@@ -48,7 +48,13 @@ export default function WorkspaceContentRouter({
   onLogout = () => {},
   addDemoRecord = () => {},
   widgetSearch = '',
-  setWidgetSearch = () => {}
+  setWidgetSearch = () => {},
+  overviewPeriod = 'This month',
+  setOverviewPeriod = () => {},
+  overviewCustomStart = '',
+  setOverviewCustomStart = () => {},
+  overviewCustomEnd = '',
+  setOverviewCustomEnd = () => {}
 }) {
   if (activePage === 'Where Is My Money' || activeModule === 'Finance') {
     return (
@@ -157,6 +163,12 @@ export default function WorkspaceContentRouter({
       addDemoRecord={addDemoRecord}
       widgetSearch={widgetSearch}
       setWidgetSearch={setWidgetSearch}
+      overviewPeriod={overviewPeriod}
+      setOverviewPeriod={setOverviewPeriod}
+      overviewCustomStart={overviewCustomStart}
+      setOverviewCustomStart={setOverviewCustomStart}
+      overviewCustomEnd={overviewCustomEnd}
+      setOverviewCustomEnd={setOverviewCustomEnd}
     />
   )
 }

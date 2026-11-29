@@ -8,6 +8,7 @@ import BranchPerformanceCenterPanel from './BranchPerformanceCenterPanel'
 import RecentActivityTable from './RecentActivityTable'
 import { useExbos } from '../../../context/ExbosContext'
 import { formatRWF } from '../../../utils/currencyWords'
+import { OVERVIEW_PERIOD_OPTIONS, isRecordInOverviewPeriod } from '../hooks/useLiveDashboardData'
 import WidgetCustomizerModal from '../layout/WidgetCustomizerModal'
 import LiveWorkflowModal from '../modals/LiveWorkflowModal'
 import MobileFintechDashboardHeader from '../layout/MobileFintechDashboardHeader'
@@ -36,12 +37,17 @@ export default function OverviewDashboardView({
   onLogout = () => {},
   addDemoRecord = () => {},
   widgetSearch = '',
-  setWidgetSearch = () => {}
+  setWidgetSearch = () => {},
+  overviewPeriod = 'This month',
+  setOverviewPeriod = () => {},
+  overviewCustomStart = '',
+  setOverviewCustomStart = () => {},
+  overviewCustomEnd = '',
+  setOverviewCustomEnd = () => {}
 }) {
   const [addCardModalOpen, setAddCardModalOpen] = useState(false)
   const [workflowModalOpen, setWorkflowModalOpen] = useState(false)
   const [quickStartDismissed, setQuickStartDismissed] = useState(false)
-  const [ownerSummaryScope, setOwnerSummaryScope] = useState('month') // 'month' | 'all'
   const { activeBranch, demoWorkspaces } = useExbos()
 
   const showQuickStart = useMemo(() => {
@@ -67,7 +73,6 @@ export default function OverviewDashboardView({
     DASHBOARD_QUICK_ACTIONS['buy-and-sell']
 
   // Live Owner Take-Home Income Summary (Total Sales -> Buying Cost -> Salaries & Expenses = Money Left for You)
-  const currentMonthKey = useMemo(() => new Date().toISOString().slice(0, 7), [])
   const ownerWaterfall = useMemo(() => {
     const ws = demoWorkspaces?.[activeArchId] || {}
     const recs = ws.records || {}
@@ -87,11 +92,8 @@ export default function OverviewDashboardView({
       }
     })
 
-    const matchesScope = (rec) => {
-      if (ownerSummaryScope !== 'month') return true
-      const d = String(rec?.monthKey || rec?.date || rec?.createdAt || rec?.timestamp || '').slice(0, 7)
-      return !d || d === currentMonthKey
-    }
+    const matchesScope = (rec) =>
+      isRecordInOverviewPeriod(rec, overviewPeriod, overviewCustomStart, overviewCustomEnd)
 
     let totalSales = 0
     let totalGrossProfit = 0
@@ -110,11 +112,6 @@ export default function OverviewDashboardView({
       totalSales += rev
       totalGrossProfit += gp
     })
-
-    if (ownerSummaryScope === 'all' && totalSales === 0 && Number(liveDashboardData?.totalRevenueRWF || 0) > 0) {
-      totalSales = Number(liveDashboardData.totalRevenueRWF || 0)
-      totalGrossProfit = Number(liveDashboardData.grossProfitRWF || Math.round(totalSales * 0.35))
-    }
 
     let salariesAndPayrollPaid = 0
     let rentAndBillsPaid = 0
@@ -150,7 +147,7 @@ export default function OverviewDashboardView({
       remainingForOwner,
       extraSalesToCoverAll
     }
-  }, [demoWorkspaces, activeArchId, liveDashboardData, ownerSummaryScope, currentMonthKey])
+  }, [demoWorkspaces, activeArchId, overviewPeriod, overviewCustomStart, overviewCustomEnd])
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,57 +165,111 @@ export default function OverviewDashboardView({
         activeBusinessAlerts={activeBusinessAlerts}
         onOpenCustomize={() => setAddCardModalOpen(true)}
         onLogout={onLogout}
+        overviewPeriod={overviewPeriod}
+        setOverviewPeriod={setOverviewPeriod}
+        overviewCustomStart={overviewCustomStart}
+        setOverviewCustomStart={setOverviewCustomStart}
+        overviewCustomEnd={overviewCustomEnd}
+        setOverviewCustomEnd={setOverviewCustomEnd}
       />
 
       {/* Desktop Reference Header: Dashboard / All Your Workflows And Performance */}
-      <div className="hidden lg:flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-orbitron text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            {activeBranch && !activeBranch.isMain ? `${activeBranch.name} · Overview` : 'Dashboard Overview'}
-          </h2>
-          <p className="text-xs sm:text-sm text-[#9EDCFF]/80 mt-1">
-            Real-time financial status &amp; operational workflows · {currentArch?.name || 'Enterprise'}
-            {activeBranch?.name ? ` · ${activeBranch.name}` : ''}
-          </p>
+      <div className="hidden lg:flex flex-col gap-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-orbitron text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              {activeBranch && !activeBranch.isMain ? `${activeBranch.name} · Overview` : 'Dashboard Overview'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#9EDCFF]/80 mt-1">
+              Real-time financial status &amp; operational workflows · {currentArch?.name || 'Enterprise'}
+              {activeBranch?.name ? ` · ${activeBranch.name}` : ''}
+            </p>
+          </div>
+
+          {/* Header Controls: Customize Widgets + Architecture Actions */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setAddCardModalOpen(true)}
+              className="px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-[#9EDCFF] hover:text-white cursor-pointer flex items-center gap-2 transition-all shadow-sm"
+              title="Add or remove dashboard widgets"
+            >
+              <Sliders className="w-3.5 h-3.5 text-[#218DFF]" />
+              <span>Customize Widgets</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-[10px] text-white">
+                {availableWidgets.filter(isCardVisible).length}
+              </span>
+            </button>
+
+            {quickActions.map((act, i) => (
+              <button
+                key={act.label}
+                type="button"
+                onClick={() => {
+                  if (navigateToModulePage) {
+                    navigateToModulePage(act.module, act.page, { action: 'create' })
+                  } else {
+                    handleModuleClick(act.module)
+                    setActivePage(act.page)
+                  }
+                }}
+                className={`px-4 py-2 rounded-2xl text-xs font-bold cursor-pointer flex items-center gap-2 transition-all shadow-md ${
+                  i === 0
+                    ? 'exbos-glass-pill-active border border-white/30 text-white hover:bg-white/30'
+                    : 'bg-white/10 hover:bg-white/20 border border-white/20 text-[#9EDCFF] hover:text-white'
+                }`}
+              >
+                <Plus className="w-4 h-4 text-[#9EDCFF]" />
+                <span>{act.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Header Controls: Customize Widgets + Architecture Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setAddCardModalOpen(true)}
-            className="px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-[#9EDCFF] hover:text-white cursor-pointer flex items-center gap-2 transition-all shadow-sm"
-            title="Add or remove dashboard widgets"
-          >
-            <Sliders className="w-3.5 h-3.5 text-[#218DFF]" />
-            <span>Customize Widgets</span>
-            <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-[10px] text-white">
-              {availableWidgets.filter(isCardVisible).length}
-            </span>
-          </button>
+        {/* Desktop 7-Option Period Pill Bar (Today | This week | This month | 3 months | 6 months | 12 months | Custom) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1.5 rounded-full bg-[#03091E]/90 border border-white/15 shadow-lg">
+            {OVERVIEW_PERIOD_OPTIONS.map((periodOpt) => {
+              const isPeriodActive = overviewPeriod === periodOpt
+              return (
+                <button
+                  key={periodOpt}
+                  type="button"
+                  onClick={() => setOverviewPeriod(periodOpt)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    isPeriodActive
+                      ? 'bg-white/15 text-white border border-white/25 shadow-md'
+                      : 'text-slate-400 hover:text-white border border-transparent'
+                  }`}
+                >
+                  {periodOpt}
+                </button>
+              )
+            })}
+          </div>
 
-          {quickActions.map((act, i) => (
-            <button
-              key={act.label}
-              type="button"
-              onClick={() => {
-                if (navigateToModulePage) {
-                  navigateToModulePage(act.module, act.page, { action: 'create' })
-                } else {
-                  handleModuleClick(act.module)
-                  setActivePage(act.page)
-                }
-              }}
-              className={`px-4 py-2 rounded-2xl text-xs font-bold cursor-pointer flex items-center gap-2 transition-all shadow-md ${
-                i === 0
-                  ? 'exbos-glass-pill-active border border-white/30 text-white hover:bg-white/30'
-                  : 'bg-white/10 hover:bg-white/20 border border-white/20 text-[#9EDCFF] hover:text-white'
-              }`}
-            >
-              <Plus className="w-4 h-4 text-[#9EDCFF]" />
-              <span>{act.label}</span>
-            </button>
-          ))}
+          {overviewPeriod === 'Custom' && (
+            <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-[#03091E]/90 border border-[#218DFF]/35 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-bold">From Date</span>
+                <input
+                  type="date"
+                  value={overviewCustomStart}
+                  onChange={(e) => setOverviewCustomStart(e.target.value)}
+                  className="px-2.5 py-1 rounded-xl bg-[#071536] border border-white/15 text-white text-xs font-mono"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-bold">To Date</span>
+                <input
+                  type="date"
+                  value={overviewCustomEnd}
+                  onChange={(e) => setOverviewCustomEnd(e.target.value)}
+                  className="px-2.5 py-1 rounded-xl bg-[#071536] border border-white/15 text-white text-xs font-mono"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -333,29 +384,24 @@ export default function OverviewDashboardView({
               YOUR MONEY SUMMARY · AFTER PAYING WORKERS, RENT &amp; BILLS
             </span>
             <h3 className="font-orbitron text-sm sm:text-base font-extrabold text-white mt-0.5">
-              How Much Money Is Left for You
+              <span>How Much Money Is Left for You</span>
+              <span className="text-[#9EDCFF] text-xs font-bold ml-2">({overviewPeriod})</span>
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-[#03091F] border border-white/15 p-0.5 text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setOwnerSummaryScope('month')}
-                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                  ownerSummaryScope === 'month' ? 'bg-[#218DFF] text-white' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                This Month
-              </button>
-              <button
-                type="button"
-                onClick={() => setOwnerSummaryScope('all')}
-                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                  ownerSummaryScope === 'all' ? 'bg-[#218DFF] text-white' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                All Time
-              </button>
+            <div className="inline-flex flex-wrap rounded-xl bg-[#03091F] border border-white/15 p-0.5 text-[11px] font-bold">
+              {OVERVIEW_PERIOD_OPTIONS.map((periodOpt) => (
+                <button
+                  key={periodOpt}
+                  type="button"
+                  onClick={() => setOverviewPeriod(periodOpt)}
+                  className={`px-2 py-1 rounded-lg cursor-pointer transition ${
+                    overviewPeriod === periodOpt ? 'bg-[#218DFF] text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {periodOpt}
+                </button>
+              ))}
             </div>
             <span
               className={`px-3 py-1.5 rounded-xl font-orbitron text-xs sm:text-sm font-black border ${
