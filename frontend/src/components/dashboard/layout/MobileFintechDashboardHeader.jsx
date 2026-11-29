@@ -74,10 +74,34 @@ export default function MobileFintechDashboardHeader({
     .join('') || 'LM'
 
   const metricsTabs = [
-    { id: 'netProfit', label: 'Net Profit', shortLabel: 'Net', amount: liveDashboardData.netProfit ?? 0 },
-    { id: 'revenue', label: 'Revenue', shortLabel: 'Revenue', amount: liveDashboardData.totalSales ?? 0 },
-    { id: 'expenses', label: 'Expenses', shortLabel: 'Expenses', amount: liveDashboardData.totalExpenses ?? 0 },
-    { id: 'stock', label: 'Stock Shelf', shortLabel: 'Stock', amount: liveDashboardData.stockValue ?? 0 }
+    {
+      id: 'netProfit',
+      label: 'My Profit',
+      shortLabel: 'Profit',
+      helper: 'Your Profit Left After Buying Cost & Expenses',
+      amount: liveDashboardData.netProfit ?? 0
+    },
+    {
+      id: 'revenue',
+      label: 'Total Sales',
+      shortLabel: 'Sales',
+      helper: 'All Money Earned from Customer Sales',
+      amount: liveDashboardData.totalSales ?? 0
+    },
+    {
+      id: 'expenses',
+      label: 'Expenses',
+      shortLabel: 'Expenses',
+      helper: 'Money Spent on Bills, Salaries & Daily Costs',
+      amount: liveDashboardData.totalExpenses ?? 0
+    },
+    {
+      id: 'stock',
+      label: 'Stock Value',
+      shortLabel: 'Stock',
+      helper: 'Value of Unsold Products Sitting in Stock',
+      amount: liveDashboardData.stockValue ?? 0
+    }
   ]
 
   const activeMetricObj =
@@ -433,20 +457,25 @@ export default function MobileFintechDashboardHeader({
           })}
         </div>
 
-        {/* Inner Balance Pill with Amber Eye Toggle (from Image 1 & 2) */}
+        {/* Inner Balance Pill with Plain-Language Meaning + Amber Eye Toggle */}
         <div className="rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3.5 bg-[#071536]/85 border border-white/15 flex items-center justify-between gap-3 shadow-inner">
-          <div className="min-w-0 flex items-baseline gap-2 flex-1 overflow-hidden">
-            <span className="text-[11px] sm:text-xs font-bold font-orbitron text-[#9EDCFF] uppercase tracking-wider shrink-0">
-              RWF
+          <div className="min-w-0 flex-1 overflow-hidden space-y-1">
+            <span className="text-[10px] sm:text-[11px] font-semibold text-[#9EDCFF] block truncate">
+              {activeMetricObj.helper}
             </span>
-            <div className="font-orbitron text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight truncate whitespace-nowrap leading-none">
-              {hideFinancials ? (
-                <span className="font-mono tracking-wider text-base sm:text-lg text-slate-300 select-none">
-                  ••••••
-                </span>
-              ) : (
-                <AnimatedNumber value={Number(activeMetricObj.amount || 0).toLocaleString()} />
-              )}
+            <div className="flex items-baseline gap-2">
+              <span className="text-[11px] sm:text-xs font-bold font-orbitron text-[#9EDCFF] uppercase tracking-wider shrink-0">
+                RWF
+              </span>
+              <div className="font-orbitron text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight truncate whitespace-nowrap leading-none">
+                {hideFinancials ? (
+                  <span className="font-mono tracking-wider text-base sm:text-lg text-slate-300 select-none">
+                    ••••••
+                  </span>
+                ) : (
+                  <AnimatedNumber value={Number(activeMetricObj.amount || 0).toLocaleString()} />
+                )}
+              </div>
             </div>
           </div>
 
