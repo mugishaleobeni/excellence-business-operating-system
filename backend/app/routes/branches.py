@@ -1351,7 +1351,7 @@ def transfer_branch_stock(branch_id: str):
         new_hq_qty = max(0.0, avail_qty - req_qty)
         prod_title = (source_prod.get("title") or source_prod.get("name") or "Product").strip()
 
-        # Deduct from matching Main HQ items in Products & Inventory
+        # Deduct from matching Main HQ items in Products & Inventory (update quantity, stock, AND currentStock!)
         for b_name in ("Products", "Inventory"):
             arr = records.get(b_name)
             if not isinstance(arr, list):
@@ -1363,45 +1363,83 @@ def transfer_branch_stock(branch_id: str):
                 ):
                     item["quantity"] = new_hq_qty
                     item["stock"] = new_hq_qty
-                    u_cost = float(item.get("unitCostRWF") or item.get("buyingPriceRWF") or item.get("costPrice") or 0)
+                    item["currentStock"] = new_hq_qty
+                    u_cost = float(
+                        item.get("purchasePriceRWF")
+                        or item.get("unitCostRWF")
+                        or item.get("buyingPriceRWF")
+                        or item.get("costPrice")
+                        or 0
+                    )
                     if u_cost > 0:
                         item["amountRWF"] = round(new_hq_qty * u_cost)
                     item["status"] = "Out of Stock" if new_hq_qty <= 0 else ("Low Stock" if new_hq_qty <= 5 else "In Stock")
                     item["updatedAt"] = now_iso
 
-        # Add or increment in destination branch across Products & Inventory
-        target_bucket = source_bucket or "Products"
-        dest_arr = list(records.get(target_bucket) or [])
-        dest_match = None
-        for item in dest_arr:
-            item_title = (item.get("title") or item.get("name") or "").strip().lower()
-            if item.get("branchId") == branch_id and item_title == prod_title.lower():
-                dest_match = item
-                break
-
-        unit_cost = float(source_prod.get("unitCostRWF") or source_prod.get("buyingPriceRWF") or source_prod.get("costPrice") or 0)
+        # Add or increment in destination branch across Products & Inventory using ONE canonical ID
+        # (and collapse any accidental legacy duplicate entries for the same title+branchId)
+        unit_cost = float(
+            source_prod.get("purchasePriceRWF")
+            or source_prod.get("unitCostRWF")
+            or source_prod.get("buyingPriceRWF")
+            or source_prod.get("costPrice")
+            or 0
+        )
         sell_price = float(source_prod.get("sellingPriceRWF") or source_prod.get("unitPriceRWF") or source_prod.get("price") or 0)
 
-        if dest_match:
-            prev_dest_qty = float(dest_match.get("quantity") if dest_match.get("quantity") is not None else (dest_match.get("stock") or 0))
+        target_bucket = source_bucket or "Products"
+        sibling_bucket = "Inventory" if target_bucket == "Products" else "Products"
+        dest_arr = list(records.get(target_bucket) or [])
+
+        # Find all existing destination entries for this branch + title to guarantee zero duplicates
+        dest_matches = [
+            item
+            for item in dest_arr
+            if item.get("branchId") == branch_id
+            and (item.get("title") or item.get("name") or "").strip().lower() == prod_title.lower()
+        ]
+        # Keep non-matching items intact
+        dest_remaining = [
+            item
+            for item in dest_arr
+            if not (
+                item.get("branchId") == branch_id
+                and (item.get("title") or item.get("name") or "").strip().lower() == prod_title.lower()
+            )
+        ]
+
+        if dest_matches:
+            primary_dest = dict(dest_matches[0])
+            # Take the authoritative existing qty (avoid double-summing mirrored duplicates)
+            prev_dest_qty = float(
+                primary_dest.get("quantity")
+                if primary_dest.get("quantity") is not None
+                else (primary_dest.get("currentStock") if primary_dest.get("currentStock") is not None else (primary_dest.get("stock") or 0))
+            )
             next_dest_qty = prev_dest_qty + req_qty
-            dest_match["quantity"] = next_dest_qty
-            dest_match["stock"] = next_dest_qty
+            primary_dest["quantity"] = next_dest_qty
+            primary_dest["stock"] = next_dest_qty
+            primary_dest["currentStock"] = next_dest_qty
             if sell_price > 0:
-                dest_match["sellingPriceRWF"] = sell_price
+                primary_dest["sellingPriceRWF"] = sell_price
             if unit_cost > 0:
-                dest_match["unitCostRWF"] = unit_cost
-                dest_match["amountRWF"] = round(next_dest_qty * unit_cost)
-            dest_match["status"] = "Low Stock" if next_dest_qty <= 5 else "In Stock"
-            dest_match["updatedAt"] = now_iso
-            dest_ref = dest_match
+                primary_dest["purchasePriceRWF"] = unit_cost
+                primary_dest["unitCostRWF"] = unit_cost
+                primary_dest["amountRWF"] = round(next_dest_qty * unit_cost)
+            primary_dest["status"] = "Low Stock" if next_dest_qty <= 5 else "In Stock"
+            primary_dest["updatedAt"] = now_iso
+            dest_ref = primary_dest
+            dest_remaining.insert(0, dest_ref)
         else:
+            canonical_id = f"PROD-{base_ms + idx_item}-{branch_id[-4:]}"
             cloned = {
                 **source_prod,
-                "id": f"PROD-{base_ms + idx_item}-{branch_id[-4:]}",
+                "id": canonical_id,
                 "branchId": branch_id,
                 "quantity": req_qty,
                 "stock": req_qty,
+                "currentStock": req_qty,
+                "purchasePriceRWF": unit_cost,
                 "unitCostRWF": unit_cost,
                 "sellingPriceRWF": sell_price,
                 "amountRWF": round(req_qty * (unit_cost or sell_price)),
@@ -1411,28 +1449,20 @@ def transfer_branch_stock(branch_id: str):
                 "createdAt": now_iso,
                 "updatedAt": now_iso,
             }
-            dest_arr.insert(0, cloned)
+            dest_remaining.insert(0, cloned)
             dest_ref = cloned
-        records[target_bucket] = dest_arr
+        records[target_bucket] = dest_remaining
 
-        # Mirror into the sibling catalog bucket (Inventory <-> Products) so both views stay in sync
-        sibling_bucket = "Inventory" if target_bucket == "Products" else "Products"
-        sib_arr = list(records.get(sibling_bucket) or [])
-        sib_match = next(
-            (x for x in sib_arr if x.get("branchId") == branch_id and (x.get("title") or x.get("name") or "").strip().lower() == prod_title.lower()),
-            None,
-        )
-        if sib_match:
-            next_q = float(sib_match.get("quantity") if sib_match.get("quantity") is not None else (sib_match.get("stock") or 0)) + req_qty
-            sib_match["quantity"] = next_q
-            sib_match["stock"] = next_q
-            if sell_price > 0:
-                sib_match["sellingPriceRWF"] = sell_price
-            sib_match["status"] = "Low Stock" if next_q <= 5 else "In Stock"
-            sib_match["updatedAt"] = now_iso
-        else:
-            sib_prefix = "INV" if sibling_bucket == "Inventory" else "PROD"
-            sib_arr.insert(0, {**dest_ref, "id": f"{sib_prefix}-{base_ms + idx_item}-{branch_id[-4:]}"})
+        # Mirror into the sibling catalog bucket with the EXACT SAME canonical ID so UI deduplication never shows 2 cards
+        sib_arr = [
+            x
+            for x in list(records.get(sibling_bucket) or [])
+            if not (
+                x.get("branchId") == branch_id
+                and (x.get("title") or x.get("name") or "").strip().lower() == prod_title.lower()
+            )
+        ]
+        sib_arr.insert(0, dict(dest_ref))
         records[sibling_bucket] = sib_arr
 
         total_units_dispatched += req_qty
@@ -1449,6 +1479,13 @@ def transfer_branch_stock(branch_id: str):
         {"scopeKey": scope_key, "architectureId": arch_id},
         {"$set": {"records": records, "updated_at": now_iso}},
     )
+    # Sync updated Products & Inventory buckets into db.module_records so reloads never revert HQ deductions
+    try:
+        from app.routes.workspaces import _sync_bucket_to_module_records
+        for b_sync in ("Products", "Inventory"):
+            _sync_bucket_to_module_records(db, scope_key, arch_id, b_sync, records.get(b_sync) or [])
+    except Exception:
+        pass
 
     transfer_record = {
         "id": f"TRF-{base_ms}",

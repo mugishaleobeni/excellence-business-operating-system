@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react'
-import { exportToCsv, exportToTextPdf } from '../reports/reportUtils'
+import { exportToCsv, exportToTextPdf, buildRealPdfBytes } from '../reports/reportUtils'
 import { executePrintHtml } from '../../../utils/printDocument'
 
 export default function ExportDrawer({
@@ -37,7 +37,7 @@ export default function ExportDrawer({
 
   if (!isOpen) return null
 
-  const handleExecute = () => {
+  const handleExecute = async () => {
     setIsProcessing(true)
     setStatusMessage(null)
 
@@ -110,12 +110,69 @@ export default function ExportDrawer({
         })
       } else if (method === 'whatsapp') {
         const cleanPhone = (phone || '').replace(/[^0-9+]/g, '')
-        const encodedText = encodeURIComponent(`${message}\n\n*${title}*\nFrom: ${businessName}`)
-        const waUrl = cleanPhone
-          ? `https://wa.me/${cleanPhone.replace('+', '')}?text=${encodedText}`
-          : `https://wa.me/?text=${encodedText}`
+        const pdfFilename = `${fileName}.pdf`
+        const pdfBytes = buildRealPdfBytes({
+          title,
+          period: dateStr,
+          businessName,
+          summaryCards: [],
+          columns,
+          rows: data
+        })
+        const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' })
+        const pdfFile = new File([pdfBlob], pdfFilename, { type: 'application/pdf' })
 
-        window.open(waUrl, '_blank')
+        const shareText = [
+          message,
+          '',
+          `*${title}*`,
+          `Business: ${businessName}`,
+          `Date: ${dateStr}`,
+          `Records Included: ${data.length}`,
+          `Document: ${pdfFilename}`
+        ].join('\n')
+
+        let sharedViaNative = false
+        if (
+          typeof navigator !== 'undefined' &&
+          typeof navigator.share === 'function' &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [pdfFile] })
+        ) {
+          try {
+            await navigator.share({
+              title: `${businessName} - ${title}`,
+              text: shareText,
+              files: [pdfFile]
+            })
+            sharedViaNative = true
+          } catch (shareErr) {
+            if (shareErr?.name === 'AbortError') {
+              setIsProcessing(false)
+              return
+            }
+          }
+        }
+
+        if (!sharedViaNative) {
+          // Desktop fallback: auto-download the real PDF AND open WhatsApp with the full formatted summary
+          const url = URL.createObjectURL(pdfBlob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = pdfFilename
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          setTimeout(() => URL.revokeObjectURL(url), 4000)
+
+          const encodedText = encodeURIComponent(
+            `${shareText}\n\n(PDF report "${pdfFilename}" has been generated — attach it to this chat.)`
+          )
+          const waUrl = cleanPhone
+            ? `https://wa.me/${cleanPhone.replace('+', '')}?text=${encodedText}`
+            : `https://wa.me/?text=${encodedText}`
+          window.open(waUrl, '_blank')
+        }
 
         if (onLogSend) {
           onLogSend({
@@ -124,13 +181,15 @@ export default function ExportDrawer({
             recipient: phone || 'Client Phone',
             date: dateStr,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            format
+            format: 'PDF'
           })
         }
 
         setStatusMessage({
           type: 'success',
-          text: `Opened WhatsApp with document details ready to send.`
+          text: sharedViaNative
+            ? `Shared ${pdfFilename} directly via WhatsApp / device share sheet.`
+            : `Downloaded ${pdfFilename} and opened WhatsApp — attach the downloaded PDF in your chat.`
         })
       }
     } catch (err) {

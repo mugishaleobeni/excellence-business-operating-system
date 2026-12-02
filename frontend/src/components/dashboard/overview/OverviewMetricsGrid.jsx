@@ -18,7 +18,16 @@ export default function OverviewMetricsGrid({
           <div
             key={w.id}
             style={widgetStyle(w.id)}
-            className="exbos-glass-card p-5 relative overflow-hidden group hover:border-[#218DFF]/40 transition-all duration-300"
+            onClick={() => typeof w.onAction === 'function' && w.onAction()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && typeof w.onAction === 'function') {
+                e.preventDefault()
+                w.onAction()
+              }
+            }}
+            className="exbos-glass-card p-5 relative overflow-hidden group hover:border-[#218DFF]/50 hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 cursor-pointer"
           >
             {/* Glow ambient accent */}
             <div className="absolute top-0 right-0 w-24 h-24 bg-[#218DFF]/5 rounded-full blur-2xl pointer-events-none group-hover:bg-[#218DFF]/15 transition-all" />
@@ -39,7 +48,10 @@ export default function OverviewMetricsGrid({
                 </span>
                 <button
                   type="button"
-                  onClick={(e) => handleRemoveCard(e, w)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleRemoveCard(e, w)
+                  }}
                   className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                   title="Remove from Overview"
                 >
@@ -63,7 +75,10 @@ export default function OverviewMetricsGrid({
               </span>
               <button
                 type="button"
-                onClick={w.onAction}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (typeof w.onAction === 'function') w.onAction()
+                }}
                 className="text-xs font-bold text-[#9EDCFF] hover:text-white flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0 transition-colors"
               >
                 <span>{w.actionLabel}</span>

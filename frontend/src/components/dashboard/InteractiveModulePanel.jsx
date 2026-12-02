@@ -125,9 +125,14 @@ export default function InteractiveModulePanel({
 
   const isProductCatalogModule = ['Products', 'Inventory', 'Catalog'].includes(activeModule)
   const blockAddProduct = Boolean(isBranchManager && isProductCatalogModule && activeBranchPermissions?.canAddInventory === false)
+  const blockAddPurchase = Boolean(
+    isBranchManager &&
+      (activeBranchPermissions?.canAddInventory === false || activeBranchPermissions?.canRecordPurchases === false)
+  )
   const blockEditProduct = Boolean(isBranchManager && isProductCatalogModule && activeBranchPermissions?.canEditProducts === false)
   const blockDeleteProduct = Boolean(isBranchManager && isProductCatalogModule && activeBranchPermissions?.canDeleteProducts === false)
   const blockDeleteNonProduct = Boolean(isBranchManager && !isProductCatalogModule && activeBranchPermissions?.canDeleteRecords === false)
+  const canViewOwnerPayroll = Boolean(!isBranchManager || activeBranchPermissions?.canManagePayrollAndFixedCosts === true)
 
   const navigate = useNavigate()
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false)
@@ -2310,7 +2315,7 @@ export default function InteractiveModulePanel({
             onAddNew={
               isCategoriesPage
                 ? handleOpenCreateCategory
-                : blockAddProduct
+                : blockAddProduct || (activeModule === 'Purchases' && blockAddPurchase)
                 ? undefined
                 : () => {
                     setEditRow(null)
@@ -2756,8 +2761,8 @@ export default function InteractiveModulePanel({
         }}
       />
 
-      {/* Monthly Employee Payroll, Rent & Fixed Bills + Live Break-Even Engine (Expenses Module) */}
-      {activeModule === 'Expenses' && (
+      {/* Monthly Employee Payroll, Rent & Fixed Bills + Live Break-Even Engine (Expenses Module — Owner Only unless explicitly permitted) */}
+      {activeModule === 'Expenses' && canViewOwnerPayroll && (
         <MonthlyFixedCostsAndBreakEvenPanel
           activeArchId={activeArchId}
           activeBranchId={activeBranchId}
@@ -2986,6 +2991,17 @@ export default function InteractiveModulePanel({
         activePage={activePage}
         editRow={editRow}
         onSavePurchase={(purchasePayload, selectedProd, remaining) => {
+          if (blockAddPurchase) {
+            setModalOpen(false)
+            setEditRow(null)
+            setReceiveStockMode(false)
+            addToast && addToast({
+              type: 'warning',
+              title: 'Restricted Action',
+              message: 'Your branch is in HQ-managed stock mode. Only Main HQ can record purchases or receive new stock.'
+            })
+            return
+          }
           const isEdit = Boolean(editRow && editRow.id)
           const recId = purchasePayload.id || `PUR-${Date.now()}`
           const finalPayload = { ...purchasePayload, id: recId }

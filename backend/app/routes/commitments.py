@@ -186,6 +186,29 @@ def _compute_monthly_breakeven(
     return enriched, summary
 
 
+def _check_payroll_access(db, scope_key: str, user_doc: dict):
+    """
+    Strict RBAC: Monthly Salaries, Rent & Fixed Bills are Owner / Main HQ only.
+    Branch Managers are blocked (403) unless the Owner explicitly granted
+    `canManagePayrollAndFixedCosts: true` on their branch permissions.
+    """
+    if not user_doc:
+        return error_response("Authentication required.", status_code=401)
+    assigned_branch = str(user_doc.get("assignedBranchId") or "").strip()
+    role = str(user_doc.get("role") or "").strip().lower()
+    is_branch_mgr = bool(assigned_branch and assigned_branch != "main" and role not in ("owner", "superadmin", "super_admin"))
+    if not is_branch_mgr:
+        return None
+    branch_doc = db.branches.find_one({"scopeKey": scope_key, "id": assigned_branch}) or {}
+    perms = branch_doc.get("permissions") or {}
+    if perms.get("canManagePayrollAndFixedCosts") is True:
+        return None
+    return error_response(
+        "Only the Business Owner can view or manage Monthly Salaries, Rent & Fixed Bills.",
+        status_code=403,
+    )
+
+
 @commitments_bp.route("", methods=["GET"])
 @commitments_bp.route("/", methods=["GET"])
 def list_commitments():
@@ -193,6 +216,9 @@ def list_commitments():
     scope_key, user_doc = _resolve_scope_and_user(db)
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
+    denied = _check_payroll_access(db, scope_key, user_doc)
+    if denied:
+        return denied
 
     arch_id = str(request.args.get("archId") or user_doc.get("architectureId") or "buy-and-sell").strip()
     branch_id = str(user_doc.get("assignedBranchId") or request.args.get("branchId") or "main").strip()
@@ -226,6 +252,9 @@ def create_commitment():
     scope_key, user_doc = _resolve_scope_and_user(db)
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
+    denied = _check_payroll_access(db, scope_key, user_doc)
+    if denied:
+        return denied
 
     payload = request.get_json(silent=True) or {}
     kind = "employee" if str(payload.get("kind") or "employee").strip().lower() == "employee" else "fixed_bill"
@@ -275,6 +304,9 @@ def update_commitment(cid: str):
     scope_key, user_doc = _resolve_scope_and_user(db)
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
+    denied = _check_payroll_access(db, scope_key, user_doc)
+    if denied:
+        return denied
 
     existing = db.monthly_commitments.find_one({"scopeKey": scope_key, "id": cid})
     if not existing:
@@ -307,6 +339,9 @@ def delete_commitment(cid: str):
     scope_key, user_doc = _resolve_scope_and_user(db)
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
+    denied = _check_payroll_access(db, scope_key, user_doc)
+    if denied:
+        return denied
 
     db.monthly_commitments.delete_one({"scopeKey": scope_key, "id": cid})
     return success_response(data={"deletedId": cid}, message="Monthly commitment removed.")
@@ -323,6 +358,9 @@ def pay_commitment(cid: str):
     scope_key, user_doc = _resolve_scope_and_user(db)
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
+    denied = _check_payroll_access(db, scope_key, user_doc)
+    if denied:
+        return denied
 
     item = db.monthly_commitments.find_one({"scopeKey": scope_key, "id": cid})
     if not item:
@@ -411,3 +449,4 @@ def pay_commitment(cid: str):
         message=f"Recorded {round(amount):,} RWF payment for {item['name']}.",
         status_code=201,
     )
+

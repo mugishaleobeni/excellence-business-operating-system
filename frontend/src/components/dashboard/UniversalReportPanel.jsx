@@ -18,7 +18,8 @@ import ExportDrawer from './make-and-sell/ExportDrawer'
 export default function UniversalReportPanel({
   activePage = 'Sales Report',
   activeArchId = 'buy-and-sell',
-  currentArch = null
+  currentArch = null,
+  navigateToModulePage = () => {}
 }) {
   const {
     user,
@@ -37,10 +38,32 @@ export default function UniversalReportPanel({
     setTimeout(() => setToastMessage(''), 4000)
   }
 
-  // Active workspace records
+  // Active workspace records — deduplicate Inventory & Products so Stock Report never double-counts
   const workspace = demoWorkspaces?.[activeArchId] || {}
   const records = workspace.records || {}
-  const inventoryList = records['Inventory'] || records['Products'] || records['Ingredients & Stock'] || []
+  const inventoryList = useMemo(() => {
+    const combined = [
+      ...(Array.isArray(records['Products']) ? records['Products'] : []),
+      ...(Array.isArray(records['Inventory']) ? records['Inventory'] : []),
+      ...(Array.isArray(records['Ingredients & Stock']) ? records['Ingredients & Stock'] : [])
+    ]
+    const seenIds = new Set()
+    const seenTitles = new Set()
+    const out = []
+    combined.forEach((item) => {
+      if (!item) return
+      const id = String(item.id || '').trim()
+      const normTitle = String(item.productTitle || item.title || item.name || '').trim().toLowerCase()
+      const branchKey = String(item.branchId || 'main').trim()
+      const titleKey = normTitle ? `${branchKey}::${normTitle}` : ''
+      if (id && seenIds.has(id)) return
+      if (titleKey && seenTitles.has(titleKey)) return
+      if (id) seenIds.add(id)
+      if (titleKey) seenTitles.add(titleKey)
+      out.push(item)
+    })
+    return out
+  }, [records])
   const salesList = records['Sales'] || []
   const purchasesList = records['Purchases'] || []
   const expensesList = records['Expenses'] || []
@@ -228,6 +251,7 @@ export default function UniversalReportPanel({
           currentArch={currentArch}
           businessName={businessName}
           hideFinancials={hideFinancials}
+          navigateToModulePage={navigateToModulePage}
         />
       )}
 

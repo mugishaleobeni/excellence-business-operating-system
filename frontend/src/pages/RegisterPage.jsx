@@ -70,6 +70,13 @@ export default function RegisterPage() {
   const [maxCompletedStep, setMaxCompletedStep] = useState(1)
   const [emailVerified, setEmailVerified] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
+  const [verificationDelivery, setVerificationDelivery] = useState({
+    channel: 'email',
+    emailSent: true,
+    whatsappSent: false,
+    whatsappPhone: '',
+    whatsappWaMeLink: ''
+  })
   const [serverOtpHint, setServerOtpHint] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showPass, setShowPass] = useState(false)
@@ -386,11 +393,26 @@ export default function RegisterPage() {
         } catch {}
         const res = await exbosApi.sendVerification({
           email: form.email.trim().toLowerCase(),
-          fullName: form.fullName.trim()
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim()
         })
         if (!res.ok) {
           showToast(res.error || 'Could not send verification email.', 'Registration Error')
           return
+        }
+        const d = res.data || {}
+        setVerificationDelivery({
+          channel: d.deliveryChannel || (d.whatsappSent && !d.emailSent ? 'whatsapp' : 'email'),
+          emailSent: d.emailSent !== false,
+          whatsappSent: Boolean(d.whatsappSent),
+          whatsappPhone: d.whatsappPhone || form.phone.trim(),
+          whatsappWaMeLink: d.whatsappWaMeLink || ''
+        })
+        if (!d.emailSent && d.whatsappSent) {
+          showToast(
+            `Email delivery was unavailable, so we automatically sent your 6-digit code via WhatsApp to ${d.whatsappPhone || form.phone}.`,
+            'Sent via WhatsApp'
+          )
         }
         setServerOtpHint('')
         setMaxCompletedStep((prev) => Math.max(prev, 2))
@@ -458,9 +480,24 @@ export default function RegisterPage() {
     try {
       const res = await exbosApi.sendVerification({
         email: form.email.trim().toLowerCase(),
-        fullName: form.fullName.trim()
+        fullName: form.fullName.trim(),
+        phone: form.phone.trim()
       })
       if (res.ok) {
+        const d = res.data || {}
+        setVerificationDelivery({
+          channel: d.deliveryChannel || (d.whatsappSent && !d.emailSent ? 'whatsapp' : 'email'),
+          emailSent: d.emailSent !== false,
+          whatsappSent: Boolean(d.whatsappSent),
+          whatsappPhone: d.whatsappPhone || form.phone.trim(),
+          whatsappWaMeLink: d.whatsappWaMeLink || ''
+        })
+        if (!d.emailSent && d.whatsappSent) {
+          showToast(
+            `Email delivery was unavailable, so we resent your 6-digit code via WhatsApp to ${d.whatsappPhone || form.phone}.`,
+            'Resent via WhatsApp'
+          )
+        }
         setServerOtpHint('')
         setForm((prev) => ({ ...prev, verificationCode: '' }))
         setCodeStatus('idle')
@@ -813,9 +850,46 @@ export default function RegisterPage() {
           {step === 2 && (
             <form onSubmit={nextStep} className="space-y-6">
               <div className="p-4 rounded-2xl bg-white/10 text-sm text-[#9EDCFF] backdrop-blur-md flex items-center justify-between gap-4 flex-wrap">
-                <div>
-                  We sent a 6-digit verification code to{' '}
-                  <strong className="text-white">{form.email}</strong>. Enter the code below to verify your email address.
+                <div className="space-y-1.5">
+                  {verificationDelivery.channel === 'whatsapp' || (!verificationDelivery.emailSent && verificationDelivery.whatsappSent) ? (
+                    <>
+                      <div className="text-emerald-300 font-bold">
+                        Email service was temporarily unavailable — we automatically sent your 6-digit verification code via WhatsApp to{' '}
+                        <strong className="text-white">{verificationDelivery.whatsappPhone || form.phone}</strong>.
+                      </div>
+                      <div className="text-xs text-[#9EDCFF]/90">
+                        Check your WhatsApp messages and enter the 6-digit code below to verify <strong className="text-white">{form.email}</strong>.
+                      </div>
+                    </>
+                  ) : !verificationDelivery.emailSent ? (
+                    <>
+                      <div>
+                        We could not reach <strong className="text-white">{form.email}</strong> via email right now.
+                        {verificationDelivery.whatsappWaMeLink ? (
+                          <span>
+                            {' '}Tap below to receive or open your verification message on WhatsApp ({verificationDelivery.whatsappPhone || form.phone}):
+                          </span>
+                        ) : (
+                          <span> Please check your WhatsApp ({form.phone}) or click Resend Code.</span>
+                        )}
+                      </div>
+                      {verificationDelivery.whatsappWaMeLink && (
+                        <a
+                          href={verificationDelivery.whatsappWaMeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/50 text-xs font-bold text-emerald-100 no-underline hover:bg-emerald-500/35"
+                        >
+                          Open WhatsApp Verification Message
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <div>
+                      We sent a 6-digit verification code to{' '}
+                      <strong className="text-white">{form.email}</strong>. Enter the code below to verify your email address.
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

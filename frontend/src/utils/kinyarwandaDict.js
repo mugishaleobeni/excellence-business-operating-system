@@ -2480,7 +2480,16 @@ export const KINYARWANDA_DICT = {
   'video url (youtube / loom — optional)': 'Umuyoboro wa Videwo (YouTube / Loom — si ngombwa)',
   'activating your account...': 'Gufungura Konti Yawe...',
   'validation error': 'Ikosa mu Makuru Winjije',
-  'scannable with any phone camera': 'Gisomwa na kamera ya telefoni iyo ari yo yose'
+  'scannable with any phone camera': 'Gisomwa na kamera ya telefoni iyo ari yo yose',
+  'no data found': 'Nta makuru yabonetse',
+  'view this month': 'Reba Uku Kwezi',
+  'add product to customer cart & pick another': 'Ongeramo Igicuruzwa mu Gaseke uhitemo ikindi',
+  'low stock & out of stock summary': 'Incamake y\'Ibicuruzwa Bike n\'Ibyashize',
+  'open low stock page': 'Fungura Urupapuro rw\'Ibicuruzwa Bike',
+  'open whatsapp verification message': 'Fungura Ubutumwa bwa WhatsApp bwo Kwemeza',
+  'allow viewing monthly salaries, rent & bills tracker': 'Emerera Kureba Imishahara, Ubukode n\'Inyemezabwishyu za Buri Kwezi',
+  'filter preview rows...': 'Shakisha mu mirongo yose...',
+  'importing batches to mongodb...': 'Kwinjiza ibicuruzwa mu bubiko...'
 }
 
 const DYNAMIC_PATTERNS = [

@@ -26,7 +26,8 @@ export default function StockReportView({
   activeArchId = 'buy-and-sell',
   currentArch = null,
   businessName = 'ExBOS Business',
-  hideFinancials = false
+  hideFinancials = false,
+  navigateToModulePage = null
 }) {
   const [dateFilter, setDateFilter] = useState('This Month')
   const [customStart, setCustomStart] = useState('')
@@ -55,37 +56,53 @@ export default function StockReportView({
     return Array.from(set)
   }, [inventoryList])
 
-  // Compute calculated stock movement for each item
+  // Compute calculated stock movement for each item (live remaining stock + accurate sold deduction)
   const stockItems = useMemo(() => {
-    return inventoryList.map((item) => {
+    const seenKeys = new Set()
+    const uniqueInventory = []
+    inventoryList.forEach((item) => {
+      if (!item) return
+      const id = String(item.id || '').trim()
+      const normTitle = String(item.productTitle || item.title || item.name || '').trim().toLowerCase()
+      const key = id || normTitle
+      if (key && seenKeys.has(key)) return
+      if (key) seenKeys.add(key)
+      uniqueInventory.push(item)
+    })
+
+    return uniqueInventory.map((item) => {
       const title = item.productTitle || item.title || item.name || 'Stock Item'
+      const normTitle = title.trim().toLowerCase()
+      const itemId = String(item.id || '').trim()
       const unit = item.unit || 'pcs'
-      const currentQty = Number(item.quantity) || 0
-      const minStock = Number(item.minStockAlert ?? item.reorderLevel ?? 5)
+      const rawCurrent = item.currentStock ?? item.quantity ?? item.stock
+      const currentQty = Math.max(0, Number(rawCurrent) || 0)
+      const minStock = Number(item.lowStockAlert ?? item.minStockAlert ?? item.reorderLevel ?? 5)
       const costPrice = Number(item.purchasePriceRWF ?? item.unitCostRWF ?? item.costPriceRWF ?? 0)
       const sellPrice = Number(item.sellingPriceRWF ?? 0)
 
-      // Calculate added stock from purchases
+      // Calculate added stock from purchases (match by productId first, then title)
       const matchingPurchases = purchasesList.filter((p) => {
-        const pTitle = (p.productTitle || p.title || p.product || '').toLowerCase()
-        return pTitle.includes(title.toLowerCase())
+        if (itemId && String(p.productId || '').trim() === itemId) return true
+        const pTitle = String(p.productTitle || p.title || p.product || '').trim().toLowerCase()
+        return Boolean(normTitle && pTitle && (pTitle === normTitle || pTitle.includes(normTitle)))
       })
-      const qtyAdded = matchingPurchases.reduce((acc, p) => acc + (Number(p.quantity) || 0), 0)
+      const qtyAdded = matchingPurchases.reduce((acc, p) => acc + (Number(p.receivedQuantity ?? p.quantity) || 0), 0)
 
-      // Calculate sold stock from sales
+      // Calculate sold stock from sales (match by productId first, then title)
       const matchingSales = salesList.filter((s) => {
-        const sTitle = (s.productTitle || s.title || s.product || '').toLowerCase()
-        return sTitle.includes(title.toLowerCase())
+        if (itemId && String(s.productId || '').trim() === itemId) return true
+        const sTitle = String(s.productTitle || s.title || s.product || '').trim().toLowerCase()
+        return Boolean(normTitle && sTitle && (sTitle === normTitle || sTitle.includes(normTitle)))
       })
       const qtySold = matchingSales.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0)
 
-      // Closing Stock Formula: Opening + Added - Sold + Adjustments
-      // Here currentQty is current Closing Stock, so:
-      // Opening = Closing - Added + Sold
-      const openingStock = Math.max(0, currentQty - qtyAdded + qtySold)
-      const adjustments = 0
+      // Closing Stock = live current remaining stock (after all sales & transfers)
+      // Opening Stock = Closing - Added + Sold
       const closingStock = currentQty
-      const stockValuation = closingStock * costPrice
+      const openingStock = Math.max(0, closingStock - qtyAdded + qtySold)
+      const adjustments = 0
+      const stockValuation = closingStock * (costPrice > 0 ? costPrice : sellPrice)
 
       let status = 'Available'
       if (closingStock <= 0) {
@@ -99,6 +116,7 @@ export default function StockReportView({
         product: title,
         category: item.category || item.species || (isMakeSell ? 'Finished Goods' : 'General'),
         unit,
+        minStock,
         openingStock,
         qtyAdded,
         qtySold,
@@ -163,49 +181,87 @@ export default function StockReportView({
     }
   }, [filteredStock])
 
-  // Summary Cards for Section 1
+  // Summary Cards for Section 1 (all 4 clickable to jump directly to the matching stock page)
+  const stockModuleName = isLivestock ? 'Livestock' : 'Products'
   const summaryCards = [
     {
       id: 'total-stock-items',
       title: isLivestock ? 'Total Animals Registered' : 'Total Products',
       value: summaryMetrics.totalProducts,
-      subtitle: isLivestock ? 'Active livestock herd' : 'Catalog SKU count',
+      subtitle: isLivestock ? 'Active livestock herd · Click to view' : 'Catalog SKU count · Click to view',
       meaning: isLivestock ? 'Total number of live animals recorded in the farm register.' : 'Total distinct product SKUs active in inventory.',
       icon: Package,
       colorScheme: 'sapphire',
-      isCurrency: false
+      isCurrency: false,
+      onClick: () => {
+        if (typeof navigateToModulePage === 'function') {
+          navigateToModulePage(stockModuleName, 'All Products')
+        } else {
+          setStatusFilter('All')
+        }
+      }
     },
     {
       id: 'total-valuation',
       title: 'Stock Valuation (Cost)',
       value: formatRWF(summaryMetrics.totalValuation, hideFinancials),
-      subtitle: 'Inventory monetary worth',
+      subtitle: 'Inventory monetary worth · Click to view',
       meaning: 'Total monetary value of all stock on hand, calculated at landed purchase cost.',
       icon: DollarSign,
       colorScheme: 'emerald',
-      isCurrency: true
+      isCurrency: true,
+      onClick: () => {
+        if (typeof navigateToModulePage === 'function') {
+          navigateToModulePage(stockModuleName, 'Stock')
+        } else {
+          setStatusFilter('All')
+        }
+      }
     },
     {
       id: 'low-stock-alert',
       title: 'Low Stock Items',
       value: summaryMetrics.lowStockCount,
-      subtitle: 'Below reorder threshold',
+      subtitle: 'Below reorder threshold · Click to open Low Stock',
       meaning: 'Items approaching zero requiring purchase reorders to avoid lost sales.',
       icon: AlertTriangle,
       colorScheme: summaryMetrics.lowStockCount > 0 ? 'amber' : 'sapphire',
-      isCurrency: false
+      isCurrency: false,
+      onClick: () => {
+        if (typeof navigateToModulePage === 'function') {
+          navigateToModulePage(stockModuleName, 'Low Stock')
+        } else {
+          setStatusFilter('Low Stock')
+        }
+      }
     },
     {
       id: 'out-of-stock-alert',
       title: 'Out of Stock',
       value: summaryMetrics.outOfStockCount,
-      subtitle: 'Zero units on hand',
+      subtitle: 'Zero units on hand · Click to open Out of Stock',
       meaning: 'Products with completely depleted stock that cannot be fulfilled.',
       icon: XCircle,
       colorScheme: summaryMetrics.outOfStockCount > 0 ? 'rose' : 'sapphire',
-      isCurrency: false
+      isCurrency: false,
+      onClick: () => {
+        if (typeof navigateToModulePage === 'function') {
+          navigateToModulePage(stockModuleName, 'Out of Stock')
+        } else {
+          setStatusFilter('Out of Stock')
+        }
+      }
     }
   ]
+
+  const lowStockList = useMemo(
+    () => stockItems.filter((i) => i.status === 'Low Stock'),
+    [stockItems]
+  )
+  const outOfStockList = useMemo(
+    () => stockItems.filter((i) => i.status === 'Out of Stock'),
+    [stockItems]
+  )
 
   // Movement Chart Data (Added vs Sold)
   const movementChartData = useMemo(() => {
@@ -557,6 +613,107 @@ export default function StockReportView({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Section 3B: Low Stock & Out of Stock Action Summary */}
+      <div className="exbos-glass-card rounded-2xl border border-white/10 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="font-orbitron text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+              Low Stock &amp; Out of Stock Summary
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Items needing urgent restock ({lowStockList.length} low stock · {outOfStockList.length} out of stock)
+            </p>
+          </div>
+          {typeof navigateToModulePage === 'function' && (
+            <button
+              type="button"
+              onClick={() => navigateToModulePage(stockModuleName, 'Low Stock')}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold cursor-pointer transition"
+            >
+              Open Low Stock Page
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Low Stock Column */}
+          <div className="rounded-xl bg-[#040D29]/70 border border-amber-500/25 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Low Stock Items ({lowStockList.length})
+              </span>
+              {typeof navigateToModulePage === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => navigateToModulePage(stockModuleName, 'Low Stock')}
+                  className="text-[11px] text-[#9EDCFF] hover:underline cursor-pointer"
+                >
+                  View all
+                </button>
+              )}
+            </div>
+            {lowStockList.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">All stocked items are above their reorder threshold.</p>
+            ) : (
+              <div className="divide-y divide-white/5 max-h-52 overflow-y-auto">
+                {lowStockList.map((item) => (
+                  <div key={item.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white truncate">{item.product}</div>
+                      <div className="text-[10px] text-slate-400">
+                        Sold: {item.qtySold} · Reorder alert: {item.minStock} {item.unit}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold text-[11px] shrink-0">
+                      {item.closingStock} {item.unit} left
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Out of Stock Column */}
+          <div className="rounded-xl bg-[#040D29]/70 border border-rose-500/25 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                <XCircle className="w-3.5 h-3.5" />
+                Out of Stock Items ({outOfStockList.length})
+              </span>
+              {typeof navigateToModulePage === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => navigateToModulePage(stockModuleName, 'Out of Stock')}
+                  className="text-[11px] text-[#9EDCFF] hover:underline cursor-pointer"
+                >
+                  View all
+                </button>
+              )}
+            </div>
+            {outOfStockList.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">No products are currently out of stock.</p>
+            ) : (
+              <div className="divide-y divide-white/5 max-h-52 overflow-y-auto">
+                {outOfStockList.map((item) => (
+                  <div key={item.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white truncate">{item.product}</div>
+                      <div className="text-[10px] text-slate-400">
+                        Sold: {item.qtySold} · Category: {item.category}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono font-bold text-[11px] shrink-0">
+                      0 {item.unit}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Section 4: Record Details Drawer */}

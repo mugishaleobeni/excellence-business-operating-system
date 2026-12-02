@@ -500,7 +500,7 @@ export function ExbosProvider({ children }) {
       const res = await exbosApi.transferBranchStock(branchId, payload)
       const data = res?.data?.data || res?.data
       if (res?.ok && data) {
-        const archId = payload?.architectureId || user?.architectureId || 'buy-and-sell'
+        const archId = data.workspace?.architectureId || payload?.architectureId || user?.architectureId || 'buy-and-sell'
         if (data.workspace && data.workspace.records) {
           setWorkspaces((prev) => ({
             ...prev,

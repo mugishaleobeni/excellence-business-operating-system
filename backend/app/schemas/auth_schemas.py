@@ -10,6 +10,7 @@ class SendVerificationSchema(BaseModel):
 
     email: EmailStr
     fullName: Optional[str] = Field(default="Business Founder", max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=40)
 
 
 class VerifyEmailCodeSchema(BaseModel):

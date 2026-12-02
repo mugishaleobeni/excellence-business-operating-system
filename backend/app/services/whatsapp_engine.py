@@ -2092,6 +2092,61 @@ def handle_incoming_whatsapp_message(
         return {"reply": _t(lang, "Reply *1–4* to edit, or *0* to cancel.", "Subiza *1–4* uhindure, cyangwa *0* uhagarike."), "action": "edit_product_pick_retry"}
 
     if current_step == "product_enter_name":
+        # Support structured copy-paste multi-line template:
+        # Name: ... / Selling Price: ... / Cost Price: ... / Stock: ...
+        if "\n" in clean_text and re.search(r"(sell|cost|stock|price|igiciro|ububiko)", clean_text, re.IGNORECASE):
+            lines_map: dict[str, str] = {}
+            for raw_line in clean_text.splitlines():
+                if ":" in raw_line:
+                    k, v = raw_line.split(":", 1)
+                    lines_map[k.strip().lower()] = v.strip()
+            t_name = (
+                lines_map.get("name")
+                or lines_map.get("product")
+                or lines_map.get("product name")
+                or lines_map.get("izina")
+                or ""
+            )
+            t_sell = _parse_positive_number(
+                lines_map.get("selling price")
+                or lines_map.get("sell price")
+                or lines_map.get("sell")
+                or lines_map.get("price")
+                or lines_map.get("igiciro cyo kugurisha")
+                or ""
+            )
+            t_cost = _parse_positive_number(
+                lines_map.get("cost price")
+                or lines_map.get("buying price")
+                or lines_map.get("cost")
+                or lines_map.get("igiciro cy'irangura")
+                or "0"
+            )
+            t_qty = _parse_positive_number(
+                lines_map.get("stock")
+                or lines_map.get("opening stock")
+                or lines_map.get("quantity")
+                or lines_map.get("qty")
+                or lines_map.get("ububiko")
+                or ""
+            )
+            if len(t_name) >= 2 and t_sell is not None and t_qty is not None:
+                parsed_data = {
+                    "name": t_name,
+                    "sellingPriceRWF": t_sell,
+                    "costPriceRWF": t_cost if t_cost is not None else 0.0,
+                    "quantity": t_qty,
+                }
+                set_session("confirm_product", parsed_data)
+                return {
+                    "reply": _format_verification_card(
+                        "NEW PRODUCT",
+                        _product_verification_rows(parsed_data, lang),
+                        lang=lang,
+                        title_rw="IGICURUZWA GISHYA",
+                    ),
+                    "action": "confirm_product",
+                }
         if len(clean_text) < 2:
             return {"reply": _t(lang, "Please enter a valid product name (at least 2 characters).", "Andika izina ry'igicuruzwa ryuzuye."), "action": "product_name_retry"}
         step_data["name"] = clean_text
@@ -2979,8 +3034,32 @@ def handle_incoming_whatsapp_message(
         return {
             "reply": _t(
                 lang,
-                f"*{business_name} — Add New Product*\n\nEnter the *Product Name* (e.g. *Airtel Router 4G*), or *0* to cancel:",
-                f"*{business_name} — Ongeramo Igicuruzwa Gishya*\n\nAndika *Izina ry'Igicuruzwa* (urugero: *Airtel Router 4G*), cyangwa *0* uhagarike:",
+                (
+                    f"*{business_name} — Add New Product*\n\n"
+                    "Option A (Step-by-step): Reply with just the *Product Name* (e.g. *Airtel Router 4G*).\n\n"
+                    "Option B (Fast Copy & Fill Template):\n"
+                    "--------------------------------\n"
+                    "Name: \n"
+                    "Selling Price: \n"
+                    "Cost Price: \n"
+                    "Stock: \n"
+                    "--------------------------------\n"
+                    "Or send one line: `ADD PRODUCT <Name> <SellPrice> <CostPrice> <Qty>`\n"
+                    "Reply *0* to cancel."
+                ),
+                (
+                    f"*{business_name} — Ongeramo Igicuruzwa Gishya*\n\n"
+                    "Uburyo A (Intambwe ku ntambwe): Subiza *Izina ry'Igicuruzwa* gusa (urugero: *Airtel Router 4G*).\n\n"
+                    "Uburyo B (Koporora wuzuze vuba):\n"
+                    "--------------------------------\n"
+                    "Name: \n"
+                    "Selling Price: \n"
+                    "Cost Price: \n"
+                    "Stock: \n"
+                    "--------------------------------\n"
+                    "Cyangwa wandike ku murongo umwe: `ADD PRODUCT <Izina> <Kugurisha> <Irangura> <Ububiko>`\n"
+                    "Subiza *0* uhagarike."
+                ),
             ),
             "action": "product_enter_name",
         }

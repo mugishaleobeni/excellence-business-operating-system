@@ -71,6 +71,7 @@ export default function WorkspaceContentRouter({
           activePage={activePage}
           activeArchId={activeArchId}
           currentArch={currentArch}
+          navigateToModulePage={navigateToModulePage}
         />
       </Suspense>
     )

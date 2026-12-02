@@ -101,7 +101,7 @@ export default function CashMovementReportView({
       }
     })
 
-    const openingBalance = 500000 // Estimated base opening
+    const openingBalance = 0
     const closingBalance = openingBalance + operatingMoneyIn - operatingMoneyOut
 
     return {
@@ -114,10 +114,10 @@ export default function CashMovementReportView({
 
   // Calculate "Where Is My Money?" 4 account balances across all transactions
   const accountBalances = useMemo(() => {
-    let cash = 150000
-    let bank = 400000
-    let momo = 200000
-    let airtel = 100000
+    let cash = 0
+    let bank = 0
+    let momo = 0
+    let airtel = 0
 
     sanitizedTransactions.forEach((tx) => {
       const acc = (tx.account || '').toLowerCase()

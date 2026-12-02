@@ -177,13 +177,54 @@ def send_email_verification(validated_data: SendVerificationSchema):
         ),
     )
 
+    # Automatic WhatsApp fallback if email delivery fails (e.g., Brevo 401 Unauthorized or SMTP unreachable)
+    whatsapp_sent = False
+    whatsapp_wa_me_link = ""
+    delivery_channel = "email" if email_sent else "fallback"
+    phone_raw = str(getattr(validated_data, "phone", None) or "").strip()
+
+    if not email_sent and phone_raw:
+        try:
+            from app.services.whatsapp_client import send_whatsapp_message
+
+            wa_text = (
+                f"Hello {validated_data.fullName},\n\n"
+                f"Your ExBOS registration verification code is: *{code}*\n\n"
+                f"Enter this 6-digit code in Step 2 to verify {email_lower}, "
+                f"or open this link to verify immediately:\n{verify_link}\n\n"
+                f"This code expires in 15 minutes."
+            )
+            wa_res = send_whatsapp_message(
+                to_phone=phone_raw,
+                message_text=wa_text,
+                db=db,
+                metadata={"type": "registration_email_verification_fallback", "email": email_lower},
+            )
+            whatsapp_sent = bool(wa_res.get("sent") or wa_res.get("ok"))
+            whatsapp_wa_me_link = str(wa_res.get("waMeLink") or wa_res.get("wa_me_link") or "")
+            if whatsapp_sent:
+                delivery_channel = "whatsapp"
+        except Exception as wa_err:
+            logger.warning("WhatsApp verification fallback failed for %s: %s", phone_raw, wa_err)
+
+    if email_sent:
+        resp_msg = f"6-digit verification code and verified link sent to {email_lower}."
+    elif whatsapp_sent:
+        resp_msg = f"Email service was unavailable, so we automatically sent your 6-digit verification code via WhatsApp to {phone_raw}."
+    else:
+        resp_msg = f"Verification code generated for {email_lower}. Check your email or WhatsApp ({phone_raw or 'not provided'})."
+
     return success_response(
         data={
             "email": email_lower,
             "emailSent": email_sent,
+            "whatsappSent": whatsapp_sent,
+            "whatsappPhone": phone_raw if whatsapp_sent or whatsapp_wa_me_link else "",
+            "whatsappWaMeLink": whatsapp_wa_me_link,
+            "deliveryChannel": delivery_channel,
             "expiresInMinutes": 15,
         },
-        message=f"6-digit verification code and verified link sent to {email_lower}.",
+        message=resp_msg,
         status_code=200,
     )
 

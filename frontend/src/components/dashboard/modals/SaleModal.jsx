@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ShoppingBag, X, Package, ChevronDown, Search, Check, Info, TrendingUp, AlertTriangle, CheckCircle2, Eye, Send, Download, Loader2 } from "lucide-react";
+import { ShoppingBag, X, Package, ChevronDown, Search, Check, Info, TrendingUp, AlertTriangle, CheckCircle2, Eye, Send, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { formatRWF, formatWithCommas, parseNumericInput, numberToWordsEnglish } from "../../../utils/currencyWords";
 import CustomSelect from "../../common/CustomSelect";
 import SendDocumentModal from "../documents/SendDocumentModal";
@@ -51,6 +51,7 @@ export default function SaleModal({
   const [salePriceTier, setSalePriceTier] = useState("retail"); // 'retail' | 'wholesale'
   const [saleSerialNumber, setSaleSerialNumber] = useState("");
   const [saleVariant, setSaleVariant] = useState("");
+  const [cartItems, setCartItems] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -134,6 +135,7 @@ export default function SaleModal({
       setSalePriceTier("retail");
       setSaleSerialNumber("");
       setSaleVariant("");
+      setCartItems([]);
       setSalePaymentMethod("Cash");
       setSalePaymentStatus("Paid in Full");
       setSaleProductDropdownOpen(false);
@@ -256,115 +258,207 @@ export default function SaleModal({
   const saleTotalProfit = totalProfit;
   const saleProfitMarginPct = profitMarginPct;
 
+  const cartTotalAmount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + (Number(item.totalAmount) || 0), 0),
+    [cartItems]
+  );
+  const cartTotalProfit = useMemo(
+    () => cartItems.reduce((sum, item) => sum + (Number(item.profitRWF) || 0), 0),
+    [cartItems]
+  );
+  const hasValidDraftItem = Boolean(saleProductId && selectedSaleProduct && qtyNum > 0 && unitPriceNum > 0);
+  const grandTotalAmount = cartTotalAmount + (hasValidDraftItem ? totalSaleAmount : 0);
+  const grandTotalProfit = cartTotalProfit + (hasValidDraftItem ? totalProfit : 0);
+  const grandProfitMarginPct = grandTotalAmount > 0 ? Math.round((grandTotalProfit / grandTotalAmount) * 100) : 0;
+  const totalCartLineCount = cartItems.length + (hasValidDraftItem ? 1 : 0);
+
+  const handleAddCurrentItemToCart = () => {
+    if (!hasValidDraftItem) return;
+    const effectiveUnit = selectedSaleProduct.unit || defaultUnit;
+    setCartItems((prev) => {
+      const existingIdx = prev.findIndex(
+        (it) => it.productId === selectedSaleProduct.id && Number(it.unitPriceRWF) === unitPriceNum && it.variant === saleVariant.trim()
+      );
+      if (existingIdx >= 0) {
+        const next = [...prev];
+        const prevItem = next[existingIdx];
+        const mergedQty = Number(prevItem.quantity) + qtyNum;
+        next[existingIdx] = {
+          ...prevItem,
+          quantity: mergedQty,
+          totalAmount: mergedQty * unitPriceNum,
+          profitRWF: mergedQty * (unitPriceNum - unitCostNum)
+        };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          cartKey: `${selectedSaleProduct.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          product: selectedSaleProduct,
+          productId: selectedSaleProduct.id,
+          productTitle: selectedSaleProduct.title,
+          unit: effectiveUnit,
+          quantity: qtyNum,
+          unitPriceRWF: unitPriceNum,
+          unitCostRWF: unitCostNum,
+          totalAmount: totalSaleAmount,
+          profitRWF: totalProfit,
+          priceTier: salePriceTier,
+          serialNumber: saleSerialNumber.trim(),
+          variant: saleVariant.trim(),
+          updateCatalogPrice: Boolean(saleUpdateCatalogPrice)
+        }
+      ];
+    });
+    setSaleProductId("");
+    setSaleQuantity("1");
+    setSaleUnitPrice("");
+    setSaleSerialNumber("");
+    setSaleVariant("");
+    setSaleUpdateCatalogPrice(false);
+    setSaleProductSearch("");
+  };
+
+  const handleRemoveCartItem = (cartKey) => {
+    setCartItems((prev) => prev.filter((it) => it.cartKey !== cartKey));
+  };
+
   const handleCreateSale = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
-    if (!saleProductId || !selectedSaleProduct) return;
-    if (qtyNum <= 0 || unitPriceNum <= 0) return;
+
+    const finalItems = [...cartItems];
+    if (hasValidDraftItem) {
+      finalItems.push({
+        cartKey: `draft-${selectedSaleProduct.id}`,
+        product: selectedSaleProduct,
+        productId: selectedSaleProduct.id,
+        productTitle: selectedSaleProduct.title,
+        unit: selectedSaleProduct.unit || defaultUnit,
+        quantity: qtyNum,
+        unitPriceRWF: unitPriceNum,
+        unitCostRWF: unitCostNum,
+        totalAmount: totalSaleAmount,
+        profitRWF: totalProfit,
+        priceTier: salePriceTier,
+        serialNumber: saleSerialNumber.trim(),
+        variant: saleVariant.trim(),
+        updateCatalogPrice: Boolean(saleUpdateCatalogPrice)
+      });
+    }
+    if (finalItems.length === 0) return;
 
     setIsSubmitting(true);
     try {
+      const custName = saleCustomerName.trim() || "Walk-in Client";
+      const custPhone = saleCustomerPhone.trim();
+      const todayStr = new Date().toISOString().split("T")[0];
+      const orderGroupId = `ORD-${Date.now()}`;
 
-    const effectiveUnit = selectedSaleProduct.unit || defaultUnit;
-    const custName = saleCustomerName.trim() || "Walk-in Client";
-    const custPhone = saleCustomerPhone.trim();
+      for (const item of finalItems) {
+        const itemVatSplit = taxProfile.rraEnabled
+          ? computeVatSplit(item.totalAmount, taxProfile.regime, taxProfile.priceMode, "standard")
+          : { netAmount: item.totalAmount, vatAmount: 0, totalAmount: item.totalAmount };
 
-    const vatSplit = taxProfile.rraEnabled
-      ? computeVatSplit(totalSaleAmount, taxProfile.regime, taxProfile.priceMode, "standard")
-      : { netAmount: totalSaleAmount, vatAmount: 0, totalAmount: totalSaleAmount };
+        const salePayload = {
+          title: `${item.quantity} ${item.unit} × ${item.productTitle}`,
+          subPage: activePage || "All Sales",
+          category: custPhone ? `${custName} (${custPhone})` : custName,
+          account: salePaymentMethod,
+          orderGroupId: finalItems.length > 1 ? orderGroupId : undefined,
+          productId: item.productId,
+          productTitle: item.productTitle,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPriceRWF: item.unitPriceRWF,
+          unitCostRWF: item.unitCostRWF,
+          amountRWF: item.totalAmount,
+          profitRWF: item.profitRWF,
+          customer: custPhone ? `${custName} (${custPhone})` : custName,
+          customerName: custName,
+          customerPhone: custPhone,
+          priceTier: item.priceTier || "retail",
+          ...(item.serialNumber ? { serialNumber: item.serialNumber } : {}),
+          ...(item.variant ? { variant: item.variant } : {}),
+          ...(taxProfile.rraEnabled
+            ? {
+                customerTin: saleCustomerTin.trim(),
+                ebmNumber: saleEbmNumber.trim(),
+                netAmount: itemVatSplit.netAmount,
+                vatAmount: itemVatSplit.vatAmount,
+                taxCategory: taxProfile.regime === "vat_18" ? "standard" : "non_vat"
+              }
+            : {}),
+          paymentMethod: salePaymentMethod,
+          status: salePaymentStatus,
+          type: "in",
+          updateCatalogPrice: Boolean(item.updateCatalogPrice),
+          newSellingPriceRWF: item.unitPriceRWF,
+          date: todayStr
+        };
 
-    const salePayload = {
-      title: `${qtyNum} ${effectiveUnit} × ${selectedSaleProduct.title}`,
-      subPage: activePage || "All Sales",
-      category: custPhone ? `${custName} (${custPhone})` : custName,
-      account: salePaymentMethod,
-      productId: selectedSaleProduct.id,
-      productTitle: selectedSaleProduct.title,
-      quantity: qtyNum,
-      unit: effectiveUnit,
-      unitPriceRWF: unitPriceNum,
-      unitCostRWF: unitCostNum,
-      amountRWF: totalSaleAmount,
-      profitRWF: totalProfit,
-      customer: custPhone ? `${custName} (${custPhone})` : custName,
-      customerName: custName,
-      customerPhone: custPhone,
-      priceTier: salePriceTier,
-      ...(saleSerialNumber.trim() ? { serialNumber: saleSerialNumber.trim() } : {}),
-      ...(saleVariant.trim() ? { variant: saleVariant.trim() } : {}),
-      ...(taxProfile.rraEnabled
-        ? {
-            customerTin: saleCustomerTin.trim(),
-            ebmNumber: saleEbmNumber.trim(),
-            netAmount: vatSplit.netAmount,
-            vatAmount: vatSplit.vatAmount,
-            taxCategory: taxProfile.regime === "vat_18" ? "standard" : "non_vat"
-          }
-        : {}),
-      paymentMethod: salePaymentMethod,
-      status: salePaymentStatus,
-      type: "in",
-      updateCatalogPrice: Boolean(saleUpdateCatalogPrice),
-      newSellingPriceRWF: unitPriceNum,
-      date: new Date().toISOString().split("T")[0]
-    };
-
-    if (onSaveSale) {
-      await Promise.resolve(onSaveSale(salePayload, selectedSaleProduct));
-    }
-
-    const isPaid = salePaymentStatus === "Paid in Full";
-    const isPartial = salePaymentStatus === "Part-paid";
-    const paidAmt = isPaid ? totalSaleAmount : (isPartial ? Math.round(totalSaleAmount / 2) : 0);
-    const outstandingAmt = Math.max(0, totalSaleAmount - paidAmt);
-    const invId = `INV-${Math.floor(100 + Math.random() * 900)}`;
-
-    const newInvoiceDoc = {
-      id: invId,
-      type: "Invoice",
-      title: `Commercial Tax Invoice #${invId}`,
-      recipientName: custName,
-      recipientPhone: custPhone,
-      recipientEmail: "",
-      amount: totalSaleAmount,
-      paidAmount: paidAmt,
-      outstandingAmount: outstandingAmt,
-      date: new Date().toISOString().split("T")[0],
-      dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-      status: outstandingAmt === 0 ? "Paid" : (paidAmt > 0 ? "Partial" : "Unpaid"),
-      items: [
-        {
-          name: selectedSaleProduct.title,
-          quantity: qtyNum,
-          unit: effectiveUnit,
-          unitPrice: unitPriceNum,
-          total: totalSaleAmount
+        if (onSaveSale) {
+          await Promise.resolve(onSaveSale(salePayload, item.product));
         }
-      ],
-      notes: [
-        `Sale recorded via ${salePaymentMethod}. Payment status: ${salePaymentStatus}.`,
-        taxProfile.rraEnabled && taxProfile.showOnReceipts && taxProfile.tin
-          ? `Seller TIN: ${taxProfile.tin}.`
-          : "",
-        taxProfile.rraEnabled && taxProfile.showOnReceipts && vatSplit.vatAmount > 0
-          ? `Net: ${formatRWF(vatSplit.netAmount)} · VAT 18%: ${formatRWF(vatSplit.vatAmount)}.`
-          : "",
-        taxProfile.rraEnabled && saleCustomerTin.trim()
-          ? `Buyer TIN: ${saleCustomerTin.trim()}.`
-          : "",
-        taxProfile.rraEnabled && saleEbmNumber.trim()
-          ? `EBM Ref: ${saleEbmNumber.trim()}.`
-          : ""
-      ]
-        .filter(Boolean)
-        .join(" ")
-    };
+      }
 
-    if (addDemoRecord) {
-      await Promise.resolve(addDemoRecord(activeArchId, "Documents", newInvoiceDoc));
-    }
+      const combinedTotal = finalItems.reduce((sum, it) => sum + (Number(it.totalAmount) || 0), 0);
+      const vatSplit = taxProfile.rraEnabled
+        ? computeVatSplit(combinedTotal, taxProfile.regime, taxProfile.priceMode, "standard")
+        : { netAmount: combinedTotal, vatAmount: 0, totalAmount: combinedTotal };
 
-    setSavedSaleDoc(newInvoiceDoc);
+      const isPaid = salePaymentStatus === "Paid in Full";
+      const isPartial = salePaymentStatus === "Part-paid";
+      const paidAmt = isPaid ? combinedTotal : (isPartial ? Math.round(combinedTotal / 2) : 0);
+      const outstandingAmt = Math.max(0, combinedTotal - paidAmt);
+      const invId = `INV-${Math.floor(100 + Math.random() * 900)}`;
+
+      const newInvoiceDoc = {
+        id: invId,
+        type: "Invoice",
+        title: `Commercial Tax Invoice #${invId}`,
+        recipientName: custName,
+        recipientPhone: custPhone,
+        recipientEmail: "",
+        amount: combinedTotal,
+        paidAmount: paidAmt,
+        outstandingAmount: outstandingAmt,
+        date: todayStr,
+        dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        status: outstandingAmt === 0 ? "Paid" : (paidAmt > 0 ? "Partial" : "Unpaid"),
+        items: finalItems.map((it) => ({
+          name: it.productTitle,
+          quantity: it.quantity,
+          unit: it.unit,
+          unitPrice: it.unitPriceRWF,
+          total: it.totalAmount
+        })),
+        notes: [
+          `Sale recorded via ${salePaymentMethod} (${finalItems.length} item${finalItems.length === 1 ? "" : "s"}). Payment status: ${salePaymentStatus}.`,
+          taxProfile.rraEnabled && taxProfile.showOnReceipts && taxProfile.tin
+            ? `Seller TIN: ${taxProfile.tin}.`
+            : "",
+          taxProfile.rraEnabled && taxProfile.showOnReceipts && vatSplit.vatAmount > 0
+            ? `Net: ${formatRWF(vatSplit.netAmount)} · VAT 18%: ${formatRWF(vatSplit.vatAmount)}.`
+            : "",
+          taxProfile.rraEnabled && saleCustomerTin.trim()
+            ? `Buyer TIN: ${saleCustomerTin.trim()}.`
+            : "",
+          taxProfile.rraEnabled && saleEbmNumber.trim()
+            ? `EBM Ref: ${saleEbmNumber.trim()}.`
+            : ""
+        ]
+          .filter(Boolean)
+          .join(" ")
+      };
+
+      if (addDemoRecord) {
+        await Promise.resolve(addDemoRecord(activeArchId, "Documents", newInvoiceDoc));
+      }
+
+      setCartItems([]);
+      setSavedSaleDoc(newInvoiceDoc);
     } finally {
       setIsSubmitting(false);
     }
@@ -762,7 +856,7 @@ export default function SaleModal({
                       <input
                         type="text"
                         inputMode="numeric"
-                        required
+                        required={cartItems.length === 0}
                         readOnly={Boolean(isBranchManager && activeBranchPermissions?.canEditPrices === false)}
                         value={saleUnitPrice === '' ? '' : formatWithCommas(saleUnitPrice)}
                         onChange={(e) => {
@@ -811,19 +905,70 @@ export default function SaleModal({
                   </div>
                 )}
 
-                {/* 4. Live Profit & Revenue Summary Card */}
-                {saleTotalAmount > 0 && (
+                {/* 3B. Multi-Item Sale Cart Actions & Line Items */}
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={!hasValidDraftItem}
+                    onClick={handleAddCurrentItemToCart}
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#218DFF]/20 hover:bg-[#218DFF]/30 disabled:opacity-40 disabled:cursor-not-allowed border border-[#9EDCFF]/35 text-[#9EDCFF] hover:text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Product to Customer Cart &amp; Pick Another</span>
+                  </button>
+
+                  {cartItems.length > 0 && (
+                    <div className="rounded-2xl bg-[#040D29]/90 border border-[#218DFF]/40 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-[#9EDCFF] uppercase tracking-wider">
+                        <span>Customer Cart ({cartItems.length} item{cartItems.length === 1 ? '' : 's'})</span>
+                        <span className="font-orbitron text-white">{formatRWF(cartTotalAmount)}</span>
+                      </div>
+                      <div className="divide-y divide-white/10 max-h-40 overflow-y-auto">
+                        {cartItems.map((it) => (
+                          <div key={it.cartKey} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white truncate">{it.productTitle}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {it.quantity} {it.unit} × {formatRWF(it.unitPriceRWF)}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-orbitron font-bold text-emerald-300 text-xs">
+                                {formatRWF(it.totalAmount)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCartItem(it.cartKey)}
+                                className="p-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
+                                title="Remove item from cart"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Live Profit & Revenue Summary Card (Grand Total across Cart + Current Item) */}
+                {grandTotalAmount > 0 && (
                   <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-300">Total Sale Amount:</span>
+                      <span className="text-xs text-slate-300">
+                        {totalCartLineCount > 1
+                          ? `Grand Total (${totalCartLineCount} items):`
+                          : 'Total Sale Amount:'}
+                      </span>
                       <span className="font-orbitron font-extrabold text-base text-white">
-                        {formatRWF(saleTotalAmount)}
+                        {formatRWF(grandTotalAmount)}
                       </span>
                     </div>
 
                     {/* Amount in words */}
                     <p className="text-[10px] text-[#9EDCFF] font-medium italic truncate">
-                      {numberToWordsEnglish(saleTotalAmount)}
+                      {numberToWordsEnglish(grandTotalAmount)}
                     </p>
 
                     {/* Expected Profit Banner */}
@@ -833,7 +978,7 @@ export default function SaleModal({
                         <span>Expected Profit:</span>
                       </span>
                       <span className="font-orbitron font-extrabold text-sm text-emerald-400">
-                        {saleTotalProfit >= 0 ? '+' : ''}{formatRWF(saleTotalProfit)} ({saleProfitMarginPct}%)
+                        {grandTotalProfit >= 0 ? '+' : ''}{formatRWF(grandTotalProfit)} ({grandProfitMarginPct}%)
                       </span>
                     </div>
                   </div>
@@ -960,7 +1105,7 @@ export default function SaleModal({
                         </strong>{' '}
                         with an outstanding balance of{' '}
                         <strong className="text-white font-orbitron font-bold">
-                          {formatRWF(saleTotalAmount)}
+                          {formatRWF(grandTotalAmount)}
                         </strong>
                         .
                       </p>
@@ -994,8 +1139,8 @@ export default function SaleModal({
                     <span>
                       {isSubmitting
                         ? 'Recording Sale...'
-                        : saleTotalAmount > 0
-                        ? `Record Sale (${formatRWF(saleTotalAmount)})`
+                        : grandTotalAmount > 0
+                        ? `Record Sale (${formatRWF(grandTotalAmount)})`
                         : 'Record Sale'}
                     </span>
                   </button>

@@ -90,11 +90,24 @@ export default function BulkProductImportModal({
 }) {
   const { addDemoRecord } = useExbos()
   const [parsedRows, setParsedRows] = useState([])
+  const [previewSearch, setPreviewSearch] = useState('')
+  const [importProgress, setImportProgress] = useState({ done: 0, total: 0 })
   const [fileName, setFileName] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [importing, setImporting] = useState(false)
 
   if (!isOpen) return null
+
+  const filteredPreviewRows = previewSearch.trim()
+    ? parsedRows.filter((r) => {
+        const q = previewSearch.trim().toLowerCase()
+        return (
+          String(r.title || '').toLowerCase().includes(q) ||
+          String(r.sku || '').toLowerCase().includes(q) ||
+          String(r.category || '').toLowerCase().includes(q)
+        )
+      })
+    : parsedRows
 
   const handleDownloadTemplate = () => {
     const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8;' })
@@ -121,7 +134,8 @@ export default function BulkProductImportModal({
         setErrorMsg('No valid product rows found. Ensure your CSV has a "title" or "name" column header.')
         setParsedRows([])
       } else {
-        setParsedRows(rows.slice(0, 500))
+        setParsedRows(rows)
+        setPreviewSearch('')
       }
     }
     reader.readAsText(file)
@@ -162,30 +176,46 @@ export default function BulkProductImportModal({
         importOfflineLocally()
         return
       }
-      const res = await exbosApi.bulkImportProducts(activeArchId, {
-        branchId: activeBranchId || 'main',
-        items: parsedRows
-      })
-      if (!res?.ok && (res?.offline || res?.status === 0)) {
-        importOfflineLocally()
-        return
+      const BATCH_SIZE = 500
+      let totalCreated = 0
+      let totalUpdated = 0
+      let lastData = null
+      setImportProgress({ done: 0, total: parsedRows.length })
+
+      for (let start = 0; start < parsedRows.length; start += BATCH_SIZE) {
+        const chunk = parsedRows.slice(start, start + BATCH_SIZE)
+        const res = await exbosApi.bulkImportProducts(activeArchId, {
+          branchId: activeBranchId || 'main',
+          items: chunk
+        })
+        if (!res?.ok && (res?.offline || res?.status === 0)) {
+          importOfflineLocally()
+          return
+        }
+        const data = res?.data?.data || res?.data
+        if (!res?.ok) {
+          setErrorMsg(res?.data?.error || res?.error || `Bulk import failed at row ${start + 1}.`)
+          return
+        }
+        totalCreated += Number(data?.createdCount || 0)
+        totalUpdated += Number(data?.updatedCount || 0)
+        lastData = data
+        setImportProgress({ done: Math.min(parsedRows.length, start + chunk.length), total: parsedRows.length })
       }
-      const data = res?.data?.data || res?.data
-      if (!res?.ok) {
-        setErrorMsg(res?.data?.error || res?.error || 'Bulk import failed.')
-        return
-      }
+
       addToast?.({
         type: 'success',
         title: 'Bulk Products Imported',
-        message: `${data?.createdCount || 0} created, ${data?.updatedCount || 0} updated in MongoDB.`
+        message: `${totalCreated} created, ${totalUpdated} updated in MongoDB (${parsedRows.length} total rows processed).`
       })
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('exbos:offline-synced'))
       }
-      onImported?.(data)
+      onImported?.({ ...(lastData || {}), createdCount: totalCreated, updatedCount: totalUpdated })
       setParsedRows([])
       setFileName('')
+      setPreviewSearch('')
+      setImportProgress({ done: 0, total: 0 })
       onClose?.()
     } finally {
       setImporting(false)
@@ -201,7 +231,7 @@ export default function BulkProductImportModal({
             <div>
               <h3 className="font-orbitron text-sm font-bold">Bulk Excel / CSV Product Import</h3>
               <p className="text-[11px] text-slate-300">
-                Upload up to 500 products with Retail/Wholesale prices, Batch/Expiry, and Serial/IMEI numbers.
+                Upload unlimited products (auto-batched) with Retail/Wholesale prices, Batch/Expiry, and Serial/IMEI numbers.
               </p>
             </div>
           </div>
@@ -244,17 +274,43 @@ export default function BulkProductImportModal({
 
           {parsedRows.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-emerald-300 inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" /> Ready to import {parsedRows.length} product
                   {parsedRows.length === 1 ? '' : 's'}
                 </span>
-                <span className="text-[11px] text-slate-400">Previewing first {Math.min(5, parsedRows.length)}</span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={previewSearch}
+                    onChange={(e) => setPreviewSearch(e.target.value)}
+                    placeholder="Filter preview rows..."
+                    className="px-2.5 py-1 rounded-lg bg-[#030B24] border border-white/15 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-[#218DFF]"
+                  />
+                  <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                    Showing all {filteredPreviewRows.length} of {parsedRows.length}
+                  </span>
+                </div>
               </div>
-              <div className="overflow-x-auto rounded-xl border border-white/10">
+              {importing && importProgress.total > 0 && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-[#9EDCFF]">
+                    <span>Importing batches to MongoDB...</span>
+                    <span>{importProgress.done} / {importProgress.total}</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[#218DFF] transition-all duration-200"
+                      style={{ width: `${Math.round((importProgress.done / Math.max(1, importProgress.total)) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="overflow-auto max-h-72 rounded-xl border border-white/10">
                 <table className="w-full text-left text-[11px]">
-                  <thead className="bg-white/5 text-slate-300">
+                  <thead className="bg-[#040D29] text-slate-300 sticky top-0 z-10">
                     <tr>
+                      <th className="px-2.5 py-2">#</th>
                       <th className="px-2.5 py-2">Product</th>
                       <th className="px-2.5 py-2">SKU</th>
                       <th className="px-2.5 py-2">Sell / Wholesale</th>
@@ -263,8 +319,9 @@ export default function BulkProductImportModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {parsedRows.slice(0, 5).map((r, i) => (
-                      <tr key={i}>
+                    {filteredPreviewRows.map((r, i) => (
+                      <tr key={i} className="hover:bg-white/5">
+                        <td className="px-2.5 py-1.5 text-slate-400 font-mono">{i + 1}</td>
                         <td className="px-2.5 py-1.5 font-semibold text-white">{r.title}</td>
                         <td className="px-2.5 py-1.5 font-mono text-slate-300">{r.sku || 'Auto'}</td>
                         <td className="px-2.5 py-1.5 text-emerald-300">

@@ -2017,7 +2017,10 @@ def _encode_qr_matrix_to_png(matrix: list[list[bool]], box_size: int = 8, border
 
 @workspaces_bp.route("/qrcode", methods=["GET"])
 def get_qrcode_image():
-    """Generate a clean, high-resolution scannable QR Code as SVG or PNG for any product or inventory item."""
+    """Generate a clean, high-resolution scannable QR Code as SVG or PNG with centered ExBOS logo badge."""
+    import base64
+    import os
+
     raw_text = request.args.get("text", "").strip()[:512]
     if not raw_text:
         raw_text = "ExBOS Product Item - Verified Rwanda"
@@ -2026,19 +2029,57 @@ def get_qrcode_image():
     box_size = max(1, min(32, int(request.args.get("box_size", 8))))
     border = max(0, min(12, int(request.args.get("border", 2))))
 
+    # Locate ExBOS brand logo for centered QR emblem
+    logo_candidates = [
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "public", "logo", "exboslogo.png"),
+        os.path.join(os.path.dirname(__file__), "..", "static", "exboslogo.png"),
+    ]
+    logo_path = next((os.path.abspath(p) for p in logo_candidates if os.path.exists(p)), None)
+
     if fmt == "png":
         qr = qrcode.QRCode(
             version=None,
-            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            error_correction=qrcode.constants.ERROR_CORRECT_H,
             box_size=box_size,
             border=border,
         )
         qr.add_data(raw_text)
         qr.make(fit=True)
         try:
-            img = qr.make_image(fill_color="black", back_color="white")
+            from PIL import Image, ImageDraw
+
+            img = qr.make_image(fill_color="#06143D", back_color="white").convert("RGBA")
+            if logo_path:
+                qr_w, qr_h = img.size
+                badge_size = max(24, int(qr_w * 0.23))
+                pad = max(3, int(badge_size * 0.14))
+                # Draw rounded white & navy badge in center
+                overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                draw = ImageDraw.Draw(overlay)
+                x0 = (qr_w - badge_size) // 2
+                y0 = (qr_h - badge_size) // 2
+                draw.rounded_rectangle(
+                    [x0 - 3, y0 - 3, x0 + badge_size + 3, y0 + badge_size + 3],
+                    radius=max(6, badge_size // 5),
+                    fill=(255, 255, 255, 255),
+                )
+                draw.rounded_rectangle(
+                    [x0, y0, x0 + badge_size, y0 + badge_size],
+                    radius=max(5, badge_size // 6),
+                    fill=(6, 20, 61, 255),
+                    outline=(33, 141, 255, 255),
+                    width=2,
+                )
+                img = Image.alpha_composite(img, overlay)
+                logo_im = Image.open(logo_path).convert("RGBA")
+                bbox = logo_im.getbbox()
+                if bbox:
+                    logo_im = logo_im.crop(bbox)
+                inner = max(14, badge_size - pad * 2)
+                logo_im = logo_im.resize((inner, inner), Image.Resampling.LANCZOS)
+                img.paste(logo_im, (x0 + pad, y0 + pad), logo_im)
             buf = BytesIO()
-            img.save(buf, format="PNG")
+            img.convert("RGB").save(buf, format="PNG")
             png_bytes = buf.getvalue()
         except Exception:
             png_bytes = _encode_qr_matrix_to_png(qr.get_matrix(), box_size=box_size, border=border)
@@ -2051,11 +2092,11 @@ def get_qrcode_image():
             },
         )
     else:
-        # Default: SVG vector path (crisp, zero quality loss, lightweight)
+        # Default: SVG vector path with embedded centered ExBOS logo badge
         factory = qrcode.image.svg.SvgPathImage
         qr = qrcode.QRCode(
             version=None,
-            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            error_correction=qrcode.constants.ERROR_CORRECT_H,
             box_size=box_size,
             border=border,
             image_factory=factory,
@@ -2064,6 +2105,32 @@ def get_qrcode_image():
         qr.make(fit=True)
         img = qr.make_image()
         svg_xml = img.to_string(encoding="unicode")
+        if logo_path and "</svg>" in svg_xml:
+            try:
+                from PIL import Image
+                logo_im = Image.open(logo_path).convert("RGBA")
+                bbox = logo_im.getbbox()
+                if bbox:
+                    logo_im = logo_im.crop(bbox)
+                logo_im = logo_im.resize((96, 96), Image.Resampling.LANCZOS)
+                lbuf = BytesIO()
+                logo_im.save(lbuf, format="PNG", optimize=True)
+                b64_logo = base64.b64encode(lbuf.getvalue()).decode("ascii")
+                vb_match = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg_xml)
+                vb_w = float(vb_match.group(1)) if vb_match else 45.0
+                vb_h = float(vb_match.group(2)) if vb_match else 45.0
+                badge_s = vb_w * 0.24
+                bx = (vb_w - badge_s) / 2.0
+                by = (vb_h - badge_s) / 2.0
+                pad = badge_s * 0.14
+                emblem_svg = (
+                    f'<rect x="{bx - 0.6:.2f}" y="{by - 0.6:.2f}" width="{badge_s + 1.2:.2f}" height="{badge_s + 1.2:.2f}" rx="{badge_s * 0.22:.2f}" fill="#FFFFFF"/>'
+                    f'<rect x="{bx:.2f}" y="{by:.2f}" width="{badge_s:.2f}" height="{badge_s:.2f}" rx="{badge_s * 0.18:.2f}" fill="#06143D" stroke="#218DFF" stroke-width="{badge_s * 0.05:.2f}"/>'
+                    f'<image href="data:image/png;base64,{b64_logo}" x="{bx + pad:.2f}" y="{by + pad:.2f}" width="{badge_s - pad * 2:.2f}" height="{badge_s - pad * 2:.2f}" preserveAspectRatio="xMidYMid meet"/>'
+                )
+                svg_xml = svg_xml.replace("</svg>", f"{emblem_svg}</svg>")
+            except Exception:
+                pass
         return Response(
             svg_xml,
             mimetype="image/svg+xml; charset=utf-8",
@@ -2151,8 +2218,8 @@ def bulk_import_inventory_records(arch_id: str):
     items = payload.get("items")
     if not isinstance(items, list) or len(items) == 0:
         return error_response("Provide a non-empty 'items' array to import.", status_code=400)
-    if len(items) > 500:
-        return error_response("Maximum 500 products per CSV import batch.", status_code=400)
+    if len(items) > 2500:
+        return error_response("Maximum 2,500 products per CSV import batch (send larger files in chunks).", status_code=400)
 
     req_branch_id = str(payload.get("branchId") or "main").strip()
     _, is_manager, effective_branch_id, branch_doc = _resolve_actor_and_branch(db, scope_key, req_branch_id)
@@ -2259,6 +2326,8 @@ def bulk_import_inventory_records(arch_id: str):
             "wholesaleMinQty": wholesale_min,
             "amountRWF": selling_p,
             "quantity": qty,
+            "stock": qty,
+            "currentStock": qty,
             "lowStockAlert": low_alert,
             "batchNumber": batch_no,
             "expiryDate": expiry,

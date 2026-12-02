@@ -87,6 +87,7 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
     canEditProducts: false,
     canDeleteProducts: false,
     canRecordExpenses: true,
+    canManagePayrollAndFixedCosts: false,
     maxExpenseLimitRWF: 0
   })
   const [savingSecurity, setSavingSecurity] = useState(false)
@@ -132,6 +133,7 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
       canEditProducts: Boolean(b.permissions?.canEditProducts),
       canDeleteProducts: Boolean(b.permissions?.canDeleteProducts),
       canRecordExpenses: b.permissions?.canRecordExpenses !== false,
+      canManagePayrollAndFixedCosts: Boolean(b.permissions?.canManagePayrollAndFixedCosts),
       maxExpenseLimitRWF: Number(b.permissions?.maxExpenseLimitRWF || 0)
     })
   }
@@ -146,7 +148,8 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
         canEditPrices: false,
         canDeleteRecords: false,
         canViewProfitReports: false,
-        canRecordExpenses: false
+        canRecordExpenses: false,
+        canManagePayrollAndFixedCosts: false
       }))
     } else if (presetKey === 'standard') {
       setSecPerms((p) => ({
@@ -157,7 +160,8 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
         canEditPrices: false,
         canDeleteRecords: false,
         canViewProfitReports: false,
-        canRecordExpenses: true
+        canRecordExpenses: true,
+        canManagePayrollAndFixedCosts: false
       }))
     } else if (presetKey === 'supervisor') {
       setSecPerms((p) => ({
@@ -168,7 +172,8 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
         canEditPrices: true,
         canDeleteRecords: true,
         canViewProfitReports: true,
-        canRecordExpenses: true
+        canRecordExpenses: true,
+        canManagePayrollAndFixedCosts: false
       }))
     }
   }
@@ -1114,6 +1119,17 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
                 />
                 <span>
                   <strong>Allow Viewing Cost &amp; Profit Margins</strong>
+                </span>
+              </label>
+              <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={Boolean(secPerms.canManagePayrollAndFixedCosts)}
+                  onChange={(e) => setSecPerms((p) => ({ ...p, canManagePayrollAndFixedCosts: e.target.checked }))}
+                  className="accent-[#218DFF]"
+                />
+                <span>
+                  <strong>Allow Viewing Monthly Salaries, Rent &amp; Bills Tracker</strong> (Owner-only by default)
                 </span>
               </label>
               <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer text-slate-200">

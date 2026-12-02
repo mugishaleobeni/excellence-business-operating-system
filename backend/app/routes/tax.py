@@ -739,11 +739,29 @@ def send_tax_pack_to_accountant():
         footer_note="Sign in to ExBOS to download the itemized RRA Sales & Purchases Annex CSV files.",
     )
 
-    from app.utils.mailer import send_email
+    from app.utils.mailer import send_gmail_email
+
+    text_body = (
+        f"RRA Tax-Ready Summary ({start_date} to {end_date}) — {biz_name}\n"
+        f"TIN: {tin} | Regime: {profile.get('regime')}\n"
+        f"Total Gross Sales: {t['totalGrossSales']:,.0f} RWF\n"
+        f"Output VAT (18%): {t['outputVat']:,.0f} RWF\n"
+        f"Claimable Input VAT: {t['claimableInputVat']:,.0f} RWF\n"
+        f"Net VAT Payable: {t['netVatPayable']:,.0f} RWF\n"
+        f"Est. 3% Turnover Tax: {t['turnoverTax3Percent']:,.0f} RWF\n"
+        f"Estimated Net Profit: {t['estimatedNetProfit']:,.0f} RWF\n"
+    )
 
     sent_ok = False
     try:
-        sent_ok = bool(send_email(recipient, subject, html_body))
+        sent_ok = bool(
+            send_gmail_email(
+                to_email=recipient,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+            )
+        )
     except Exception:
         sent_ok = False
 

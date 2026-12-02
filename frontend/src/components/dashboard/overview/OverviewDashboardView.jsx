@@ -97,8 +97,10 @@ export default function OverviewDashboardView({
 
     let totalSales = 0
     let totalGrossProfit = 0
+    let matchedSalesCount = 0
     salesList.forEach((s) => {
       if (!s || typeof s !== 'object' || !matchesScope(s)) return
+      matchedSalesCount += 1
       const rev = Math.max(0, Number(s.amountRWF ?? s.totalAmount ?? 0))
       const qty = Math.max(1, Number(s.quantity ?? 1))
       const k = String(s.productTitle || s.title || s.name || '').trim().toLowerCase()
@@ -116,9 +118,11 @@ export default function OverviewDashboardView({
     let salariesAndPayrollPaid = 0
     let rentAndBillsPaid = 0
     let dailyExpensesPaid = 0
+    let matchedExpensesCount = 0
 
     expensesList.forEach((e) => {
       if (!e || typeof e !== 'object' || !matchesScope(e)) return
+      matchedExpensesCount += 1
       const amt = Math.max(0, Number(e.amountRWF ?? e.totalAmount ?? 0))
       const cat = `${e.category || ''} ${e.title || ''}`.toLowerCase()
       if (cat.includes('salar') || cat.includes('payroll') || cat.includes('wage') || cat.includes('umushahara') || cat.includes('worker') || cat.includes('employee')) {
@@ -129,6 +133,9 @@ export default function OverviewDashboardView({
         dailyExpensesPaid += amt
       }
     })
+
+    const matchedPurchasesCount = (recs.Purchases || []).filter((p) => p && typeof p === 'object' && matchesScope(p)).length
+    const matchedRecordsCount = matchedSalesCount + matchedExpensesCount + matchedPurchasesCount
 
     const totalExpensesAll = salariesAndPayrollPaid + rentAndBillsPaid + dailyExpensesPaid
     const stockCost = Math.max(0, totalSales - totalGrossProfit)
@@ -145,7 +152,8 @@ export default function OverviewDashboardView({
       dailyExpensesPaid,
       totalExpensesAll,
       remainingForOwner,
-      extraSalesToCoverAll
+      extraSalesToCoverAll,
+      matchedRecordsCount
     }
   }, [demoWorkspaces, activeArchId, overviewPeriod, overviewCustomStart, overviewCustomEnd])
 
@@ -273,6 +281,32 @@ export default function OverviewDashboardView({
         </div>
       </div>
 
+      {/* Friendly Empty-Data Notice when the selected period has 0 sales, expenses, or purchases */}
+      {!showQuickStart && ownerWaterfall.matchedRecordsCount === 0 && (
+        <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="text-amber-100">
+            <strong className="text-amber-300">No data found</strong> in your records for{' '}
+            <strong className="text-white">
+              {overviewPeriod === 'Custom'
+                ? overviewCustomStart || overviewCustomEnd
+                  ? `${overviewCustomStart || 'Start'} to ${overviewCustomEnd || 'Today'}`
+                  : 'Custom range (pick From Date and To Date)'
+                : overviewPeriod}
+            </strong>
+            . Try another period or record a new sale.
+          </div>
+          {overviewPeriod !== 'This month' && (
+            <button
+              type="button"
+              onClick={() => setOverviewPeriod('This month')}
+              className="px-3 py-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 font-bold cursor-pointer transition"
+            >
+              View This Month
+            </button>
+          )}
+        </div>
+      )}
+
       {/* First-Time 3-Step Quick Start Card (only shown when workspace has 0 sales & 0 products/services) */}
       {showQuickStart && (
         <div className="exbos-glass-card p-5 rounded-2xl border border-[#218DFF]/40 bg-gradient-to-r from-[#0A2786]/70 via-[#071544]/80 to-[#0A2786]/50 relative">
@@ -385,7 +419,13 @@ export default function OverviewDashboardView({
             </span>
             <h3 className="font-orbitron text-sm sm:text-base font-extrabold text-white mt-0.5">
               <span>How Much Money Is Left for You</span>
-              <span className="text-[#9EDCFF] text-xs font-bold ml-2">({overviewPeriod})</span>
+              <span className="text-[#9EDCFF] text-xs font-bold ml-2">
+                (
+                {overviewPeriod === 'Custom' && (overviewCustomStart || overviewCustomEnd)
+                  ? `${overviewCustomStart || 'Start'} -> ${overviewCustomEnd || 'Today'}`
+                  : overviewPeriod}
+                )
+              </span>
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -430,16 +470,48 @@ export default function OverviewDashboardView({
           </div>
         </div>
 
+        {/* Inline Custom Date Range Picker inside YOUR MONEY SUMMARY */}
+        {overviewPeriod === 'Custom' && (
+          <div className="flex flex-wrap items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#03091F]/90 border border-[#218DFF]/35 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400 font-bold">From Date</span>
+              <input
+                type="date"
+                value={overviewCustomStart}
+                onChange={(e) => setOverviewCustomStart(e.target.value)}
+                className="px-2.5 py-1 rounded-xl bg-[#071536] border border-white/15 text-white text-xs font-mono"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400 font-bold">To Date</span>
+              <input
+                type="date"
+                value={overviewCustomEnd}
+                onChange={(e) => setOverviewCustomEnd(e.target.value)}
+                className="px-2.5 py-1 rounded-xl bg-[#071536] border border-white/15 text-white text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Sales', 'All Sales') : handleModuleClick('Sales'))}
+            className="text-left p-2.5 rounded-xl bg-[#03091F]/80 hover:bg-[#071845] border border-white/10 hover:border-[#218DFF]/50 transition cursor-pointer"
+          >
             <span className="text-[10px] text-slate-400 font-bold uppercase block">1. Money from Sales</span>
             <strong className="font-orbitron text-xs sm:text-sm text-white block mt-0.5">
               {formatRWF(ownerWaterfall.totalSales, hideFinancials)}
             </strong>
             <span className="text-[10px] text-slate-400">All customer sales</span>
-          </div>
+          </button>
 
-          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Products', 'Stock') : handleModuleClick('Products'))}
+            className="text-left p-2.5 rounded-xl bg-[#03091F]/80 hover:bg-[#071845] border border-white/10 hover:border-[#218DFF]/50 transition cursor-pointer"
+          >
             <span className="text-[10px] text-slate-400 font-bold uppercase block">2. − Buying Cost</span>
             <strong className="font-orbitron text-xs sm:text-sm text-slate-200 block mt-0.5">
               −{formatRWF(ownerWaterfall.stockCost, hideFinancials)}
@@ -447,37 +519,51 @@ export default function OverviewDashboardView({
             <span className="text-[10px] text-[#9EDCFF]">
               = {formatRWF(ownerWaterfall.totalGrossProfit, hideFinancials)} Profit on Items
             </span>
-          </div>
+          </button>
 
-          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Expenses', 'Expenses') : handleModuleClick('Expenses'))}
+            className="text-left p-2.5 rounded-xl bg-[#03091F]/80 hover:bg-[#071845] border border-white/10 hover:border-amber-400/50 transition cursor-pointer"
+          >
             <span className="text-[10px] text-amber-300 font-bold uppercase block">3. − Worker Salaries</span>
             <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
               −{formatRWF(ownerWaterfall.salariesAndPayrollPaid, hideFinancials)}
             </strong>
             <span className="text-[10px] text-slate-400">Paid to your team</span>
-          </div>
+          </button>
 
-          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Expenses', 'Expenses') : handleModuleClick('Expenses'))}
+            className="text-left p-2.5 rounded-xl bg-[#03091F]/80 hover:bg-[#071845] border border-white/10 hover:border-amber-400/50 transition cursor-pointer"
+          >
             <span className="text-[10px] text-amber-300 font-bold uppercase block">4. − Rent &amp; Bills</span>
             <strong className="font-orbitron text-xs sm:text-sm text-amber-300 block mt-0.5">
               −{formatRWF(ownerWaterfall.rentAndBillsPaid, hideFinancials)}
             </strong>
             <span className="text-[10px] text-slate-400">Rent, power, water</span>
-          </div>
+          </button>
 
-          <div className="p-2.5 rounded-xl bg-[#03091F]/80 border border-white/10">
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Expenses', 'Expenses') : handleModuleClick('Expenses'))}
+            className="text-left p-2.5 rounded-xl bg-[#03091F]/80 hover:bg-[#071845] border border-white/10 hover:border-amber-400/50 transition cursor-pointer"
+          >
             <span className="text-[10px] text-amber-200 font-bold uppercase block">5. − Daily Spending</span>
             <strong className="font-orbitron text-xs sm:text-sm text-amber-200 block mt-0.5">
               −{formatRWF(ownerWaterfall.dailyExpensesPaid, hideFinancials)}
             </strong>
             <span className="text-[10px] text-slate-400">Transport &amp; small costs</span>
-          </div>
+          </button>
 
-          <div
-            className={`p-2.5 rounded-xl border ${
+          <button
+            type="button"
+            onClick={() => (navigateToModulePage ? navigateToModulePage('Reports', 'Profit & Loss') : handleModuleClick('Reports'))}
+            className={`text-left p-2.5 rounded-xl border transition cursor-pointer ${
               ownerWaterfall.remainingForOwner >= 0
-                ? 'bg-emerald-500/15 border-emerald-400/50'
-                : 'bg-amber-500/15 border-amber-400/50'
+                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/50'
+                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/50'
             }`}
           >
             <span className="text-[10px] font-extrabold uppercase block text-white">
@@ -497,7 +583,7 @@ export default function OverviewDashboardView({
                 ? 'Yours to keep or grow shop'
                 : `Sell ~${formatRWF(ownerWaterfall.extraSalesToCoverAll, hideFinancials)} more to cover`}
             </span>
-          </div>
+          </button>
         </div>
       </div>
 
