@@ -123,22 +123,30 @@ export default function BulkProductImportModal({
 
   const handleFileChange = (e) => {
     setErrorMsg('')
-    const file = e.target.files?.[0]
-    if (!file) return
-    setFileName(file.name)
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      const text = String(ev.target?.result || '')
-      const rows = parseCsvText(text)
-      if (rows.length === 0) {
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+    setFileName(files.length === 1 ? files[0].name : `${files.length} CSV files (${files.map((f) => f.name).join(', ')})`)
+
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader()
+            reader.onload = (ev) => resolve(parseCsvText(String(ev.target?.result || '')))
+            reader.onerror = () => resolve([])
+            reader.readAsText(file)
+          })
+      )
+    ).then((batches) => {
+      const combined = batches.flat()
+      if (combined.length === 0) {
         setErrorMsg('No valid product rows found. Ensure your CSV has a "title" or "name" column header.')
         setParsedRows([])
       } else {
-        setParsedRows(rows)
+        setParsedRows(combined)
         setPreviewSearch('')
       }
-    }
-    reader.readAsText(file)
+    })
   }
 
   const handleImport = async () => {
@@ -224,8 +232,8 @@ export default function BulkProductImportModal({
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-3xl bg-[#06143D] border border-[#218DFF]/40 shadow-2xl overflow-hidden text-white">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-[#06143D] border border-[#218DFF]/40 shadow-2xl overflow-hidden text-white">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
             <FileSpreadsheet className="w-5 h-5 text-[#9EDCFF]" />
             <div>
@@ -244,7 +252,7 @@ export default function BulkProductImportModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#030B24] border border-white/10 text-xs">
             <span className="text-slate-300">Need the exact column format? Download our ready-to-fill CSV template.</span>
             <button
@@ -256,13 +264,13 @@ export default function BulkProductImportModal({
             </button>
           </div>
 
-          <label className="flex flex-col items-center justify-center gap-2 p-6 rounded-2xl border-2 border-dashed border-[#218DFF]/40 hover:border-[#9EDCFF] bg-[#030B24]/60 cursor-pointer transition">
+          <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-[#218DFF]/40 hover:border-[#9EDCFF] bg-[#030B24]/60 cursor-pointer transition">
             <Upload className="w-7 h-7 text-[#9EDCFF]" />
-            <span className="text-xs font-bold text-white">
-              {fileName ? `Selected: ${fileName}` : 'Click to choose a .CSV file from Excel / SmartStock'}
+            <span className="text-xs font-bold text-white text-center">
+              {fileName ? `Selected: ${fileName}` : 'Click to choose one or more .CSV files from Excel / SmartStock'}
             </span>
-            <span className="text-[11px] text-slate-400">Supports SKU deduplication (existing SKUs update stock &amp; price)</span>
-            <input type="file" accept=".csv,text/csv" onChange={handleFileChange} className="hidden" />
+            <span className="text-[11px] text-slate-400">Preview all rows before importing · Supports SKU deduplication</span>
+            <input type="file" accept=".csv,text/csv" multiple onChange={handleFileChange} className="hidden" />
           </label>
 
           {errorMsg && (
@@ -306,7 +314,7 @@ export default function BulkProductImportModal({
                   </div>
                 </div>
               )}
-              <div className="overflow-auto max-h-72 rounded-xl border border-white/10">
+              <div className="overflow-auto max-h-[45vh] rounded-xl border border-white/10">
                 <table className="w-full text-left text-[11px]">
                   <thead className="bg-[#040D29] text-slate-300 sticky top-0 z-10">
                     <tr>
