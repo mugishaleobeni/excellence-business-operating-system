@@ -15,6 +15,7 @@ import {
   Users,
   TrendingDown,
   BarChart3,
+  GitBranch,
   Settings,
   FileText,
   Plug
@@ -41,6 +42,7 @@ export const MODULE_ICONS = {
   Suppliers: Truck,
   Expenses: TrendingDown,
   Reports: BarChart3,
+  Branches: GitBranch,
   Settings: Settings,
   Documents: FileText,
   Integrations: Plug
@@ -67,6 +69,7 @@ export const MODULE_SHORT_LABELS = {
   Suppliers: 'Suppl',
   Expenses: 'Expen',
   Reports: 'Repor',
+  Branches: 'Branch',
   Settings: 'Setti',
   Documents: 'Docum',
   Integrations: 'Integ'

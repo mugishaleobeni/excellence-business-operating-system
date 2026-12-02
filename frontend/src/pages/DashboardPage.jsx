@@ -42,6 +42,7 @@ export default function DashboardPage() {
     applyAgricultureTrade,
     ownerNotifications = [],
     markOwnerNotificationRead,
+    isBranchManager,
     isInitialCloudLoading
   } = useExbos()
 
@@ -150,7 +151,11 @@ export default function DashboardPage() {
     architectures.find((a) => a.id === activeArchId) || architectures[1] || {}
   const navMap = currentArch.navigation || {}
   const moduleKeys = Object.keys(navMap)
-  const subPages = navMap[activeModule] || ['Dashboard']
+  const BRANCHES_SUBPAGES = ['All Branches', 'Stock Transfers', 'Branch Permissions', 'Branch Intelligence']
+  const subPages =
+    activeModule === 'Branches'
+      ? BRANCHES_SUBPAGES
+      : navMap[activeModule] || ['Dashboard']
 
   const pinnedList = useMemo(
     () =>
@@ -160,10 +165,17 @@ export default function DashboardPage() {
     [activeArchId]
   )
 
-  const mainModules = useMemo(
-    () => moduleKeys.filter((mod) => !pinnedList.includes(mod)),
-    [moduleKeys, pinnedList]
-  )
+  const mainModules = useMemo(() => {
+    const base = moduleKeys.filter((mod) => !pinnedList.includes(mod))
+    if (!isBranchManager && !base.includes('Branches')) {
+      const settingsIdx = base.indexOf('Settings')
+      if (settingsIdx >= 0) {
+        return [...base.slice(0, settingsIdx), 'Branches', ...base.slice(settingsIdx)]
+      }
+      return [...base, 'Branches']
+    }
+    return base
+  }, [moduleKeys, pinnedList, isBranchManager])
   const pinnedModules = useMemo(
     () => pinnedList.filter((mod) => navMap[mod] || moduleKeys.includes(mod)),
     [navMap, moduleKeys, pinnedList]
@@ -192,6 +204,12 @@ export default function DashboardPage() {
   }, [transactions, activeArchId])
 
   const handleModuleClick = (mod) => {
+    if (mod === 'Branches') {
+      setActiveModule('Branches')
+      setActivePage('All Branches')
+      setMobileSidebarOpen(false)
+      return
+    }
     rawHandleModuleClick(mod)
     setMobileSidebarOpen(false)
   }

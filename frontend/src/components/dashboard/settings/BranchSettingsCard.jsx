@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import {
   GitBranch,
   Plus,
@@ -23,7 +23,7 @@ import { exbosApi } from '../../../utils/apiClient'
 import CustomSelect from '../../common/CustomSelect'
 import BranchIntelligenceInspectorPanel from './BranchIntelligenceInspectorPanel'
 
-export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', currentArch = {} }) {
+export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', currentArch = {}, activePage = 'All Branches' }) {
   const {
     branches = [],
     activeBranchId = 'main',
@@ -46,7 +46,17 @@ export default function BranchSettingsCard({ activeArchId = 'buy-and-sell', curr
   const [branchName, setBranchName] = useState('')
   const [branchLocation, setBranchLocation] = useState('')
   const [creating, setCreating] = useState(false)
-  const [activeManagementTab, setActiveManagementTab] = useState('manage') // 'manage' | 'intelligence'
+  const [activeManagementTab, setActiveManagementTab] = useState(
+    activePage === 'Branch Intelligence' ? 'intelligence' : 'manage'
+  ) // 'manage' | 'intelligence'
+
+  useEffect(() => {
+    if (activePage === 'Branch Intelligence') {
+      setActiveManagementTab('intelligence')
+    } else if (activePage === 'All Branches' || activePage === 'Stock Transfers' || activePage === 'Branch Permissions') {
+      setActiveManagementTab('manage')
+    }
+  }, [activePage])
 
   // Edit branch state
   const [editingBranchId, setEditingBranchId] = useState(null)

@@ -78,8 +78,20 @@ export default function ContextualSidebar({
             'Integrations',
             'Settings'
           ]
-    return base.includes('Training') ? base : [...base, 'Training']
-  }, [mainModules, pinnedModules])
+    const withBranches =
+      !isBranchManager && !base.includes('Branches')
+        ? base.includes('Settings')
+          ? [
+              ...base.slice(0, base.indexOf('Settings')),
+              'Branches',
+              ...base.slice(base.indexOf('Settings'))
+            ]
+          : [...base, 'Branches']
+        : isBranchManager
+        ? base.filter((m) => m !== 'Branches')
+        : base
+    return withBranches.includes('Training') ? withBranches : [...withBranches, 'Training']
+  }, [mainModules, pinnedModules, isBranchManager])
 
   if (sidebarCollapsed) return null
 
@@ -250,9 +262,24 @@ export default function ContextualSidebar({
                     <GitBranch className="w-3 h-3 text-[#218DFF]" />
                     <span>{isBranchManager ? 'Assigned Branch' : 'Branch'}</span>
                   </span>
-                  <span className="text-[9px] font-mono text-slate-300">
-                    {isBranchManager ? 'Locked' : Math.max(1, visibleBranches.length)}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {!isBranchManager && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleModuleClick && handleModuleClick('Branches')
+                          setMobileSidebarOpen && setMobileSidebarOpen(false)
+                        }}
+                        className="text-[9px] font-bold text-[#9EDCFF] hover:text-white hover:underline cursor-pointer bg-transparent border-0 p-0"
+                        title="Open Branches & Stock Transfers"
+                      >
+                        Manage
+                      </button>
+                    )}
+                    <span className="text-[9px] font-mono text-slate-300">
+                      {isBranchManager ? 'Locked' : Math.max(1, visibleBranches.length)}
+                    </span>
+                  </div>
                 </div>
                 {visibleBranches.length > 0 ? (
                   <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">

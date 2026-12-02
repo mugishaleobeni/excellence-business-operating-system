@@ -219,7 +219,7 @@ export default function MobileFintechDashboardHeader({
         id: 'branches',
         label: 'Branches',
         icon: GitBranch,
-        action: () => navigateToModulePage('Settings', 'Branches & Locations')
+        action: () => navigateToModulePage('Branches', 'All Branches')
       },
       {
         id: 'settings',

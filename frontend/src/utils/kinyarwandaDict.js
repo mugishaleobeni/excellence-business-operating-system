@@ -2489,7 +2489,14 @@ export const KINYARWANDA_DICT = {
   'open whatsapp verification message': 'Fungura Ubutumwa bwa WhatsApp bwo Kwemeza',
   'allow viewing monthly salaries, rent & bills tracker': 'Emerera Kureba Imishahara, Ubukode n\'Inyemezabwishyu za Buri Kwezi',
   'filter preview rows...': 'Shakisha mu mirongo yose...',
-  'importing batches to mongodb...': 'Kwinjiza ibicuruzwa mu bubiko...'
+  'importing batches to mongodb...': 'Kwinjiza ibicuruzwa mu bubiko...',
+  'branches': 'Amashami',
+  'branch': 'Ishami',
+  'all branches': 'Amashami Yose',
+  'stock transfers': 'Kwimura Ububiko',
+  'branch permissions': 'Uburenganzira bw\'Amashami',
+  'branch intelligence': 'Isesengura ry\'Amashami',
+  'manage': 'Gucunga'
 }
 
 const DYNAMIC_PATTERNS = [

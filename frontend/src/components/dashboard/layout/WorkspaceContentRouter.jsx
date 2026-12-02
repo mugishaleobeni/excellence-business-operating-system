@@ -9,6 +9,7 @@ const DocumentsAndSharingPanel = lazyWithRetry(() => import('../documents/Docume
 const UniversalReportPanel = lazyWithRetry(() => import('../UniversalReportPanel'))
 const InteractiveModulePanel = lazyWithRetry(() => import('../InteractiveModulePanel'))
 const TrainingAcademyView = lazyWithRetry(() => import('../training/TrainingAcademyView'))
+const BranchSettingsCard = lazyWithRetry(() => import('../settings/BranchSettingsCard'))
 
 function PanelFallback() {
   return (
@@ -83,6 +84,18 @@ export default function WorkspaceContentRouter({
         <DocumentsAndSharingPanel
           activePage={activePage}
           activeArchId={activeArchId}
+        />
+      </Suspense>
+    )
+  }
+
+  if (activeModule === 'Branches') {
+    return (
+      <Suspense fallback={<PanelFallback />}>
+        <BranchSettingsCard
+          activeArchId={activeArchId}
+          currentArch={currentArch}
+          activePage={activePage}
         />
       </Suspense>
     )
