@@ -985,13 +985,26 @@ def handle_incoming_whatsapp_message(
     clean_text = (text or "").strip()
     upper_text = clean_text.upper()
 
-    # Resolve business user by phone if not already supplied
+    # Resolve business user by phone if not already supplied (fast indexed lookup first, then suffix regex)
     if user_doc is None and normalized_phone:
-        candidates = db.users.find({}, {"_id": 0})
-        for u in candidates:
-            if normalize_phone(u.get("phone", "")) == normalized_phone:
-                user_doc = u
-                break
+        bare_digits = normalized_phone.lstrip("+")
+        user_doc = db.users.find_one(
+            {"phone": {"$in": [normalized_phone, bare_digits, f"+{bare_digits}"]}},
+            {"_id": 0, "password_hash": 0},
+        )
+        if user_doc is None:
+            tail9 = bare_digits[-9:] if len(bare_digits) >= 9 else bare_digits
+            # Match formatted phones like "+250 788 123 456" via lightweight regex before full scan
+            tail_pattern = r"\D*".join(list(tail9)) if tail9 else ""
+            candidates = (
+                db.users.find({"phone": {"$regex": tail_pattern}}, {"_id": 0, "password_hash": 0})
+                if tail_pattern
+                else db.users.find({}, {"_id": 0, "password_hash": 0})
+            )
+            for u in candidates:
+                if normalize_phone(u.get("phone", "")) == normalized_phone:
+                    user_doc = u
+                    break
 
     # If not matched directly on db.users, check if phone is registered as a Super Admin recipient
     if user_doc is None and normalized_phone:
