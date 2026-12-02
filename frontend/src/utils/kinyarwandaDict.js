@@ -2496,10 +2496,27 @@ export const KINYARWANDA_DICT = {
   'stock transfers': 'Kwimura Ububiko',
   'branch permissions': 'Uburenganzira bw\'Amashami',
   'branch intelligence': 'Isesengura ry\'Amashami',
-  'manage': 'Gucunga'
+  'manage': 'Gucunga',
+  'custom': 'Hitamo Igihe',
+  'new sales': 'Igurisha Rishya',
+  'stock valuation (cost)': 'Agaciro k\'Ububiko (Ikiguzi)',
+  '6-digit verification code': 'Kode y\'Imibare 6 yo Kwemeza',
+  'restricted action': 'Igikorwa Cyahagaritswe'
 }
 
 const DYNAMIC_PATTERNS = [
+  {
+    regex: /^Insufficient stock:\s*requested\s+([\d.,]+),\s*only\s+([\d.,]+)\s+(.+?)\s+available\.?$/i,
+    replace: (_, req, avail, unit) => `Ububiko ntibuhagije: wasabye ${req}, hasigaye ${avail} ${unit} gusa.`
+  },
+  {
+    regex: /^Grand Total\s*\((\d+)\s+items?\):?$/i,
+    replace: (_, n) => `Igiteranyo Cyose (ibicuruzwa ${n}):`
+  },
+  {
+    regex: /^Customer Cart\s*\((\d+)\s+items?\)$/i,
+    replace: (_, n) => `Agaseke k'Umukiriya (ibicuruzwa ${n})`
+  },
   {
     regex: /^(\d+)\s*·\s*(.+)\s+Architecture$/i,
     replace: (_, num, name) => `${num} · Imiterere ya ${translateToKinyarwanda(name)}`

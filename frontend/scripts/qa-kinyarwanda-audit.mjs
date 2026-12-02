@@ -1,0 +1,162 @@
+/**
+ * EXBOS — Automated Kinyarwanda Translation & Localization Audit
+ * Verifies dictionary integrity, dynamic pattern matching, and 100% Kinyarwanda
+ * coverage across all core navigation, financial summaries, modals, reports,
+ * branches, offline sync, and auth workflows.
+ */
+import assert from 'node:assert/strict'
+import { translateToKinyarwanda } from '../src/utils/kinyarwandaDict.js'
+
+const REQUIRED_UI_STRINGS = [
+  // Core Navigation & Modules
+  'Overview',
+  'Dashboard Overview',
+  'Products',
+  'Sales',
+  'Purchases',
+  'Customers',
+  'Suppliers',
+  'Expenses',
+  'Reports',
+  'Documents',
+  'Integrations',
+  'Settings',
+  'Branches',
+  'All Branches',
+  'Stock Transfers',
+  'Branch Permissions',
+  'Branch Intelligence',
+  'Manage',
+  'Staff Training',
+  'Sign Out',
+
+  // Overview Period Filter & Empty-Data Notice
+  'Today',
+  'This week',
+  'This month',
+  '3 months',
+  '6 months',
+  '12 months',
+  'Custom',
+  'From Date',
+  'To Date',
+  'No data found',
+  'View This Month',
+
+  // YOUR MONEY SUMMARY (6-Step Owner Take-Home Waterfall)
+  'How Much Money Is Left for You',
+  '1. Money from Sales',
+  'All customer sales',
+  'Paid to your team',
+  'Rent, power, water',
+  'Transport & small costs',
+  'Yours to keep or grow shop',
+
+  // Multi-Item Sale Cart & DEF-001 Oversell Guard
+  'New sales',
+  'Add Product to Customer Cart & Pick Another',
+  'Customer Name',
+  'Customer Phone Number',
+  'Payment Method',
+  'Payment Status',
+  'Paid in Full',
+  'Part-paid',
+  'Record Sale',
+  'Expected Profit',
+
+  // Bulk CSV Import
+  'Bulk Excel / CSV Product Import',
+  'Download CSV Template',
+  'Filter preview rows...',
+  'Importing batches to MongoDB...',
+
+  // Stock Report & Low/Out-of-Stock Summary
+  'Stock Report',
+  'Total Products',
+  'Stock Valuation (Cost)',
+  'Low Stock Items',
+  'Out of Stock',
+  'Low Stock & Out of Stock Summary',
+  'Open Low Stock Page',
+
+  // Cash Movement / Where Is My Money
+  'Where Is My Money',
+  'Opening Balance',
+  'Closing Balance',
+  'Cash',
+  'Bank Transfer',
+
+  // Expenses & Payroll RBAC
+  'Allow Viewing Monthly Salaries, Rent & Bills Tracker',
+  'Allow Viewing Cost & Profit Margins',
+  'Allow Recording Branch Expenses',
+  'Allow Adding / Importing Products',
+  'Allow Editing Products & Stock Counts',
+  'Allow Deleting Products',
+
+  // Auth & Registration Step 2 WhatsApp Fallback
+  'Sign In',
+  'Create Account',
+  'Resend Code',
+  '6-Digit Verification Code',
+  'Open WhatsApp Verification Message',
+
+  // Export & Sharing
+  'Export & Share',
+  'PDF Document',
+  'Download',
+  'Send by Email',
+  'Send via WhatsApp',
+
+  // Offline Sync & Alerts
+  'Updated Locally (Offline)',
+  'Restricted Action',
+  'Cancel',
+  'Save'
+]
+
+const DYNAMIC_PATTERN_CASES = [
+  { input: 'Search products...', expectDiff: true },
+  { input: 'Select a branch...', expectDiff: true },
+  { input: 'Money Left for You: +7,000 RWF', expectDiff: true },
+  { input: 'Insufficient stock: requested 25, only 10 loaf available.', expectDiff: true },
+  { input: 'Customer Cart (2 items)', expectDiff: true },
+  { input: 'Grand Total (2 items):', expectDiff: true }
+]
+
+const untranslated = []
+let passed = 0
+
+for (const phrase of REQUIRED_UI_STRINGS) {
+  const translated = translateToKinyarwanda(phrase)
+  if (!translated || translated.trim().toLowerCase() === phrase.trim().toLowerCase()) {
+    untranslated.push({ type: 'STATIC', phrase, got: translated })
+  } else {
+    passed++
+  }
+}
+
+for (const tc of DYNAMIC_PATTERN_CASES) {
+  const translated = translateToKinyarwanda(tc.input)
+  if (tc.expectDiff && (!translated || translated.trim().toLowerCase() === tc.input.trim().toLowerCase())) {
+    untranslated.push({ type: 'DYNAMIC', phrase: tc.input, got: translated })
+  } else {
+    passed++
+  }
+}
+
+// Whitespace preservation check
+const wsCheck = translateToKinyarwanda('  Sales  ')
+assert.ok(wsCheck.startsWith('  ') && wsCheck.endsWith('  '), 'Must preserve leading/trailing whitespace')
+
+const total = REQUIRED_UI_STRINGS.length + DYNAMIC_PATTERN_CASES.length
+console.log(`Kinyarwanda Audit: ${passed}/${total} strings translated cleanly.`)
+
+if (untranslated.length > 0) {
+  console.error(`\nUntranslated strings (${untranslated.length}):`)
+  for (const item of untranslated) {
+    console.error(`  [${item.type}] "${item.phrase}" -> "${item.got}"`)
+  }
+  process.exit(1)
+}
+console.log('[PASS] 100% Kinyarwanda coverage verified across all audited UI strings and dynamic patterns.')

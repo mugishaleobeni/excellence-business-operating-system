@@ -7,6 +7,7 @@
     "dev": "vite",
     "lint:undef": "node scripts/check-undef.mjs",
     "test:qa": "node scripts/qa-financial-and-pwa-audit.mjs",
+    "test:rw": "node scripts/qa-kinyarwanda-audit.mjs",
     "test:e2e": "playwright test",
     "build": "vite build && node scripts/generate-seo-pages.mjs",
     "preview": "vite preview"

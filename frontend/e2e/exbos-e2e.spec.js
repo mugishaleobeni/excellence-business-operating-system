@@ -59,4 +59,21 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(4)
   })
+
+  test('E2E-06: Kinyarwanda language mode (rw) translates live DOM cleanly with zero errors', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem('exbos_lang', 'rw')
+    })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    const homeText = await page.locator('body').innerText()
+    expect(homeText).toMatch(/Ahabanza|Imikorere|Ibiciro|Injira/i)
+
+    await page.goto('/login', { waitUntil: 'networkidle' })
+    const loginText = await page.locator('body').innerText()
+    expect(loginText).toMatch(/Injira|Imeyili|Ijambo ry'ibanga/i)
+    expect(pageErrors).toEqual([])
+  })
 })
