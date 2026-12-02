@@ -1,7 +1,9 @@
 import logging
 import os
+import threading
+import time
 from datetime import datetime, timezone
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
 
 from app.database import get_db
@@ -123,85 +125,141 @@ def receive_meta_webhook():
 
     db = get_db()
     payload = request.get_json(silent=True) or {}
-    processed = []
+    queued = []
+    skipped_duplicates = 0
+    now_ts = time.time()
+    app_obj = current_app._get_current_object()
+
+    # Collect only unseen, non-stale messages and atomically claim their Meta wamid
+    # BEFORE returning 200 OK so Meta retries can NEVER produce duplicate replies.
+    tasks_to_run: list[dict] = []
 
     for entry in payload.get("entry") or []:
         for change in entry.get("changes") or []:
             value = change.get("value") or {}
             for msg in value.get("messages") or []:
                 from_phone = msg.get("from", "")
+                msg_id = str(msg.get("id") or "").strip()
                 msg_type = msg.get("type", "text")
-                text_body = ""
-                media_data = None
-                if msg_type == "text":
-                    text_body = (msg.get("text") or {}).get("body", "")
-                elif msg_type == "interactive":
-                    inter = msg.get("interactive") or {}
-                    text_body = (
-                        (inter.get("button_reply") or {}).get("id")
-                        or (inter.get("list_reply") or {}).get("id")
-                        or ""
+
+                # Skip ancient stale webhook replays older than 15 minutes
+                raw_ts = msg.get("timestamp")
+                if raw_ts:
+                    try:
+                        if now_ts - float(raw_ts) > 900:
+                            skipped_duplicates += 1
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+
+                # Atomic idempotency gate on Meta message ID (wamid)
+                if msg_id:
+                    claim = db.whatsapp_processed_ids.update_one(
+                        {"msgId": msg_id},
+                        {
+                            "$setOnInsert": {
+                                "msgId": msg_id,
+                                "from": normalize_phone(from_phone),
+                                "createdAt": datetime.now(timezone.utc),
+                            }
+                        },
+                        upsert=True,
                     )
-                elif msg_type == "image":
-                    img_obj = msg.get("image") or {}
-                    media_id = str(img_obj.get("id") or "").strip()
-                    caption = str(img_obj.get("caption") or "").strip()
-                    text_body = caption
-                    downloaded = download_meta_media_as_data_uri(media_id) if media_id else None
-                    media_data = {
-                        "type": "image",
-                        "mediaId": media_id,
-                        "caption": caption,
-                        "mimeType": (downloaded or {}).get("mimeType") or img_obj.get("mime_type") or "image/jpeg",
-                        "dataUri": (downloaded or {}).get("dataUri") or "",
-                        "tooLarge": bool((downloaded or {}).get("tooLarge")),
-                    }
-                elif msg_type == "document":
-                    doc_obj = msg.get("document") or {}
-                    doc_mime = str(doc_obj.get("mime_type") or "").lower()
-                    if doc_mime.startswith("image/"):
-                        media_id = str(doc_obj.get("id") or "").strip()
-                        caption = str(doc_obj.get("caption") or "").strip()
+                    if claim.upserted_id is None:
+                        skipped_duplicates += 1
+                        continue
+
+                tasks_to_run.append({"msg": msg, "from_phone": from_phone, "msg_type": msg_type, "msg_id": msg_id})
+                queued.append({"from": normalize_phone(from_phone), "msgId": msg_id})
+
+    def _process_whatsapp_tasks(task_list: list[dict]):
+        with app_obj.app_context():
+            worker_db = get_db()
+            for task in task_list:
+                try:
+                    msg = task["msg"]
+                    from_phone = task["from_phone"]
+                    msg_type = task["msg_type"]
+                    text_body = ""
+                    media_data = None
+                    if msg_type == "text":
+                        text_body = (msg.get("text") or {}).get("body", "")
+                    elif msg_type == "interactive":
+                        inter = msg.get("interactive") or {}
+                        text_body = (
+                            (inter.get("button_reply") or {}).get("id")
+                            or (inter.get("list_reply") or {}).get("id")
+                            or ""
+                        )
+                    elif msg_type == "image":
+                        img_obj = msg.get("image") or {}
+                        media_id = str(img_obj.get("id") or "").strip()
+                        caption = str(img_obj.get("caption") or "").strip()
                         text_body = caption
                         downloaded = download_meta_media_as_data_uri(media_id) if media_id else None
                         media_data = {
                             "type": "image",
                             "mediaId": media_id,
                             "caption": caption,
-                            "mimeType": (downloaded or {}).get("mimeType") or doc_mime,
+                            "mimeType": (downloaded or {}).get("mimeType") or img_obj.get("mime_type") or "image/jpeg",
                             "dataUri": (downloaded or {}).get("dataUri") or "",
                             "tooLarge": bool((downloaded or {}).get("tooLarge")),
                         }
+                    elif msg_type == "document":
+                        doc_obj = msg.get("document") or {}
+                        doc_mime = str(doc_obj.get("mime_type") or "").lower()
+                        if doc_mime.startswith("image/"):
+                            media_id = str(doc_obj.get("id") or "").strip()
+                            caption = str(doc_obj.get("caption") or "").strip()
+                            text_body = caption
+                            downloaded = download_meta_media_as_data_uri(media_id) if media_id else None
+                            media_data = {
+                                "type": "image",
+                                "mediaId": media_id,
+                                "caption": caption,
+                                "mimeType": (downloaded or {}).get("mimeType") or doc_mime,
+                                "dataUri": (downloaded or {}).get("dataUri") or "",
+                                "tooLarge": bool((downloaded or {}).get("tooLarge")),
+                            }
 
-                if from_phone and (text_body or media_data):
-                    record_inbound_session(db, from_phone)
-                    db.whatsapp_messages.insert_one({
-                        "direction": "inbound",
-                        "from": normalize_phone(from_phone),
-                        "message": text_body or "[Image Attachment]",
-                        "hasMedia": bool(media_data),
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                    })
-                    engine_res = handle_incoming_whatsapp_message(
-                        db,
-                        from_phone,
-                        text_body,
-                        media_data=media_data,
-                    )
-                    send_res = send_whatsapp_message(
-                        from_phone,
-                        engine_res["reply"],
-                        db=db,
-                        metadata={"action": engine_res.get("action")},
-                        is_inbound_reply=True,
-                    )
-                    processed.append({
-                        "from": normalize_phone(from_phone),
-                        "action": engine_res.get("action"),
-                        "delivery": send_res.get("status"),
-                    })
+                    if from_phone and (text_body or media_data):
+                        record_inbound_session(worker_db, from_phone)
+                        worker_db.whatsapp_messages.insert_one({
+                            "direction": "inbound",
+                            "msgId": task.get("msg_id") or "",
+                            "from": normalize_phone(from_phone),
+                            "message": text_body or "[Image Attachment]",
+                            "hasMedia": bool(media_data),
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        })
+                        engine_res = handle_incoming_whatsapp_message(
+                            worker_db,
+                            from_phone,
+                            text_body,
+                            media_data=media_data,
+                        )
+                        send_whatsapp_message(
+                            from_phone,
+                            engine_res["reply"],
+                            db=worker_db,
+                            metadata={"action": engine_res.get("action"), "replyToMsgId": task.get("msg_id") or ""},
+                            is_inbound_reply=True,
+                        )
+                except Exception as exc:
+                    logger.exception("Async WhatsApp webhook task failed for %s: %s", task.get("from_phone"), exc)
 
-    return success_response(data={"processed": processed}, message="Webhook processed.")
+    if tasks_to_run:
+        threading.Thread(
+            target=_process_whatsapp_tasks,
+            args=(tasks_to_run,),
+            daemon=True,
+        ).start()
+
+    # Return 200 OK immediately (<50ms) so Meta never times out or retries duplicate deliveries
+    return success_response(
+        data={"queued": queued, "skippedDuplicates": skipped_duplicates},
+        message="Webhook accepted.",
+    )
 
 
 @whatsapp_bp.route("/connect", methods=["POST"])
