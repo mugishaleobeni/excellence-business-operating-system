@@ -755,6 +755,50 @@ def create_module_record(
         )
         raw_dump["auditTrail"] = existing_audit
 
+    records_map = ws.get("records", create_empty_record_buckets())
+
+    # DEF-001: Hard-block overselling on Sales when requested quantity exceeds available branch stock
+    if module_name == "Sales" and not raw_dump.get("allowBackorder"):
+        chk_prod_id = str(raw_dump.get("productId") or raw_dump.get("materialId") or "").strip()
+        chk_prod_title = str(raw_dump.get("productTitle") or raw_dump.get("materialName") or "").strip().lower()
+        chk_qty = float(raw_dump.get("quantity") or 0)
+        if chk_qty > 0 and (chk_prod_id or chk_prod_title):
+            matched_stock_item = None
+            for stock_bucket in ("Products", "Inventory"):
+                for prod in records_map.get(stock_bucket, []):
+                    if not isinstance(prod, dict):
+                        continue
+                    p_branch = str(prod.get("branchId") or "main").strip()
+                    if p_branch != effective_branch_id:
+                        continue
+                    p_id = str(prod.get("id") or "").strip()
+                    p_title = str(prod.get("title") or prod.get("name") or "").strip().lower()
+                    if (chk_prod_id and p_id == chk_prod_id) or (not chk_prod_id and chk_prod_title and p_title == chk_prod_title):
+                        matched_stock_item = prod
+                        break
+                if matched_stock_item is not None:
+                    break
+            if matched_stock_item is not None:
+                avail_stock = float(
+                    matched_stock_item.get("currentStock")
+                    if matched_stock_item.get("currentStock") is not None
+                    else (matched_stock_item.get("quantity") if matched_stock_item.get("quantity") is not None else matched_stock_item.get("stock") or 0)
+                )
+                if chk_qty > avail_stock:
+                    avail_disp = int(avail_stock) if avail_stock.is_integer() else avail_stock
+                    req_disp = int(chk_qty) if chk_qty.is_integer() else chk_qty
+                    item_label = matched_stock_item.get("title") or matched_stock_item.get("name") or chk_prod_id
+                    return error_response(
+                        f"Insufficient stock for '{item_label}': requested {req_disp}, only {avail_disp} available.",
+                        details={
+                            "code": "INSUFFICIENT_STOCK",
+                            "requested": req_disp,
+                            "available": avail_disp,
+                            "productId": matched_stock_item.get("id"),
+                        },
+                        status_code=400,
+                    )
+
     record_doc = {
         **raw_dump,
         "id": rec_id,
@@ -767,7 +811,6 @@ def create_module_record(
         "createdAt": raw_dump.get("createdAt") or now_iso,
     }
 
-    records_map = ws.get("records", create_empty_record_buckets())
     bucket_list = records_map.get(module_name, [])
     # Upsert if record with same ID already exists in bucket_list
     existing_idx = next(

@@ -266,7 +266,8 @@ export default function SaleModal({
     () => cartItems.reduce((sum, item) => sum + (Number(item.profitRWF) || 0), 0),
     [cartItems]
   );
-  const hasValidDraftItem = Boolean(saleProductId && selectedSaleProduct && qtyNum > 0 && unitPriceNum > 0);
+  const exceedsAvailableStock = Boolean(selectedSaleProduct && qtyNum > saleAvailableStock);
+  const hasValidDraftItem = Boolean(saleProductId && selectedSaleProduct && qtyNum > 0 && unitPriceNum > 0 && !exceedsAvailableStock);
   const grandTotalAmount = cartTotalAmount + (hasValidDraftItem ? totalSaleAmount : 0);
   const grandTotalProfit = cartTotalProfit + (hasValidDraftItem ? totalProfit : 0);
   const grandProfitMarginPct = grandTotalAmount > 0 ? Math.round((grandTotalProfit / grandTotalAmount) * 100) : 0;
@@ -835,8 +836,8 @@ export default function SaleModal({
                       </span>
                     </div>
                     {selectedSaleProduct && saleQtyNum > saleAvailableStock && (
-                      <p className="text-[10px] text-amber-400 font-medium">
-                        Note: {saleQtyNum} exceeds current stock ({saleAvailableStock} {saleUnit}).
+                      <p className="text-[11px] text-rose-400 font-bold">
+                        Insufficient stock: requested {saleQtyNum}, only {saleAvailableStock} {saleUnit} available.
                       </p>
                     )}
                   </div>
@@ -1128,7 +1129,7 @@ export default function SaleModal({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || exceedsAvailableStock || (cartItems.length === 0 && !hasValidDraftItem)}
                     className="btn-sapphire-clean px-6 py-2.5 text-xs font-bold flex items-center gap-2 cursor-pointer shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {isSubmitting ? (

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "lint:undef": "node scripts/check-undef.mjs",
+    "test:qa": "node scripts/qa-financial-and-pwa-audit.mjs",
+    "test:e2e": "playwright test",
     "build": "vite build && node scripts/generate-seo-pages.mjs",
     "preview": "vite preview"
   },
@@ -19,6 +21,7 @@
     "tailwind-merge": "3.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.7.0",

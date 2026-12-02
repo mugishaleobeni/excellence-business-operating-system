@@ -11,16 +11,28 @@
   "categories": ["business", "finance", "productivity"],
   "icons": [
     {
-      "src": "/logo/exboslogo.png",
+      "src": "/logo/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/logo/exboslogo.png",
+      "src": "/logo/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/logo/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/logo/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
@@ -28,14 +40,13 @@
       "name": "Open Business Dashboard",
       "short_name": "Dashboard",
       "url": "/dashboard",
-      "icons": [{ "src": "/logo/exboslogo.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/logo/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Sign In to ExBOS",
       "short_name": "Login",
       "url": "/login",
-      "icons": [{ "src": "/logo/exboslogo.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/logo/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
-

@@ -353,6 +353,24 @@ class TestExbosCompleteQAValidation(unittest.TestCase):
         self.assertEqual(qr_res.status_code, 200)
         self.assertTrue(qr_res.data.startswith(b"\x89PNG"))
 
+        # DEF-001: Overselling beyond available stock (25 > 10) must be hard-blocked with 400
+        oversell_res = self.client.post(
+            "/api/v1/workspaces/make-and-sell/records/Sales",
+            headers=self.headers,
+            json={
+                "id": "SALE-QA-OVERSELL",
+                "productId": "PROD-QA-BREAD",
+                "productTitle": "Artisan Sourdough Loaf",
+                "quantity": 25,
+                "unitPriceRWF": 8000,
+                "amountRWF": 200000,
+                "status": "Paid in Full",
+                "paymentMethod": "Cash",
+            },
+        )
+        self.assertEqual(oversell_res.status_code, 400)
+        self.assertEqual((oversell_res.get_json().get("details") or {}).get("code"), "INSUFFICIENT_STOCK")
+
         # Sale stock deduction + delete/refund stock restoration
         sale_res = self.client.post(
             "/api/v1/workspaces/make-and-sell/records/Sales",

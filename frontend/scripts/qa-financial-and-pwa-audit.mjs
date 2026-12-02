@@ -217,8 +217,8 @@ test('FE-FIN-04', 'CashMovementReportView Zero Hardcoded Phantom Balances', () =
   assert.ok(!src.includes('let bank = 400000'), 'Found phantom bank = 400000')
 })
 
-// 7. PWA Manifest & Installability Audit
-test('FE-PWA-01', 'PWA Web App Manifest Completeness & Icon Verification', () => {
+// 7. PWA Manifest & Installability Audit (including exact PNG dimensions & split purpose)
+test('FE-PWA-01', 'PWA Web App Manifest Completeness, Exact 192/512 PNG Dimensions & Split Purpose', () => {
   const manifestPath = path.join(FRONTEND_ROOT, 'public/manifest.webmanifest')
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
   assert.ok(manifest.name && manifest.short_name, 'Manifest must define name and short_name')
@@ -227,8 +227,13 @@ test('FE-PWA-01', 'PWA Web App Manifest Completeness & Icon Verification', () =>
   const sizes = (manifest.icons || []).map((i) => i.sizes)
   assert.ok(sizes.includes('192x192') && sizes.includes('512x512'), 'Manifest must include 192x192 and 512x512 icons')
   for (const icon of manifest.icons) {
+    assert.ok(icon.purpose === 'any' || icon.purpose === 'maskable', `Expected separate purpose ('any' or 'maskable'), got '${icon.purpose}'`)
     const iconDiskPath = path.join(FRONTEND_ROOT, 'public', icon.src.replace(/^\//, ''))
     assert.ok(fs.existsSync(iconDiskPath), `Manifest icon missing on disk: ${icon.src}`)
+    const buf = fs.readFileSync(iconDiskPath)
+    const width = buf.readUInt32BE(16)
+    const height = buf.readUInt32BE(20)
+    assert.equal(`${width}x${height}`, icon.sizes, `Icon ${icon.src} actual size ${width}x${height} != declared ${icon.sizes}`)
   }
 })
 

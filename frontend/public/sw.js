@@ -1,5 +1,5 @@
-const CACHE_NAME = 'exbos-pwa-v7'
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo/exboslogo.png']
+const CACHE_NAME = 'exbos-pwa-v8'
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo/exboslogo.png', '/logo/icon-192.png', '/logo/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
