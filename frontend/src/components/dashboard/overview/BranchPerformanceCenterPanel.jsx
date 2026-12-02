@@ -33,7 +33,12 @@ export default function BranchPerformanceCenterPanel({
 
   useEffect(() => {
     let active = true
+    let inFlight = false
     const fetchLiveAnalytics = () => {
+      if (inFlight) return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      inFlight = true
       apiClient
         .getBranchAnalytics(activeArchId)
         .then((res) => {
@@ -43,24 +48,24 @@ export default function BranchPerformanceCenterPanel({
           }
         })
         .catch(() => {})
+        .finally(() => {
+          inFlight = false
+        })
     }
 
     fetchLiveAnalytics()
-    const timer = window.setInterval(fetchLiveAnalytics, 12000)
-    const onFocus = () => fetchLiveAnalytics()
+    const timer = window.setInterval(fetchLiveAnalytics, 60000)
     const onVisibility = () => {
       if (document.visibilityState === 'visible') fetchLiveAnalytics()
     }
-    window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVisibility)
 
     return () => {
       active = false
       window.clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [activeArchId, branches.length, allWorkspaces])
+  }, [activeArchId, branches.length])
 
   // Compute live branch stats + heatmap, automatically merging live MongoDB analytics
   // so sales recorded by Branch Managers on WhatsApp or another device appear instantaneously on Main HQ

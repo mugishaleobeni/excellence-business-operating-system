@@ -69,6 +69,8 @@ export function getAuthHeaders() {
   return headers
 }
 
+const inFlightGetRequests = new Map()
+
 export async function apiRequest(endpoint, { method = 'GET', body = null, timeoutMs = 25000 } = {}) {
   // Fast-fail immediately when the browser is offline — zero delay and zero raw "Failed to fetch"
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -80,105 +82,129 @@ export async function apiRequest(endpoint, { method = 'GET', body = null, timeou
     }
   }
 
-  const fetchWithTimeout = async (url, options, ms) => {
-    if (typeof AbortController === 'undefined' || !ms) {
-      return fetch(url, options)
+  const isGet = method === 'GET' && body === null
+  const dedupeKey = isGet ? `${resolveApiBase()}${endpoint}` : null
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey)
+  }
+
+  const runRequest = async () => {
+    const fetchWithTimeout = async (url, options, ms) => {
+      if (typeof AbortController === 'undefined' || !ms) {
+        return fetch(url, options)
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(new Error('Request timed out')), ms)
+      try {
+        return await fetch(url, { ...options, signal: controller.signal })
+      } finally {
+        clearTimeout(timer)
+      }
     }
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new Error('Request timed out')), ms)
+
     try {
-      return await fetch(url, { ...options, signal: controller.signal })
-    } finally {
-      clearTimeout(timer)
+      const options = {
+        method,
+        headers: getAuthHeaders()
+      }
+      if (body !== null) {
+        options.body = JSON.stringify(body)
+      }
+      const apiBase = resolveApiBase()
+      let response
+      try {
+        response = await fetchWithTimeout(`${apiBase}${endpoint}`, options, timeoutMs)
+      } catch (firstErr) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw firstErr
+        }
+        const firstMsg = String(firstErr?.message || firstErr || '').toLowerCase()
+        const wasTimeout =
+          firstErr?.name === 'AbortError' ||
+          firstMsg.includes('abort') ||
+          firstMsg.includes('timed out')
+        if (typeof window !== 'undefined' && isLocalHost(window.location?.hostname || '') && !wasTimeout) {
+          // Fallback to Vite proxy on localhost if direct port 5000 is unreachable
+          response = await fetchWithTimeout(`/api/v1${endpoint}`, options, timeoutMs)
+        } else if (method === 'GET' && !wasTimeout) {
+          // Retry once ONLY on fast transient connection reset — NEVER retry after a timeout!
+          await new Promise((r) => setTimeout(r, 400))
+          response = await fetchWithTimeout(`${apiBase}${endpoint}`, options, Math.min(timeoutMs, 10000))
+        } else {
+          throw firstErr
+        }
+      }
+      const data = await response.json().catch(() => null)
+      if (response.status === 403 && typeof window !== 'undefined') {
+        const code = data?.details?.code || data?.code || ''
+        if (code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_DELETED') {
+          window.dispatchEvent(
+            new CustomEvent('exbos:account-suspended', {
+              detail: {
+                code,
+                reason: data?.details?.reason || data?.error || 'Your account has been suspended by ExBOS Super Admin.'
+              }
+            })
+          )
+        }
+      }
+      if (response.status === 402 && typeof window !== 'undefined') {
+        const detail =
+          (data?.details && typeof data.details === 'object' ? data.details : null) || {
+            code: 'PLAN_LIMIT_REACHED',
+            message: data?.error || data?.message || 'Upgrade your ExBOS plan to unlock this feature.',
+            requiredPlan: 'Silver'
+          }
+        window.dispatchEvent(new CustomEvent('exbos:plan-limit', { detail }))
+      }
+      if (response.status >= 500 && !String(endpoint || '').includes('/health/report-error')) {
+        try {
+          reportSystemError({
+            source: 'api-5xx',
+            message: data?.error || data?.message || `HTTP ${response.status} on ${endpoint}`,
+            statusCode: response.status,
+            endpoint
+          })
+        } catch {
+          /* ignore reporting errors */
+        }
+      }
+      return {
+        ok: response.ok,
+        status: response.status,
+        data,
+        error: !response.ok ? data?.error || data?.message || 'Request failed' : null
+      }
+    } catch (err) {
+      const rawMsg = String(err?.message || err || '')
+      const lower = rawMsg.toLowerCase()
+      const isOfflineErr =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        lower.includes('failed to fetch') ||
+        lower.includes('networkerror') ||
+        lower.includes('load failed') ||
+        lower.includes('network request failed') ||
+        lower.includes('internet_disconnected')
+      const isTimeout = err?.name === 'AbortError' || lower.includes('abort') || lower.includes('timed out')
+      const friendly = isOfflineErr
+        ? 'You are currently offline. Your work is saved on this device and will sync automatically when you reconnect.'
+        : isTimeout
+        ? 'Connection is slow or offline. Changes are saved locally and will sync automatically once connected.'
+        : rawMsg || 'Connection interrupted. Please try again.'
+      return { ok: false, status: 0, offline: isOfflineErr || isTimeout, error: friendly }
     }
   }
 
-  try {
-    const options = {
-      method,
-      headers: getAuthHeaders()
-    }
-    if (body !== null) {
-      options.body = JSON.stringify(body)
-    }
-    const apiBase = resolveApiBase()
-    let response
-    try {
-      response = await fetchWithTimeout(`${apiBase}${endpoint}`, options, timeoutMs)
-    } catch (firstErr) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        throw firstErr
+  const promise = runRequest()
+  if (dedupeKey) {
+    inFlightGetRequests.set(dedupeKey, promise)
+    promise.finally(() => {
+      if (inFlightGetRequests.get(dedupeKey) === promise) {
+        inFlightGetRequests.delete(dedupeKey)
       }
-      if (typeof window !== 'undefined' && isLocalHost(window.location?.hostname || '')) {
-        // Fallback to Vite proxy on localhost if direct port 5000 is unreachable
-        response = await fetchWithTimeout(`/api/v1${endpoint}`, options, timeoutMs)
-      } else if (method === 'GET') {
-        // Retry once on GET in case of transient connection reset; mutations fall back fast to offline queue
-        await new Promise((r) => setTimeout(r, 400))
-        response = await fetchWithTimeout(`${apiBase}${endpoint}`, options, Math.min(timeoutMs, 10000))
-      } else {
-        throw firstErr
-      }
-    }
-    const data = await response.json().catch(() => null)
-    if (response.status === 403 && typeof window !== 'undefined') {
-      const code = data?.details?.code || data?.code || ''
-      if (code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_DELETED') {
-        window.dispatchEvent(
-          new CustomEvent('exbos:account-suspended', {
-            detail: {
-              code,
-              reason: data?.details?.reason || data?.error || 'Your account has been suspended by ExBOS Super Admin.'
-            }
-          })
-        )
-      }
-    }
-    if (response.status === 402 && typeof window !== 'undefined') {
-      const detail =
-        (data?.details && typeof data.details === 'object' ? data.details : null) || {
-          code: 'PLAN_LIMIT_REACHED',
-          message: data?.error || data?.message || 'Upgrade your ExBOS plan to unlock this feature.',
-          requiredPlan: 'Silver'
-        }
-      window.dispatchEvent(new CustomEvent('exbos:plan-limit', { detail }))
-    }
-    if (response.status >= 500 && !String(endpoint || '').includes('/health/report-error')) {
-      try {
-        reportSystemError({
-          source: 'api-5xx',
-          message: data?.error || data?.message || `HTTP ${response.status} on ${endpoint}`,
-          statusCode: response.status,
-          endpoint
-        })
-      } catch {
-        /* ignore reporting errors */
-      }
-    }
-    return {
-      ok: response.ok,
-      status: response.status,
-      data,
-      error: !response.ok ? data?.error || data?.message || 'Request failed' : null
-    }
-  } catch (err) {
-    const rawMsg = String(err?.message || err || '')
-    const lower = rawMsg.toLowerCase()
-    const isOfflineErr =
-      (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-      lower.includes('failed to fetch') ||
-      lower.includes('networkerror') ||
-      lower.includes('load failed') ||
-      lower.includes('network request failed') ||
-      lower.includes('internet_disconnected')
-    const isTimeout = err?.name === 'AbortError' || lower.includes('abort') || lower.includes('timed out')
-    const friendly = isOfflineErr
-      ? 'You are currently offline. Your work is saved on this device and will sync automatically when you reconnect.'
-      : isTimeout
-      ? 'Connection is slow or offline. Changes are saved locally and will sync automatically once connected.'
-      : rawMsg || 'Connection interrupted. Please try again.'
-    return { ok: false, status: 0, offline: isOfflineErr || isTimeout, error: friendly }
+    })
   }
+  return promise
 }
 
 function getActiveScopeQuery() {

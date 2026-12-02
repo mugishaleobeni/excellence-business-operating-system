@@ -628,8 +628,10 @@ export function ExbosProvider({ children }) {
     }
     refreshOwnerNotifications()
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
       refreshOwnerNotifications()
-    }, 30000)
+    }, 60000)
     return () => clearInterval(interval)
   }, [user?.email, isBranchManager])
 
@@ -1273,7 +1275,10 @@ export function ExbosProvider({ children }) {
     setPendingOfflineActions(scopedQ)
     setFailedOfflineActions(readFailedOfflineActions(effectiveScope))
 
+    let isCloudSyncInFlight = false
     const fetchAndSyncCloud = (isInitial = false) => {
+      if (isCloudSyncInFlight) return
+      if (!isInitial && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (isInitial && isMounted) setIsInitialCloudLoading(false)
         return
@@ -1297,6 +1302,7 @@ export function ExbosProvider({ children }) {
       // Avoid racing right in the middle of an active or very recent local mutation
       if (!isInitial && (inFlightMutationCountRef.current > 0 || Date.now() - lastMutationTsRef.current < 4000)) return
 
+      isCloudSyncInFlight = true
       const fetchStartedAt = Date.now()
       const sep = scopeParam ? '&' : '?'
       fetch(`${resolveStorageUrl(scopeParam)}${sep}_t=${fetchStartedAt}`, {
@@ -1414,6 +1420,7 @@ export function ExbosProvider({ children }) {
           console.debug('Server storage fetch notice:', err)
         })
         .finally(() => {
+          isCloudSyncInFlight = false
           if (isMounted) {
             isHydratedRef.current = true
             if (isInitial) setIsInitialCloudLoading(false)
@@ -1460,7 +1467,7 @@ export function ExbosProvider({ children }) {
     window.addEventListener('exbos:offline-synced', onOfflineSynced)
     window.addEventListener('focus', onFocusOrVisible)
     document.addEventListener('visibilitychange', onFocusOrVisible)
-    const syncTimer = setInterval(() => fetchAndSyncCloud(false), 7000)
+    const syncTimer = setInterval(() => fetchAndSyncCloud(false), 30000)
 
     return () => {
       isMounted = false
@@ -1922,11 +1929,12 @@ export function ExbosProvider({ children }) {
     checkConnectionHealth()
 
     const heartbeat = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       const hasPending = getOfflineQueue().length > 0
       if (!navigator.onLine || hasPending || !dbConnected) {
         checkConnectionHealth()
       }
-    }, 15000)
+    }, 30000)
 
     return () => {
       if (settleTimer) clearTimeout(settleTimer)
