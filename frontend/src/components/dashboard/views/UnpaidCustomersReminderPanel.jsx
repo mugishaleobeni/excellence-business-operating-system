@@ -149,7 +149,7 @@ export default function UnpaidCustomersReminderPanel({
     }
   }
 
-  if (!loading && unpaidList.length === 0) {
+  if (unpaidList.length === 0) {
     return null
   }
 
