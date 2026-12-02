@@ -203,11 +203,13 @@ def build_welcome_message(
     lang: str = "en",
     is_super_admin: bool = False,
     role_label: str = "",
+    has_branches: bool = False,
 ) -> str:
     """Build the official ExBOS executive WhatsApp menu in English or Kinyarwanda."""
     arch_label = ARCH_LABELS.get(architecture_id, "Buy & Sell")
     if str(lang or "en").lower() in ("rw", "kin", "kinyarwanda"):
         sa_line = "*10.* Ubuyobozi Bukuru (Super Admin Command Center)\n" if is_super_admin else ""
+        branch_line = "*11.* Gucunga Amashami (Raporo, Kwimura Ububiko n'Ubuyobozi)\n" if has_branches else ""
         role_line = f"Inshingano: *{role_label}*\n" if role_label else ""
         return (
             f"*EXCELLENCE BOS — Sisitemu y'Ubucuruzi*\n"
@@ -225,10 +227,12 @@ def build_welcome_message(
             "*8.* Ongeramo Igicuruzwa Gishya\n"
             "*9.* Hindura Ururimi (English / Kinyarwanda)\n"
             f"{sa_line}"
+            f"{branch_line}"
             "--------------------------------\n"
             "Buri gikorwa kibanze kigusaba *Kugenzura (YEGO / HINDURA / OYA)* mbere yo kubikwa."
         )
     sa_line = "*10.* Super Admin Command Center (Platform Control)\n" if is_super_admin else ""
+    branch_line = "*11.* Branch Management (Overview, Stock Transfers & Control)\n" if has_branches else ""
     role_line = f"Role: *{role_label}*\n" if role_label else ""
     return (
         f"*EXCELLENCE BOS — Official Business Console*\n"
@@ -246,6 +250,7 @@ def build_welcome_message(
         "*8.* Add New Product\n"
         "*9.* Change Language (English / Kinyarwanda)\n"
         f"{sa_line}"
+        f"{branch_line}"
         "--------------------------------\n"
         "Every entry shows a *Verification Summary* (*YES / EDIT / NO*) before saving."
     )
@@ -459,4 +464,3 @@ def notify_registered_whatsapp_recipients(
         results.append(res)
 
     return results
-

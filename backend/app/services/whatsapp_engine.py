@@ -1158,8 +1158,21 @@ def handle_incoming_whatsapp_message(
         else ""
     )
 
+    owner_branches: list[dict[str, Any]] = []
+    if not is_branch_manager:
+        owner_branches = list(db.branches.find({"scopeKey": scope_key}, {"_id": 0}))
+    owner_sub_branches = [
+        b for b in owner_branches
+        if not bool(b.get("isMain")) and str(b.get("id") or "").strip() != "main"
+    ]
+    has_owner_branches = len(owner_sub_branches) > 0
+
     # Bind branch-scoped wrappers so EVERY read & write in this request is strictly isolated to effective_branch_id
-    build_welcome_message = partial(globals()["build_welcome_message"], role_label=menu_role_label)
+    build_welcome_message = partial(
+        globals()["build_welcome_message"],
+        role_label=menu_role_label,
+        has_branches=has_owner_branches,
+    )
     _catalog_items = partial(globals()["_catalog_items"], branch_id=effective_branch_id)
     _append_record_and_tx = partial(globals()["_append_record_and_tx"], branch_id=effective_branch_id or "main")
     get_unpaid_customers_summary = partial(globals()["get_unpaid_customers_summary"], branch_id=effective_branch_id)
@@ -1314,6 +1327,394 @@ def handle_incoming_whatsapp_message(
                 "Igikorwa cyahagaritswe. Nta na kimwe cyabitswe muri ExBOS.\n\nSubiza *0* usubire ahabanza.",
             ),
             "action": "cancelled",
+        }
+
+    # --- OWNER BRANCH MANAGEMENT HUB (Menu 11 / BRANCHES) ---
+    def _build_branch_hub_menu() -> str:
+        branch_count = len(owner_sub_branches)
+        return _t(
+            lang,
+            (
+                f"*{business_name} — Branch Management Hub*\n"
+                f"Active Branches: *Main HQ + {branch_count} Sub-Branch(es)*\n"
+                "--------------------------------\n"
+                "Reply with an option:\n"
+                "*1.* All Branches Overview & Live Performance\n"
+                "*2.* Inspect a Specific Branch (Sales, Profit & Stock)\n"
+                "*3.* Transfer Stock from Main HQ to a Branch\n"
+                "*4.* Freeze or Unfreeze a Branch\n"
+                "*5.* View Branch Managers & Permissions\n"
+                "*0.* Back to Main Menu"
+            ),
+            (
+                f"*{business_name} — Gucunga Amashami*\n"
+                f"Amashami: *Main HQ + Amashami {branch_count}*\n"
+                "--------------------------------\n"
+                "Hitamo icyo ushaka:\n"
+                "*1.* Incamake y'Amashami Yose n'Imikorere Yayo\n"
+                "*2.* Reba Raporo y'Ishami Rimwe (Igurisha, Inyungu n'Ububiko)\n"
+                "*3.* Kwimura Ububiko (Main HQ -> Ishami)\n"
+                "*4.* Gufunga cyangwa Gufungura Ishami (Freeze / Unfreeze)\n"
+                "*5.* Abayobozi b'Amashami n'Uburenganzira Bwabo\n"
+                "*0.* Subira Ahabanza"
+            ),
+        )
+
+    def _all_branches_with_hq() -> list[dict[str, Any]]:
+        has_main = any(bool(b.get("isMain")) or str(b.get("id") or "") == "main" for b in owner_branches)
+        out = list(owner_branches)
+        if not has_main:
+            out.insert(0, {"id": "main", "name": f"{business_name} (Main HQ)", "isMain": True, "status": "Active", "location": "HQ"})
+        out.sort(key=lambda b: (0 if (bool(b.get("isMain")) or str(b.get("id") or "") == "main") else 1, str(b.get("name") or "").lower()))
+        return out
+
+    if current_step == "branch_mgmt_menu":
+        if is_branch_manager or not has_owner_branches:
+            set_session(None)
+            return {
+                "reply": _t(lang, "Branch Management is only available to Business Owners with branches.", "Gucunga amashami bigenewe nyir'ubucuruzi ufite amashami gusa."),
+                "action": "branch_mgmt_denied",
+            }
+        ws = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        all_br = _all_branches_with_hq()
+
+        if clean_text == "1":
+            lines = [_t(lang, "*ALL BRANCHES OVERVIEW & PERFORMANCE*\n--------------------------------", "*INCAMAKE Y'AMASHAMI YOSE*\n--------------------------------")]
+            best_name = ""
+            best_sales = -1.0
+            for idx, b in enumerate(all_br, start=1):
+                bid = str(b.get("id") or "main")
+                bname = str(b.get("name") or bid)
+                bstatus = str(b.get("status") or "Active")
+                sales_list = [s for s in (ws.get("records", {}).get(buckets["sales"]) or []) if _matches_branch(s, bid)]
+                rev = sum(float(s.get("amountRWF") or s.get("totalAmount") or 0) for s in sales_list)
+                cat = globals()["_catalog_items"](ws, arch_id, branch_id=bid)
+                stock_val = sum(
+                    max(0.0, float(p.get("currentStock") if p.get("currentStock") is not None else (p.get("quantity") if p.get("quantity") is not None else p.get("stock") or 0)))
+                    * float(p.get("purchasePriceRWF") or p.get("unitCostRWF") or p.get("sellingPriceRWF") or 0)
+                    for p in cat
+                )
+                low_cnt = sum(
+                    1 for p in cat
+                    if float(p.get("currentStock") if p.get("currentStock") is not None else (p.get("quantity") or 0)) <= float(p.get("lowStockAlert") or 5)
+                )
+                if rev > best_sales:
+                    best_sales = rev
+                    best_name = bname
+                mgr = b.get("manager") if isinstance(b.get("manager"), dict) else {}
+                mgr_str = mgr.get("name") or mgr.get("email") or ("Owner" if bid == "main" else "Unassigned")
+                lines.append(
+                    f"*{idx}. {bname}* [{bstatus}]\n"
+                    f"   - Manager: {mgr_str}\n"
+                    f"   - Sales: *{_fmt_rwf(rev)}* ({len(sales_list)} sales)\n"
+                    f"   - Stock: {len(cat)} items (Value: *{_fmt_rwf(stock_val)}* · Low/Out: {low_cnt})"
+                )
+            if best_name and best_sales > 0:
+                lines.append(f"--------------------------------\nTop Branch: *{best_name}* (*{_fmt_rwf(best_sales)}*)")
+            lines.append(_t(lang, "\nReply *1–5* for another branch action or *0* for Main Menu.", "\nSubiza *1–5* ukomeze cyangwa *0* usubire ahabanza."))
+            return {"reply": "\n".join(lines), "action": "branch_mgmt_overview"}
+
+        if clean_text == "2":
+            set_session("branch_inspect_pick", {})
+            lines = [_t(lang, "*Select a Branch to Inspect:*", "*Hitamo Ishami Ushaka Kureba:*")]
+            for idx, b in enumerate(all_br, start=1):
+                lines.append(f"*{idx}.* {b.get('name') or b.get('id')} [{b.get('status') or 'Active'}]")
+            lines.append(_t(lang, "\nReply with branch number or *0* for Main Menu.", "\nSubiza umubare w'ishami cyangwa *0* usubire ahabanza."))
+            return {"reply": "\n".join(lines), "action": "branch_inspect_pick"}
+
+        if clean_text == "3":
+            set_session("branch_transfer_pick_branch", {})
+            lines = [_t(lang, "*Transfer Stock (Main HQ -> Sub-Branch)*\nSelect destination branch:", "*Kwimura Ububiko (Main HQ -> Ishami)*\nHitamo ishami rihabwa ububiko:")]
+            for idx, b in enumerate(owner_sub_branches, start=1):
+                lines.append(f"*{idx}.* {b.get('name') or b.get('id')} ({b.get('location') or 'Branch'})")
+            lines.append(_t(lang, "\nReply with branch number or *0* to cancel.", "\nSubiza umubare w'ishami cyangwa *0* uhagarike."))
+            return {"reply": "\n".join(lines), "action": "branch_transfer_pick_branch"}
+
+        if clean_text == "4":
+            set_session("branch_freeze_pick", {})
+            lines = [_t(lang, "*Freeze / Unfreeze a Branch*\nSelect a sub-branch to toggle its status:", "*Gufunga / Gufungura Ishami*\nHitamo ishami ushaka guhindura:")]
+            for idx, b in enumerate(owner_sub_branches, start=1):
+                st = str(b.get("status") or "Active")
+                next_act = "Freeze" if st.lower() != "frozen" else "Unfreeze"
+                lines.append(f"*{idx}.* {b.get('name') or b.get('id')} — Current: *{st}* (Tap to {next_act})")
+            lines.append(_t(lang, "\nReply with branch number or *0* to cancel.", "\nSubiza umubare w'ishami cyangwa *0* uhagarike."))
+            return {"reply": "\n".join(lines), "action": "branch_freeze_pick"}
+
+        if clean_text == "5":
+            lines = [_t(lang, "*BRANCH MANAGERS & PERMISSIONS*\n--------------------------------", "*ABAYOBOZI B'AMASHAMI N'UBURENGANZIRA*\n--------------------------------")]
+            for idx, b in enumerate(owner_sub_branches, start=1):
+                bname = str(b.get("name") or b.get("id"))
+                mgr = b.get("manager") if isinstance(b.get("manager"), dict) else {}
+                perms = b.get("permissions") if isinstance(b.get("permissions"), dict) else {}
+                mgr_info = (
+                    f"{mgr.get('name') or 'Manager'} ({mgr.get('phone') or mgr.get('email') or 'No phone'})"
+                    if mgr
+                    else "No manager assigned"
+                )
+                allowed = []
+                if perms.get("canAddInventory", True):
+                    allowed.append("Add Stock")
+                if perms.get("canEditProducts", False):
+                    allowed.append("Edit Products")
+                if perms.get("canRecordExpenses", True):
+                    allowed.append("Expenses")
+                if perms.get("canViewProfitReports", False):
+                    allowed.append("Profit")
+                if perms.get("canManagePayrollAndFixedCosts", False):
+                    allowed.append("Payroll")
+                perm_str = ", ".join(allowed) if allowed else "Sales-Only Mode"
+                lines.append(
+                    f"*{idx}. {bname}* [{b.get('status') or 'Active'}]\n"
+                    f"   - Manager: {mgr_info}\n"
+                    f"   - Access: {perm_str}"
+                )
+            lines.append(_t(lang, "\nReply *1–5* for another branch action or *0* for Main Menu.", "\nSubiza *1–5* ukomeze cyangwa *0* usubire ahabanza."))
+            return {"reply": "\n".join(lines), "action": "branch_mgmt_managers"}
+
+        return {"reply": _build_branch_hub_menu(), "action": "branch_mgmt_menu"}
+
+    if current_step == "branch_inspect_pick":
+        all_br = _all_branches_with_hq()
+        if not clean_text.isdigit() or not (1 <= int(clean_text) <= len(all_br)):
+            return {"reply": _t(lang, f"Please reply with a number between *1* and *{len(all_br)}*, or *0* for Menu.", f"Subiza umubare hagati ya *1* na *{len(all_br)}*, cyangwa *0*."), "action": "branch_inspect_retry"}
+        chosen = all_br[int(clean_text) - 1]
+        bid = str(chosen.get("id") or "main")
+        bname = str(chosen.get("name") or bid)
+        report_txt = globals()["_build_report_text"](db, scope_key, arch_id, f"{business_name} — {bname}", lang=lang, branch_id=bid, hide_profit=False)
+        set_session("branch_mgmt_menu", {})
+        return {
+            "reply": report_txt + _t(lang, "\n\nReply *1–5* for Branch Hub or *0* for Main Menu.", "\n\nSubiza *1–5* ku mashami cyangwa *0* ahabanza."),
+            "action": "branch_inspect_done",
+        }
+
+    if current_step == "branch_freeze_pick":
+        if not clean_text.isdigit() or not (1 <= int(clean_text) <= len(owner_sub_branches)):
+            return {"reply": _t(lang, f"Please reply with a number between *1* and *{len(owner_sub_branches)}*, or *0* to cancel.", f"Subiza umubare hagati ya *1* na *{len(owner_sub_branches)}*, cyangwa *0*."), "action": "branch_freeze_retry"}
+        chosen = owner_sub_branches[int(clean_text) - 1]
+        bid = str(chosen.get("id") or "")
+        bname = str(chosen.get("name") or bid)
+        cur_status = str(chosen.get("status") or "Active")
+        next_status = "Active" if cur_status.lower() == "frozen" else "Frozen"
+        db.branches.update_one(
+            {"scopeKey": scope_key, "id": bid},
+            {"$set": {"status": next_status, "updatedAt": datetime.now(timezone.utc).isoformat()}},
+        )
+        set_session("branch_mgmt_menu", {})
+        return {
+            "reply": _t(
+                lang,
+                f"*{bname}* status updated to *{next_status}*.\n\nReply *1–5* for Branch Hub or *0* for Main Menu.",
+                f"Imiterere ya *{bname}* yahinduwe iba *{next_status}*.\n\nSubiza *1–5* ku mashami cyangwa *0* ahabanza.",
+            ),
+            "action": "branch_freeze_done",
+        }
+
+    if current_step == "branch_transfer_pick_branch":
+        if not clean_text.isdigit() or not (1 <= int(clean_text) <= len(owner_sub_branches)):
+            return {"reply": _t(lang, f"Please reply with a number between *1* and *{len(owner_sub_branches)}*, or *0* to cancel.", f"Subiza umubare hagati ya *1* na *{len(owner_sub_branches)}*, cyangwa *0*."), "action": "branch_transfer_branch_retry"}
+        chosen_b = owner_sub_branches[int(clean_text) - 1]
+        ws = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        hq_catalog = [
+            p for p in globals()["_catalog_items"](ws, arch_id, branch_id="main")
+            if float(p.get("currentStock") if p.get("currentStock") is not None else (p.get("quantity") if p.get("quantity") is not None else p.get("stock") or 0)) > 0
+        ]
+        if not hq_catalog:
+            set_session("branch_mgmt_menu", {})
+            return {
+                "reply": _t(lang, "Main HQ has no stocked products available to transfer right now.\n\nReply *1–5* for Branch Hub or *0* for Main Menu.", "Main HQ nta bicuruzwa biri mu bubiko byo kwimura ubu.\n\nSubiza *1–5* cyangwa *0*."),
+                "action": "branch_transfer_no_stock",
+            }
+        set_session("branch_transfer_pick_product", {"branchId": chosen_b.get("id"), "branchName": chosen_b.get("name") or chosen_b.get("id")})
+        lines = [_t(lang, f"*Transfer to {chosen_b.get('name')}*\nSelect Main HQ product to transfer:", f"*Kwimura ujya kuri {chosen_b.get('name')}*\nHitamo igicuruzwa cya Main HQ:")]
+        for idx, p in enumerate(hq_catalog[:15], start=1):
+            q = float(p.get("currentStock") if p.get("currentStock") is not None else (p.get("quantity") or 0))
+            q_disp = int(q) if q.is_integer() else q
+            lines.append(f"*{idx}.* {p.get('title') or p.get('name')} (HQ Stock: *{q_disp}*)")
+        lines.append(_t(lang, "\nReply with product number or *0* to cancel.", "\nSubiza umubare w'igicuruzwa cyangwa *0* uhagarike."))
+        return {"reply": "\n".join(lines), "action": "branch_transfer_pick_product"}
+
+    if current_step == "branch_transfer_pick_product":
+        ws = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        hq_catalog = [
+            p for p in globals()["_catalog_items"](ws, arch_id, branch_id="main")
+            if float(p.get("currentStock") if p.get("currentStock") is not None else (p.get("quantity") if p.get("quantity") is not None else p.get("stock") or 0)) > 0
+        ][:15]
+        if not clean_text.isdigit() or not (1 <= int(clean_text) <= len(hq_catalog)):
+            return {"reply": _t(lang, f"Please reply with a number between *1* and *{len(hq_catalog)}*, or *0* to cancel.", f"Subiza umubare hagati ya *1* na *{len(hq_catalog)}*, cyangwa *0*."), "action": "branch_transfer_prod_retry"}
+        prod = hq_catalog[int(clean_text) - 1]
+        hq_qty = float(prod.get("currentStock") if prod.get("currentStock") is not None else (prod.get("quantity") or 0))
+        hq_disp = int(hq_qty) if hq_qty.is_integer() else hq_qty
+        step_data.update({
+            "productId": prod.get("id"),
+            "productTitle": prod.get("title") or prod.get("name"),
+            "hqAvailable": hq_disp,
+        })
+        set_session("branch_transfer_enter_qty", step_data)
+        return {
+            "reply": _t(
+                lang,
+                f"*{step_data['productTitle']}* -> *{step_data['branchName']}*\nHQ Available: *{hq_disp}*\n\nEnter quantity to transfer (1–{hq_disp}):",
+                f"*{step_data['productTitle']}* -> *{step_data['branchName']}*\nUbubiko kuri HQ: *{hq_disp}*\n\nAndika umubare ushaka kwimura (1–{hq_disp}):",
+            ),
+            "action": "branch_transfer_enter_qty",
+        }
+
+    if current_step == "branch_transfer_enter_qty":
+        qty_val = _parse_positive_number(clean_text)
+        hq_avail = float(step_data.get("hqAvailable") or 0)
+        if qty_val is None or qty_val <= 0 or qty_val > hq_avail:
+            return {"reply": _t(lang, f"Please enter a valid quantity between *1* and *{int(hq_avail)}*.", f"Andika umubare uri hagati ya *1* na *{int(hq_avail)}*."), "action": "branch_transfer_qty_retry"}
+        qty_disp = int(qty_val) if float(qty_val).is_integer() else qty_val
+        step_data["quantity"] = qty_disp
+        set_session("branch_transfer_confirm", step_data)
+        return {
+            "reply": _format_verification_card(
+                "STOCK TRANSFER",
+                [
+                    ("From", "Main HQ"),
+                    ("To Branch", str(step_data.get("branchName") or "")),
+                    ("Product", str(step_data.get("productTitle") or "")),
+                    ("Quantity", f"{qty_disp} unit(s)"),
+                    ("HQ Remaining After", f"{int(hq_avail - qty_val)} unit(s)"),
+                ],
+                lang=lang,
+                title_rw="KWIMURA UBUBIKO",
+            ),
+            "action": "branch_transfer_confirm",
+        }
+
+    if current_step == "branch_transfer_confirm":
+        if upper_text not in CONFIRM_WORDS:
+            return {"reply": _t(lang, "Reply *YES* to complete transfer or *NO* to cancel.", "Subiza *YEGO* wemeze cyangwa *OYA* uhagarike."), "action": "branch_transfer_confirm_retry"}
+        ws = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        records = dict(ws.get("records") or {})
+        prods = list(records.get("Products") or [])
+        invs = list(records.get("Inventory") or [])
+        target_bid = str(step_data.get("branchId") or "")
+        target_bname = str(step_data.get("branchName") or target_bid)
+        prod_id = str(step_data.get("productId") or "")
+        prod_title = str(step_data.get("productTitle") or "")
+        norm_title = prod_title.strip().lower()
+        t_qty = float(step_data.get("quantity") or 0)
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        # 1. Deduct from Main HQ across both Products & Inventory
+        hq_new_qty = 0
+        src_snapshot = None
+        for bucket_list in (prods, invs):
+            for idx, item in enumerate(bucket_list):
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("branchId") or "main").strip() != "main":
+                    continue
+                if str(item.get("id") or "") == prod_id or str(item.get("title") or item.get("name") or "").strip().lower() == norm_title:
+                    cur = float(item.get("currentStock") if item.get("currentStock") is not None else (item.get("quantity") if item.get("quantity") is not None else item.get("stock") or 0))
+                    rem = max(0, int(cur - t_qty))
+                    hq_new_qty = rem
+                    sell_p = float(item.get("sellingPriceRWF") or item.get("priceRWF") or 0)
+                    cost_p = float(item.get("purchasePriceRWF") or item.get("unitCostRWF") or 0)
+                    low_lvl = float(item.get("lowStockAlert") or 5)
+                    updated_hq = {
+                        **item,
+                        "quantity": rem,
+                        "stock": rem,
+                        "currentStock": rem,
+                        "amountRWF": rem * (sell_p if sell_p > 0 else cost_p),
+                        "status": "Out of Stock" if rem <= 0 else ("Low Stock" if rem <= low_lvl else "Active"),
+                        "updatedAt": now_iso,
+                    }
+                    bucket_list[idx] = updated_hq
+                    if src_snapshot is None:
+                        src_snapshot = updated_hq
+
+        # 2. Add to destination branch using ONE canonical ID across Products & Inventory (zero duplicates)
+        canonical_id = ""
+        existing_branch_qty = 0
+        for bucket_list in (prods, invs):
+            for item in bucket_list:
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("branchId") or "main").strip() == target_bid and str(item.get("title") or item.get("name") or "").strip().lower() == norm_title:
+                    if not canonical_id:
+                        canonical_id = str(item.get("id") or "")
+                    q_val = float(item.get("currentStock") if item.get("currentStock") is not None else (item.get("quantity") if item.get("quantity") is not None else item.get("stock") or 0))
+                    existing_branch_qty = max(existing_branch_qty, int(q_val))
+
+        if not canonical_id:
+            canonical_id = f"PROD-{int(datetime.now(timezone.utc).timestamp() * 1000)}"
+        branch_new_qty = existing_branch_qty + int(t_qty)
+        base_item = src_snapshot or {"title": prod_title, "name": prod_title}
+        sell_p = float(base_item.get("sellingPriceRWF") or base_item.get("priceRWF") or 0)
+        cost_p = float(base_item.get("purchasePriceRWF") or base_item.get("unitCostRWF") or 0)
+        low_lvl = float(base_item.get("lowStockAlert") or 5)
+        canonical_branch_item = {
+            **base_item,
+            "id": canonical_id,
+            "branchId": target_bid,
+            "quantity": branch_new_qty,
+            "stock": branch_new_qty,
+            "currentStock": branch_new_qty,
+            "amountRWF": branch_new_qty * (sell_p if sell_p > 0 else cost_p),
+            "status": "Out of Stock" if branch_new_qty <= 0 else ("Low Stock" if branch_new_qty <= low_lvl else "Active"),
+            "updatedAt": now_iso,
+        }
+
+        for bucket_name, bucket_list in (("Products", prods), ("Inventory", invs)):
+            cleaned_list = [
+                it for it in bucket_list
+                if not (
+                    isinstance(it, dict)
+                    and str(it.get("branchId") or "main").strip() == target_bid
+                    and (str(it.get("id") or "") == canonical_id or str(it.get("title") or it.get("name") or "").strip().lower() == norm_title)
+                )
+            ]
+            cleaned_list.insert(0, canonical_branch_item)
+            records[bucket_name] = cleaned_list
+
+        db.workspaces.update_one(
+            {"scopeKey": scope_key, "architectureId": arch_id},
+            {"$set": {"records": records, "updatedAt": now_iso}},
+            upsert=True,
+        )
+        db.stock_transfers.insert_one(
+            {
+                "id": f"TRF-WA-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
+                "scopeKey": scope_key,
+                "architectureId": arch_id,
+                "fromBranchId": "main",
+                "toBranchId": target_bid,
+                "toBranchName": target_bname,
+                "items": [{"productId": prod_id, "title": prod_title, "quantity": int(t_qty)}],
+                "notes": "Transferred via ExBOS WhatsApp Branch Hub",
+                "createdAt": now_iso,
+            }
+        )
+        set_session("branch_mgmt_menu", {})
+        return {
+            "reply": _t(
+                lang,
+                (
+                    "*STOCK TRANSFER COMPLETED*\n"
+                    "--------------------------------\n"
+                    f"- Product: *{prod_title}*\n"
+                    f"- Transferred: *{int(t_qty)} unit(s)* -> *{target_bname}*\n"
+                    f"- Main HQ Remaining: *{hq_new_qty} unit(s)*\n"
+                    f"- {target_bname} New Stock: *{branch_new_qty} unit(s)*\n"
+                    "--------------------------------\n"
+                    "Reply *1–5* for Branch Hub or *0* for Main Menu."
+                ),
+                (
+                    "*KWIMURA UBUBIKO BYAKUNZE*\n"
+                    "--------------------------------\n"
+                    f"- Igicuruzwa: *{prod_title}*\n"
+                    f"- Byimuwe: *{int(t_qty)}* -> *{target_bname}*\n"
+                    f"- Bisigaye kuri Main HQ: *{hq_new_qty}*\n"
+                    f"- Ububiko bushya kuri {target_bname}: *{branch_new_qty}*\n"
+                    "--------------------------------\n"
+                    "Subiza *1–5* ku mashami cyangwa *0* ahabanza."
+                ),
+            ),
+            "action": "branch_transfer_completed",
         }
 
     # =========================================================================
@@ -3063,6 +3464,30 @@ def handle_incoming_whatsapp_message(
             ),
             "action": "product_enter_name",
         }
+
+    if upper_text in ("11", "BRANCH", "BRANCHES", "AMASHAMI"):
+        if is_branch_manager:
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "Branch Management is restricted to the Business Owner (Main HQ). Reply *0* for your branch menu.",
+                    "Gucunga amashami bigenewe nyir'ubucuruzi (Main HQ) gusa. Subiza *0* usubire ku ishami ryawe.",
+                ),
+                "action": "branch_mgmt_restricted",
+            }
+        if not has_owner_branches:
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "You do not have any sub-branches created yet. Create your first branch in ExBOS Dashboard -> *Branches* to unlock multi-branch WhatsApp management.\n\nReply *0* for Main Menu.",
+                    "Nturafungura amashami. Fungura ishami rya mbere kuri ExBOS Dashboard -> *Branches* kugira ngo ucunge amashami kuri WhatsApp.\n\nSubiza *0* usubire ahabanza.",
+                ),
+                "action": "branch_mgmt_none",
+            }
+        set_session("branch_mgmt_menu", {})
+        return {"reply": _build_branch_hub_menu(), "action": "branch_mgmt_menu"}
 
     # Fallback: friendly, executive prompt without harsh error wording
     return {
