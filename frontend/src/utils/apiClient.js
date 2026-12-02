@@ -70,6 +70,37 @@ export function getAuthHeaders() {
 }
 
 const inFlightGetRequests = new Map()
+let inFlightRefreshPromise = null
+
+export async function tryRefreshAccessToken() {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise
+  inFlightRefreshPromise = (async () => {
+    try {
+      const refreshToken = localStorage.getItem('exbos_refresh_token')
+      if (!refreshToken) return false
+      const res = await fetch(`${resolveApiBase()}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${refreshToken}`
+        }
+      })
+      if (!res.ok) return false
+      const json = await res.json().catch(() => null)
+      const newToken = json?.data?.access_token || json?.access_token
+      if (newToken) {
+        localStorage.setItem('exbos_access_token', newToken)
+        return true
+      }
+      return false
+    } catch {
+      return false
+    } finally {
+      inFlightRefreshPromise = null
+    }
+  })()
+  return inFlightRefreshPromise
+}
 
 export async function apiRequest(endpoint, { method = 'GET', body = null, timeoutMs = 25000 } = {}) {
   // Fast-fail immediately when the browser is offline — zero delay and zero raw "Failed to fetch"
@@ -132,6 +163,23 @@ export async function apiRequest(endpoint, { method = 'GET', body = null, timeou
           response = await fetchWithTimeout(`${apiBase}${endpoint}`, options, Math.min(timeoutMs, 10000))
         } else {
           throw firstErr
+        }
+      }
+      if (
+        response.status === 401 &&
+        !String(endpoint || '').startsWith('/auth/login') &&
+        !String(endpoint || '').startsWith('/auth/register') &&
+        !String(endpoint || '').startsWith('/auth/refresh')
+      ) {
+        const refreshed = await tryRefreshAccessToken()
+        if (refreshed) {
+          response = await fetchWithTimeout(
+            `${apiBase}${endpoint}`,
+            { ...options, headers: getAuthHeaders() },
+            timeoutMs
+          )
+        } else if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('exbos:session-expired'))
         }
       }
       const data = await response.json().catch(() => null)

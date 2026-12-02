@@ -10,7 +10,7 @@ import { SERVICE_PRESETS } from '../components/dashboard/services/data/servicePr
 import { AGRICULTURE_PRESETS } from '../components/dashboard/agriculture/data/agriculturePresets'
 import { FOOD_HOSPITALITY_PRESETS } from '../components/dashboard/food-hospitality/data/foodHospitalityPresets'
 import { HYBRID_PRESETS } from '../components/dashboard/hybrid/data/hybridPresets'
-import { exbosApi, getAuthHeaders, resolveApiBase, resolveStorageUrl, isTokenValid } from '../utils/apiClient'
+import { exbosApi, getAuthHeaders, resolveApiBase, resolveStorageUrl, isTokenValid, tryRefreshAccessToken } from '../utils/apiClient'
 import {
   idbGet,
   idbSet,
@@ -630,6 +630,7 @@ export function ExbosProvider({ children }) {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (!localStorage.getItem('exbos_access_token')) return
       refreshOwnerNotifications()
     }, 60000)
     return () => clearInterval(interval)
@@ -1276,10 +1277,15 @@ export function ExbosProvider({ children }) {
     setFailedOfflineActions(readFailedOfflineActions(effectiveScope))
 
     let isCloudSyncInFlight = false
+    let sessionAuthFailed = false
     const fetchAndSyncCloud = (isInitial = false) => {
-      if (isCloudSyncInFlight) return
+      if (isCloudSyncInFlight || sessionAuthFailed) return
       if (!isInitial && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (isInitial && isMounted) setIsInitialCloudLoading(false)
+        return
+      }
+      if (!localStorage.getItem('exbos_access_token')) {
         if (isInitial && isMounted) setIsInitialCloudLoading(false)
         return
       }
@@ -1310,6 +1316,25 @@ export function ExbosProvider({ children }) {
         cache: 'no-store'
       })
         .then(async (res) => {
+          if (res.status === 401) {
+            const refreshed = await tryRefreshAccessToken()
+            if (refreshed) {
+              const retryRes = await fetch(`${resolveStorageUrl(scopeParam)}${sep}_t=${Date.now()}`, {
+                headers: getAuthHeaders(),
+                cache: 'no-store'
+              })
+              return retryRes.ok ? retryRes.json() : null
+            }
+            sessionAuthFailed = true
+            try {
+              localStorage.removeItem('exbos_access_token')
+              localStorage.removeItem('exbos_refresh_token')
+            } catch {}
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('exbos:session-expired'))
+            }
+            return null
+          }
           if (res.status === 403) {
             const errJson = await res.json().catch(() => ({}))
             const code = errJson?.details?.code || errJson?.code || ''
@@ -1463,7 +1488,11 @@ export function ExbosProvider({ children }) {
     const onOfflineSynced = () => {
       fetchAndSyncCloud(false)
     }
+    const onSessionExpired = () => {
+      sessionAuthFailed = true
+    }
     window.addEventListener('exbos:account-suspended', onAccountSuspended)
+    window.addEventListener('exbos:session-expired', onSessionExpired)
     window.addEventListener('exbos:offline-synced', onOfflineSynced)
     window.addEventListener('focus', onFocusOrVisible)
     document.addEventListener('visibilitychange', onFocusOrVisible)
@@ -1472,6 +1501,7 @@ export function ExbosProvider({ children }) {
     return () => {
       isMounted = false
       window.removeEventListener('exbos:account-suspended', onAccountSuspended)
+      window.removeEventListener('exbos:session-expired', onSessionExpired)
       window.removeEventListener('exbos:offline-synced', onOfflineSynced)
       window.removeEventListener('focus', onFocusOrVisible)
       document.removeEventListener('visibilitychange', onFocusOrVisible)
@@ -3196,11 +3226,14 @@ export function ExbosProvider({ children }) {
       throw new Error(res.error || 'Invalid email or password.')
     }
 
-    const { access_token, user: backendUser, workspaces: backendWorkspaces } = res.data.data
+    const { access_token, refresh_token, user: backendUser, workspaces: backendWorkspaces } = res.data.data
     saveOfflineCredentialVerifier(cleanEmail, rawPassword, backendUser).catch(() => {})
     try {
       if (access_token) {
         localStorage.setItem('exbos_access_token', access_token)
+      }
+      if (refresh_token) {
+        localStorage.setItem('exbos_refresh_token', refresh_token)
       }
       if (backendUser) {
         localStorage.setItem('exbos_user', JSON.stringify(backendUser))
@@ -3280,6 +3313,7 @@ export function ExbosProvider({ children }) {
 
     const {
       access_token,
+      refresh_token,
       user: createdUser,
       business: createdBiz,
       workspaces: createdWorkspaces
@@ -3288,6 +3322,9 @@ export function ExbosProvider({ children }) {
     try {
       if (access_token) {
         localStorage.setItem('exbos_access_token', access_token)
+      }
+      if (refresh_token) {
+        localStorage.setItem('exbos_refresh_token', refresh_token)
       }
       if (createdUser) {
         localStorage.setItem('exbos_user', JSON.stringify(createdUser))
