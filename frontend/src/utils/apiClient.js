@@ -102,7 +102,7 @@ export async function tryRefreshAccessToken() {
   return inFlightRefreshPromise
 }
 
-export async function apiRequest(endpoint, { method = 'GET', body = null, timeoutMs = 25000 } = {}) {
+export async function apiRequest(endpoint, { method = 'GET', body = null, timeoutMs = 25000, idempotencyKey = null } = {}) {
   // Fast-fail immediately when the browser is offline — zero delay and zero raw "Failed to fetch"
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
@@ -134,9 +134,13 @@ export async function apiRequest(endpoint, { method = 'GET', body = null, timeou
     }
 
     try {
+      const reqHeaders = getAuthHeaders()
+      if (idempotencyKey) {
+        reqHeaders['X-Idempotency-Key'] = String(idempotencyKey)
+      }
       const options = {
         method,
-        headers: getAuthHeaders()
+        headers: reqHeaders
       }
       if (body !== null) {
         options.body = JSON.stringify(body)
@@ -300,22 +304,25 @@ export const exbosApi = {
     apiRequest('/auth/delete-account', { method: 'DELETE', body: payload }),
   patchWorkspace: (archId, payload) =>
     apiRequest(withScope(`/workspaces/${archId}`), { method: 'PATCH', body: payload }),
-  addModuleRecord: (archId, moduleName, payload) =>
+  addModuleRecord: (archId, moduleName, payload, idempotencyKey = null) =>
     apiRequest(withScope(`/workspaces/${archId}/records/${moduleName}`), {
       method: 'POST',
-      body: payload
+      body: payload,
+      idempotencyKey
     }),
-  updateModuleRecord: (archId, moduleName, recordId, payload) =>
+  updateModuleRecord: (archId, moduleName, recordId, payload, idempotencyKey = null) =>
     apiRequest(withScope(`/workspaces/${archId}/records/${moduleName}/${recordId}`), {
       method: 'PATCH',
-      body: payload
+      body: payload,
+      idempotencyKey
     }),
-  deleteModuleRecord: (archId, moduleName, recordId) =>
+  deleteModuleRecord: (archId, moduleName, recordId, idempotencyKey = null) =>
     apiRequest(withScope(`/workspaces/${archId}/records/${moduleName}/${recordId}`), {
-      method: 'DELETE'
+      method: 'DELETE',
+      idempotencyKey
     }),
-  createTransaction: (payload) =>
-    apiRequest(withScope('/transactions'), { method: 'POST', body: payload }),
+  createTransaction: (payload, idempotencyKey = null) =>
+    apiRequest(withScope('/transactions'), { method: 'POST', body: payload, idempotencyKey }),
   editTransaction: (txId, payload) =>
     apiRequest(withScope(`/transactions/${txId}`), { method: 'PATCH', body: payload }),
   deleteTransaction: (txId) =>

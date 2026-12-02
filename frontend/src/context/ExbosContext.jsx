@@ -1740,13 +1740,13 @@ export function ExbosProvider({ children }) {
         try {
           let res
           if (item.type === 'add') {
-            res = await exbosApi.addModuleRecord(item.archId, item.moduleName, item.entry)
+            res = await exbosApi.addModuleRecord(item.archId, item.moduleName, item.entry, item.queueId)
           } else if (item.type === 'add_tx') {
-            res = await exbosApi.createTransaction(item.payload)
+            res = await exbosApi.createTransaction(item.payload, item.queueId)
           } else if (item.type === 'update') {
-            res = await exbosApi.updateModuleRecord(item.archId, item.moduleName, item.recordId, item.updatedFields)
+            res = await exbosApi.updateModuleRecord(item.archId, item.moduleName, item.recordId, item.updatedFields, item.queueId)
           } else if (item.type === 'delete') {
-            res = await exbosApi.deleteModuleRecord(item.archId, item.moduleName, item.recordId)
+            res = await exbosApi.deleteModuleRecord(item.archId, item.moduleName, item.recordId, item.queueId)
           } else if (item.type === 'delete_tx') {
             res = await exbosApi.deleteTransaction(item.txId)
           } else if (item.type === 'workspace') {
@@ -2844,6 +2844,25 @@ export function ExbosProvider({ children }) {
     isHydratedRef.current = true
     lastMutationTsRef.current = Date.now()
 
+    // Compute exact stock quantityDelta for multi-device offline delta sync when updating Products / Inventory
+    let enrichedFields = updatedFields
+    if (
+      (moduleName === 'Products' || moduleName === 'Inventory') &&
+      updatedFields &&
+      updatedFields.quantityDelta === undefined &&
+      (updatedFields.quantity !== undefined || updatedFields.currentStock !== undefined || updatedFields.stock !== undefined)
+    ) {
+      const existingRec = (workspaces?.[targetArch]?.records?.[moduleName] || []).find((r) => r.id === recordId)
+      if (existingRec) {
+        const prevQty = Number(existingRec.currentStock ?? existingRec.quantity ?? existingRec.stock ?? 0)
+        const nextQty = Number(updatedFields.currentStock ?? updatedFields.quantity ?? updatedFields.stock ?? prevQty)
+        const delta = nextQty - prevQty
+        if (Number.isFinite(delta) && delta !== 0) {
+          enrichedFields = { ...updatedFields, quantityDelta: delta }
+        }
+      }
+    }
+
     const persistUpdate = async () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         enqueueOfflineAction({
@@ -2851,7 +2870,7 @@ export function ExbosProvider({ children }) {
           archId: targetArch,
           moduleName,
           recordId,
-          updatedFields
+          updatedFields: enrichedFields
         })
         addToast({
           type: 'warning',
@@ -2863,7 +2882,7 @@ export function ExbosProvider({ children }) {
       inFlightMutationCountRef.current += 1
       let res
       try {
-        res = await exbosApi.updateModuleRecord(targetArch, moduleName, recordId, updatedFields)
+        res = await exbosApi.updateModuleRecord(targetArch, moduleName, recordId, enrichedFields)
       } finally {
         inFlightMutationCountRef.current = Math.max(0, inFlightMutationCountRef.current - 1)
       }
@@ -2884,7 +2903,7 @@ export function ExbosProvider({ children }) {
           archId: targetArch,
           moduleName,
           recordId,
-          updatedFields
+          updatedFields: enrichedFields
         })
         addToast({
           type: 'warning',

@@ -594,6 +594,28 @@ def create_module_record(
     now_iso = now.isoformat()
     now_ms = int(now.timestamp() * 1000)
 
+    # Exact-once offline-sync idempotency gate (prevents duplicate records if mobile network drops before 200 ACK)
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+    if idem_key:
+        claim = db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"POST:{arch_id}:{module_name}",
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
+        if claim.upserted_id is None:
+            return success_response(
+                data={"idempotentReplay": True, "key": idem_key},
+                message="Duplicate offline sync request already processed.",
+                status_code=200,
+            )
+
     # Enforce subscription quotas for catalog items & monthly sales
     from app.utils.entitlements import check_entitlement
     if module_name in ("Products", "Inventory", "FinishedGoods", "MenuItems", "Services", "HybridItems"):
@@ -1210,7 +1232,30 @@ def update_module_record(
 
     db = get_db()
     scope_key = _resolve_scope_key(db)
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    # Exact-once offline-sync idempotency gate for PATCH updates (especially delta stock adjustments)
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+    if idem_key:
+        claim = db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"PATCH:{arch_id}:{module_name}:{record_id}",
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
+        if claim.upserted_id is None:
+            return success_response(
+                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+                message="Duplicate offline update already applied.",
+                status_code=200,
+            )
 
     ws = _load_or_init_workspace(db, arch_id, scope_key, persist_if_missing=True)
     records_map = ws.get("records", create_empty_record_buckets())
@@ -1258,7 +1303,32 @@ def update_module_record(
     for idx, item in enumerate(bucket_list):
         if str(item.get("id")) == str(record_id):
             previous_item = dict(item)
-            bucket_list[idx] = {**item, **patch_fields, "updatedAt": now_iso}
+            merged_patch = dict(patch_fields)
+            # Atomic delta-based stock reconciliation for offline multi-device sync:
+            # instead of overwriting another device's concurrent sales with a stale absolute count,
+            # apply quantityDelta directly on top of the current authoritative MongoDB stock.
+            if module_name in PRODUCT_BUCKETS and "quantityDelta" in merged_patch:
+                try:
+                    delta_val = float(merged_patch.pop("quantityDelta") or 0)
+                except (TypeError, ValueError):
+                    delta_val = 0.0
+                if delta_val != 0:
+                    cur_db_qty = float(
+                        item.get("currentStock")
+                        if item.get("currentStock") is not None
+                        else (item.get("quantity") if item.get("quantity") is not None else item.get("stock") or 0)
+                    )
+                    next_qty = max(0.0, cur_db_qty + delta_val)
+                    next_qty_clean = int(next_qty) if next_qty.is_integer() else round(next_qty, 2)
+                    sell_p = float(merged_patch.get("sellingPriceRWF") or item.get("sellingPriceRWF") or item.get("priceRWF") or 0)
+                    cost_p = float(merged_patch.get("purchasePriceRWF") or item.get("purchasePriceRWF") or item.get("unitCostRWF") or 0)
+                    low_lvl = float(merged_patch.get("lowStockAlert") or item.get("lowStockAlert") or 5)
+                    merged_patch["quantity"] = next_qty_clean
+                    merged_patch["stock"] = next_qty_clean
+                    merged_patch["currentStock"] = next_qty_clean
+                    merged_patch["amountRWF"] = next_qty_clean * (sell_p if sell_p > 0 else cost_p)
+                    merged_patch["status"] = "Out of Stock" if next_qty_clean <= 0 else ("Low Stock" if next_qty_clean <= low_lvl else "Active")
+            bucket_list[idx] = {**item, **merged_patch, "updatedAt": now_iso}
             updated_item = bucket_list[idx]
             break
 
@@ -1506,7 +1576,30 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
 
     db = get_db()
     scope_key = _resolve_scope_key(db)
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    # Exact-once offline-sync idempotency gate for PATCH updates (especially delta stock adjustments)
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+    if idem_key:
+        claim = db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"PATCH:{arch_id}:{module_name}:{record_id}",
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
+        if claim.upserted_id is None:
+            return success_response(
+                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+                message="Duplicate offline update already applied.",
+                status_code=200,
+            )
 
     ws = _load_or_init_workspace(db, arch_id, scope_key, persist_if_missing=True)
     records_map = ws.get("records", create_empty_record_buckets())
