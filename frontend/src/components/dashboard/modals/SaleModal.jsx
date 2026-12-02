@@ -355,14 +355,19 @@ export default function SaleModal({
       const custName = saleCustomerName.trim() || "Walk-in Client";
       const custPhone = saleCustomerPhone.trim();
       const todayStr = new Date().toISOString().split("T")[0];
-      const orderGroupId = `ORD-${Date.now()}`;
+      const baseTs = Date.now();
+      const orderGroupId = `ORD-${baseTs}`;
+      const combinedTotal = finalItems.reduce((sum, it) => sum + (Number(it.totalAmount) || 0), 0);
 
-      for (const item of finalItems) {
+      for (let idx = 0; idx < finalItems.length; idx++) {
+        const item = finalItems[idx];
+        const uniqueSaleId = `SALE-${baseTs}-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`;
         const itemVatSplit = taxProfile.rraEnabled
           ? computeVatSplit(item.totalAmount, taxProfile.regime, taxProfile.priceMode, "standard")
           : { netAmount: item.totalAmount, vatAmount: 0, totalAmount: item.totalAmount };
 
         const salePayload = {
+          id: uniqueSaleId,
           title: `${item.quantity} ${item.unit} × ${item.productTitle}`,
           subPage: activePage || "All Sales",
           category: custPhone ? `${custName} (${custPhone})` : custName,
@@ -400,11 +405,17 @@ export default function SaleModal({
         };
 
         if (onSaveSale) {
-          await Promise.resolve(onSaveSale(salePayload, item.product));
+          await Promise.resolve(
+            onSaveSale(salePayload, item.product, {
+              keepModalOpen: true,
+              isCartFinal: idx === finalItems.length - 1,
+              cartCount: finalItems.length,
+              combinedTotalRWF: combinedTotal
+            })
+          );
         }
       }
 
-      const combinedTotal = finalItems.reduce((sum, it) => sum + (Number(it.totalAmount) || 0), 0);
       const vatSplit = taxProfile.rraEnabled
         ? computeVatSplit(combinedTotal, taxProfile.regime, taxProfile.priceMode, "standard")
         : { netAmount: combinedTotal, vatAmount: 0, totalAmount: combinedTotal };

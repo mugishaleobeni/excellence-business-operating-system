@@ -2916,7 +2916,7 @@ export default function InteractiveModulePanel({
         activeArchId={activeArchId}
         currentArch={currentArch}
         activePage={activePage}
-        onSaveSale={(salePayload, selectedProd) => {
+        onSaveSale={(salePayload, selectedProd, saleMeta = {}) => {
           const curStock = selectedProd ? (Number(selectedProd.quantity ?? selectedProd.currentStock) || 0) : 0
           const newStock = selectedProd ? Math.max(0, curStock - (Number(salePayload.quantity) || 0)) : 0
           addDemoRecord(activeArchId, "Sales", selectedProd ? { ...salePayload, remainingStockAfterSale: newStock } : salePayload)
@@ -2969,15 +2969,22 @@ export default function InteractiveModulePanel({
               }
             }
           }
-          setModalOpen(false)
+          if (!saleMeta?.keepModalOpen) {
+            setModalOpen(false)
+          }
           setEditRow(null)
-          addToast && addToast({
-            type: "success",
-            title: "Sale Recorded",
-            message: salePayload.updateCatalogPrice
-              ? `Recorded sale of "${salePayload.title}" and updated catalog price to ${formatRWF(salePayload.unitPriceRWF)}.`
-              : `Recorded sale of "${salePayload.title}" for ${formatRWF(salePayload.amountRWF)}.`
-          })
+          if (saleMeta?.isCartFinal !== false) {
+            const isMulti = Number(saleMeta?.cartCount || 1) > 1
+            addToast && addToast({
+              type: "success",
+              title: isMulti ? `Multi-Item Sale Recorded (${saleMeta.cartCount} items)` : "Sale Recorded",
+              message: isMulti
+                ? `Saved ${saleMeta.cartCount} products for ${salePayload.customerName || 'Customer'} (${formatRWF(saleMeta.combinedTotalRWF || salePayload.amountRWF)}).`
+                : salePayload.updateCatalogPrice
+                ? `Recorded sale of "${salePayload.title}" and updated catalog price to ${formatRWF(salePayload.unitPriceRWF)}.`
+                : `Recorded sale of "${salePayload.title}" for ${formatRWF(salePayload.amountRWF)}.`
+            })
+          }
         }}
       />
 
