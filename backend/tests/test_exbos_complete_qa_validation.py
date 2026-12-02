@@ -728,6 +728,43 @@ class TestExbosCompleteQAValidation(unittest.TestCase):
             self.assertEqual(len(ok2.get_json()["data"]["queued"]), 0)
             self.assertEqual(ok2.get_json()["data"]["skippedDuplicates"], 1)
 
+    def test_g4_whatsapp_branch_management_hub_full_flow(self):
+        from app.services.whatsapp_engine import handle_incoming_whatsapp_message
+
+        # Grant Gold plan so WhatsApp POS subscription gate allows testing the Branch Hub
+        self.db.users.update_one({"email": self.owner_email}, {"$set": {"plan": "Gold", "planTier": "Gold"}})
+
+        # Seed a sub-branch so the Owner sees Menu 11 (Branch Management Hub)
+        self.db.branches.insert_one({
+            "id": "br-kigali-ent",
+            "scopeKey": self.owner_email,
+            "name": "kigali enterprise",
+            "location": "Kigali",
+            "isMain": False,
+            "status": "Active",
+            "manager": {"name": "Roger", "phone": "0794800454"},
+            "permissions": {"canAddInventory": True, "canRecordExpenses": True},
+        })
+
+        # 1. Main menu includes 11. Branch Management
+        m0 = handle_incoming_whatsapp_message(self.db, "+250788111222", "0")
+        self.assertIn("*11.*", m0["reply"])
+
+        # 2. Open Branch Hub (11)
+        m11 = handle_incoming_whatsapp_message(self.db, "+250788111222", "11")
+        self.assertEqual(m11["action"], "branch_mgmt_menu")
+
+        # 3. Option 1 (Overview), Option 5 (Managers), Option 2 -> Pick Branch 2 (Inspect)
+        r1 = handle_incoming_whatsapp_message(self.db, "+250788111222", "1")
+        self.assertEqual(r1["action"], "branch_mgmt_overview")
+        r5 = handle_incoming_whatsapp_message(self.db, "+250788111222", "5")
+        self.assertEqual(r5["action"], "branch_mgmt_managers")
+        r2 = handle_incoming_whatsapp_message(self.db, "+250788111222", "2")
+        self.assertEqual(r2["action"], "branch_inspect_pick")
+        r2_pick = handle_incoming_whatsapp_message(self.db, "+250788111222", "2")
+        self.assertEqual(r2_pick["action"], "branch_inspect_done")
+        self.assertIn("kigali enterprise", r2_pick["reply"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

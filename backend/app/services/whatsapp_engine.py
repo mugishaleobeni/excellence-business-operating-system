@@ -1493,7 +1493,7 @@ def handle_incoming_whatsapp_message(
         chosen = all_br[int(clean_text) - 1]
         bid = str(chosen.get("id") or "main")
         bname = str(chosen.get("name") or bid)
-        report_txt = globals()["_build_report_text"](db, scope_key, arch_id, f"{business_name} — {bname}", lang=lang, branch_id=bid, hide_profit=False)
+        report_txt = globals()["_build_report_text"](db, scope_key, arch_id, f"{business_name} — {bname}", branch_id=bid, hide_profit=False)
         set_session("branch_mgmt_menu", {})
         return {
             "reply": report_txt + _t(lang, "\n\nReply *1–5* for Branch Hub or *0* for Main Menu.", "\n\nSubiza *1–5* ku mashami cyangwa *0* ahabanza."),
