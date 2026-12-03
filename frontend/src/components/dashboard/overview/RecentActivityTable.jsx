@@ -1,6 +1,73 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo } from 'react'
 import { Search, Plus } from 'lucide-react'
 import { formatRWF } from '../../../utils/currencyWords'
+
+function parseExecutionTimestamp(raw) {
+  if (!raw) return null
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : { date: raw, hasTime: true }
+  if (typeof raw === 'number') {
+    const d = new Date(raw)
+    return Number.isNaN(d.getTime()) ? null : { date: d, hasTime: true }
+  }
+  const str = String(raw).trim()
+  if (!str) return null
+
+  // Date-only format: YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const [y, m, d] = str.split('-').map(Number)
+    const parsed = new Date(y, m - 1, d)
+    return Number.isNaN(parsed.getTime()) ? null : { date: parsed, hasTime: false }
+  }
+
+  // Legacy UTC string without timezone suffix: "YYYY-MM-DD HH:mm" or "YYYY-MM-DD HH:mm:ss"
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    const isoUtc = `${str.replace(' ', 'T')}Z`
+    const parsed = new Date(isoUtc)
+    return Number.isNaN(parsed.getTime()) ? null : { date: parsed, hasTime: true }
+  }
+
+  const parsed = new Date(str)
+  if (Number.isNaN(parsed.getTime())) return null
+  return { date: parsed, hasTime: true }
+}
+
+function getExecutionDateInfo(row) {
+  // Prefer timezone-aware backend/ISO timestamps first so local date & time are always exact
+  const candidates = [
+    row?.timestamp,
+    row?.created_at,
+    row?.createdAt,
+    row?.updated_at,
+    row?.updatedAt,
+    row?.date
+  ]
+  for (const candidate of candidates) {
+    const info = parseExecutionTimestamp(candidate)
+    if (info) return info
+  }
+  return null
+}
+
+function formatExecutionDateTime(row) {
+  const info = getExecutionDateInfo(row)
+  if (!info) return '—'
+  const { date, hasTime } = info
+  try {
+    const datePart = date.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    })
+    if (!hasTime) return datePart
+    const timePart = date.toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+    return `${datePart}, ${timePart}`
+  } catch {
+    return date.toISOString().slice(0, 16).replace('T', ' ')
+  }
+}
 
 export default function RecentActivityTable({
   archTransactions = [],
@@ -10,15 +77,25 @@ export default function RecentActivityTable({
   const [activeTab, setActiveTab] = useState('workflows')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const filteredTransactions = archTransactions.filter((tx) => {
-    if (!searchQuery.trim()) return true
-    const q = searchQuery.toLowerCase()
-    return (
-      (tx.title && String(tx.title).toLowerCase().includes(q)) ||
-      (tx.category && String(tx.category?.name || tx.category).toLowerCase().includes(q)) ||
-      (tx.account && String(tx.account).toLowerCase().includes(q))
-    )
-  })
+  const filteredTransactions = useMemo(() => {
+    const list = (Array.isArray(archTransactions) ? archTransactions : []).filter((tx) => {
+      if (!searchQuery.trim()) return true
+      const q = searchQuery.toLowerCase()
+      const formattedDt = formatExecutionDateTime(tx).toLowerCase()
+      return (
+        (tx.title && String(tx.title).toLowerCase().includes(q)) ||
+        (tx.category && String(tx.category?.name || tx.category).toLowerCase().includes(q)) ||
+        (tx.account && String(tx.account).toLowerCase().includes(q)) ||
+        formattedDt.includes(q)
+      )
+    })
+
+    return [...list].sort((a, b) => {
+      const ta = getExecutionDateInfo(a)?.date?.getTime() || 0
+      const tb = getExecutionDateInfo(b)?.date?.getTime() || 0
+      return tb - ta
+    })
+  }, [archTransactions, searchQuery])
 
   return (
     <div className="exbos-glass-card p-3 sm:p-6 space-y-3.5 sm:space-y-5 overflow-hidden">
@@ -95,47 +172,56 @@ export default function RecentActivityTable({
             </p>
           </div>
         ) : (
-          filteredTransactions.slice(0, 6).map((row, idx) => (
-            <div
-              key={row.id || idx}
-              className="p-2.5 sm:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between gap-2 sm:gap-4 transition-all min-w-0 overflow-hidden"
-            >
-              <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
-                <div
-                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-[11px] sm:text-xs shrink-0 ${
-                    row.type === 'in'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-rose-500/20 text-rose-300'
-                  }`}
-                >
-                  0{idx + 1}
+          filteredTransactions.slice(0, 6).map((row, idx) => {
+            const isInflow = row.type === 'in' || row.type === 'INFLOW'
+            const categoryLabel =
+              (typeof row.category === 'object' ? row.category?.name : row.category) ||
+              row.sourceModule ||
+              'Transaction'
+            const accountLabel = row.account || row.paymentMethod || 'Cash'
+            const dateTimeLabel = formatExecutionDateTime(row)
+
+            return (
+              <div
+                key={row.id || idx}
+                className="p-2.5 sm:p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between gap-2 sm:gap-4 transition-all min-w-0 overflow-hidden"
+              >
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+                  <div
+                    className={`w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-[11px] sm:text-xs shrink-0 ${
+                      isInflow
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-rose-500/20 text-rose-300'
+                    }`}
+                  >
+                    0{idx + 1}
+                  </div>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <strong className="block text-xs sm:text-sm font-semibold text-white truncate">
+                      {row.title}
+                    </strong>
+                    <span className="text-[10px] sm:text-xs text-slate-400 block truncate">
+                      {dateTimeLabel} · {categoryLabel} · via {accountLabel}
+                    </span>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <strong className="block text-xs sm:text-sm font-semibold text-white truncate">
-                    {row.title}
-                  </strong>
-                  <span className="text-[10px] sm:text-xs text-slate-400 block truncate">
-                    {row.createdAt || 'Just now'} · {row.category} · via{' '}
-                    {row.account}
+
+                <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-3 shrink-0 text-right">
+                  <span
+                    className={`font-orbitron text-xs sm:text-sm font-bold whitespace-nowrap ${
+                      isInflow ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {isInflow ? '+' : '-'}
+                    {formatRWF(row.amountRWF, hideFinancials)}
+                  </span>
+                  <span className="px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/10 border border-white/15 text-[9px] sm:text-xs text-[#9EDCFF] font-medium shrink-0 whitespace-nowrap inline-flex items-center justify-center">
+                    {row.status || 'Posted'}
                   </span>
                 </div>
               </div>
-
-              <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-3 shrink-0 text-right">
-                <span
-                  className={`font-orbitron text-xs sm:text-sm font-bold whitespace-nowrap ${
-                    row.type === 'in' ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {row.type === 'in' ? '+' : '-'}
-                  {formatRWF(row.amountRWF, hideFinancials)}
-                </span>
-                <span className="px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/10 border border-white/15 text-[9px] sm:text-xs text-[#9EDCFF] font-medium shrink-0 whitespace-nowrap inline-flex items-center justify-center">
-                  {row.status || 'Posted'}
-                </span>
-              </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
     </div>

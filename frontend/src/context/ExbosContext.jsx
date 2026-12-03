@@ -3415,6 +3415,7 @@ export function ExbosProvider({ children }) {
       tx = arg1
     }
     isHydratedRef.current = true
+    const nowIso = new Date().toISOString()
     const record = {
       id: tx.id || `TX-${Math.floor(1000 + Math.random() * 9000)}`,
       architectureId: tx.architectureId || user?.architectureId || 'buy-and-sell',
@@ -3427,7 +3428,8 @@ export function ExbosProvider({ children }) {
       amountRWF: Number(tx.amountRWF ?? tx.amount ?? 0),
       account: tx.account || tx.channel || 'Cash in Hand (Main Till)',
       paymentMethod: tx.paymentMethod || tx.account || tx.channel || 'Cash in Hand (Main Till)',
-      createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      timestamp: tx.timestamp || nowIso,
+      createdAt: tx.createdAt || nowIso,
       source: tx.source || 'Dashboard',
       createdBy: user ? `${user.name} (${user.role})` : 'Business Owner',
       lastModifiedAt: null,
