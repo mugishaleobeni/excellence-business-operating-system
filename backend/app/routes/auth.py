@@ -422,11 +422,12 @@ def register_business(validated_data: RegisterBusinessSchema):
         "phone": validated_data.phone,
         "architecture": validated_data.architectureId,
         "architectureId": validated_data.architectureId,
-        "plan": validated_data.planTier,
-        "billingType": billing_type,
-        "mrrRWF": float(mrr_rwf) if is_paid_plan else 0.0,
-        "monthlySpendRWF": float(mrr_rwf) if is_paid_plan else 0.0,
-        "status": "Active",
+        "plan": "Free" if is_paid_plan else validated_data.planTier,
+        "pendingPlanTier": validated_data.planTier if is_paid_plan else "",
+        "billingType": "free" if is_paid_plan else billing_type,
+        "mrrRWF": 0.0,
+        "monthlySpendRWF": 0.0,
+        "status": "PendingApproval" if is_paid_plan else "Active",
         "branches": 1,
         "location": f"{validated_data.country}, {validated_data.location}".strip(", "),
         "joinedAt": now_iso[:10],
@@ -534,16 +535,63 @@ def register_business(validated_data: RegisterBusinessSchema):
                 )
                 from app.utils.entitlements import get_all_plan_limits, get_plan_limits
 
-                plan_limits = get_plan_limits(validated_data.planTier, db=db)
+                active_plan_key = str(user_doc.get("plan") or "Free")
+                is_pending_approval = str(user_doc.get("subscriptionStatus") or "") == "PendingApproval"
+                requested_plan_display = str(validated_data.planTier or "Paid")
+                plan_limits = get_plan_limits(active_plan_key, db=db)
                 all_plans = get_all_plan_limits(db=db)
-                wa_allowed = bool(plan_limits.get("allowWhatsappAutomation", False))
-                plan_display = str(plan_limits.get("name") or validated_data.planTier or "Forever Free")
+                wa_allowed = (not is_pending_approval) and bool(plan_limits.get("allowWhatsappAutomation", False))
+                plan_display = str(plan_limits.get("name") or active_plan_key or "Forever Free")
                 bronze_price = int((all_plans.get("bronze") or {}).get("priceRWF") or 10000)
                 user_lang = str(validated_data.language or "en").strip().lower()
                 is_rw = user_lang in ("rw", "kin", "kinyarwanda")
                 frontend_url = _resolve_frontend_origin()
 
-                if wa_allowed:
+                if is_pending_approval:
+                    if is_rw:
+                        welcome_msg = (
+                            f"*MURAKAZA NEZA KURI EXCELLENCE BOS (ExBOS)*\n"
+                            f"Muraho *{validated_data.fullName}*,\n\n"
+                            f"Ubucuruzi bwawe *{validated_data.businessName}* bwanditswe neza.\n"
+                            f"Gahunda wasabye: *{requested_plan_display}* (*Itegereje kwemezwa*)\n"
+                            f"Injira kuri dashboard yawe hano: {frontend_url}/login\n\n"
+                            "--------------------------------\n"
+                            "*KUGENZURA UBWISHYU:*\n"
+                            "Icyemezo cy'ubwishyu bwawe cyakiriwe na Super Admin.\n"
+                            f"Ukimara kwemezwa, uzahita ubona ubutumwa hano kuri WhatsApp bukumyesha ko *{requested_plan_display}* n'uburyo bwa *WhatsApp Business POS* bifunguwe."
+                        )
+                    else:
+                        welcome_msg = (
+                            f"*WELCOME TO EXCELLENCE BOS (ExBOS)*\n"
+                            f"Hello *{validated_data.fullName}*,\n\n"
+                            f"Your business *{validated_data.businessName}* has been registered successfully.\n"
+                            f"Requested Plan: *{requested_plan_display}* (*Pending Payment Verification*)\n"
+                            f"Sign in to your ExBOS Dashboard here: {frontend_url}/login\n\n"
+                            "--------------------------------\n"
+                            "*PAYMENT VERIFICATION IN PROGRESS:*\n"
+                            "Your payment proof has been received by our billing team.\n"
+                            f"As soon as Super Admin approves your payment, you will receive an instant WhatsApp confirmation unlocking your *{requested_plan_display}* plan and interactive *WhatsApp Business POS* menu."
+                        )
+                    try:
+                        from app.services.whatsapp_client import notify_registered_whatsapp_recipients
+
+                        notify_registered_whatsapp_recipients(
+                            db,
+                            alert_type="paymentProofSubmitted",
+                            message_text=(
+                                "*EXCELLENCE BOS — New Paid Web Registration*\n"
+                                f"Business: *{validated_data.businessName}*\n"
+                                f"Owner: *{validated_data.fullName}* ({email_lower})\n"
+                                f"Phone: *{norm_phone}*\n"
+                                f"Requested Plan: *{requested_plan_display}* ({float(mrr_rwf):,.0f} RWF)\n"
+                                "Review & approve in Super Admin -> Subscriptions & Billing."
+                            ),
+                            scope_key=email_lower,
+                            target_roles=["super_admin"],
+                        )
+                    except Exception:
+                        pass
+                elif wa_allowed:
                     intro = (
                         f"Murakaza neza kuri *ExBOS*, {validated_data.fullName}!\n"
                         f"Ubucuruzi bwawe *{validated_data.businessName}* bwanditswe neza kuri gahunda ya *{plan_display}*.\n\n"

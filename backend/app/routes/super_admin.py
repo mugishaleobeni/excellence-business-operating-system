@@ -1654,6 +1654,48 @@ def review_upgrade_request(req_id: str):
                 }
             },
         )
+        db.users.update_one(
+            {"email": target_email},
+            {"$set": {"pendingPlanTier": "", "subscriptionStatus": "Active", "updated_at": now_iso}},
+        )
+        db.businesses.update_one(
+            {"email": target_email},
+            {"$set": {"pendingPlanTier": "", "status": "Active", "updated_at": now_iso}},
+        )
+        try:
+            owner_doc = db.users.find_one({"email": target_email}, {"_id": 0}) or {}
+            owner_phone = str(owner_doc.get("phone") or req_doc.get("payerPhone") or "").strip()
+            if owner_phone:
+                from app.services.whatsapp_client import send_whatsapp_message
+
+                o_lang = str(owner_doc.get("whatsappLanguage") or owner_doc.get("language") or "en").lower()
+                is_rw = o_lang in ("rw", "kin", "kinyarwanda")
+                reason_txt = note or "Payment reference could not be verified."
+                rej_msg = (
+                    (
+                        f"*EXCELLENCE BOS — UBWISHYU NTIBWEMEJWE*\n"
+                        f"Ubucuruzi: *{owner_doc.get('businessName') or req_doc.get('businessName') or 'ExBOS'}*\n"
+                        f"Gahunda yasabwe: *{requested_plan}*\n"
+                        f"Impamvu: {reason_txt}\n\n"
+                        "Subira muri ExBOS Dashboard -> Settings -> Subscription & Billing wohereze icyemezo cy'ubwishyu gishya."
+                    )
+                    if is_rw
+                    else (
+                        f"*EXCELLENCE BOS — PAYMENT VERIFICATION UPDATE*\n"
+                        f"Business: *{owner_doc.get('businessName') or req_doc.get('businessName') or 'ExBOS'}*\n"
+                        f"Requested Plan: *{requested_plan}*\n"
+                        f"Reason: {reason_txt}\n\n"
+                        "Please resubmit a clear payment screenshot or SMS reference in ExBOS Dashboard -> Settings -> Subscription & Billing."
+                    )
+                )
+                send_whatsapp_message(
+                    owner_phone,
+                    rej_msg,
+                    db=db,
+                    metadata={"type": "subscription_rejected", "userEmail": target_email, "requestId": req_id},
+                )
+        except Exception:
+            pass
         _record_audit_log(
             db=db,
             actor_email=g.super_admin_email,
@@ -1671,6 +1713,7 @@ def review_upgrade_request(req_id: str):
     user_updates = {
         "plan": requested_plan,
         "planTier": requested_plan,
+        "pendingPlanTier": "",
         "billingType": "Paid",
         "subscriptionStatus": "Active",
         "paidAt": req_doc.get("paidAt") or req_doc.get("createdAt") or now_iso,
@@ -1701,6 +1744,7 @@ def review_upgrade_request(req_id: str):
         {
             "$set": {
                 "plan": requested_plan,
+                "pendingPlanTier": "",
                 "billingType": "Paid",
                 "status": "Active",
                 "mrrRWF": amount_rwf,
@@ -1736,6 +1780,42 @@ def review_upgrade_request(req_id: str):
         },
         reason=note or f"Verified {req_doc.get('paymentMethod')} ref {req_doc.get('paymentReference')}",
     )
+
+    try:
+        owner_doc = db.users.find_one({"email": target_email}, {"_id": 0}) or {}
+        owner_phone = str(owner_doc.get("phone") or req_doc.get("payerPhone") or "").strip()
+        if owner_phone:
+            from app.services.whatsapp_client import build_welcome_message, send_whatsapp_message
+
+            o_lang_raw = str(owner_doc.get("whatsappLanguage") or owner_doc.get("language") or "en").lower()
+            o_lang = "rw" if o_lang_raw in ("rw", "kin", "kinyarwanda") else "en"
+            biz_name = str(owner_doc.get("businessName") or req_doc.get("businessName") or "ExBOS Business")
+            arch_id = str(owner_doc.get("architectureId") or "buy-and-sell")
+            official_num = os.getenv("WHATSAPP_OFFICIAL_NUMBER", "+250 792 946 680")
+            has_br = db.branches.count_documents({"scopeKey": target_email, "id": {"$ne": "main"}}) > 0
+            intro = (
+                (
+                    f"*GAHUNDA YA {requested_plan.upper()} YAFUNGUWE!*\n"
+                    f"Ubucuruzi: *{biz_name}*\n"
+                    f"Izarangira: *{expiry_date}*\n\n"
+                    "WhatsApp Business POS yawe irakora ubu!\n\n"
+                )
+                if o_lang == "rw"
+                else (
+                    f"*{requested_plan.upper()} PLAN ACTIVATED!*\n"
+                    f"Business: *{biz_name}*\n"
+                    f"Valid Until: *{expiry_date}*\n\n"
+                    "Your WhatsApp Business POS is now unlocked and ready!\n\n"
+                )
+            )
+            send_whatsapp_message(
+                owner_phone,
+                intro + build_welcome_message(biz_name, arch_id, official_num, lang=o_lang, has_branches=has_br),
+                db=db,
+                metadata={"type": "subscription_approved", "userEmail": target_email, "plan": requested_plan},
+            )
+    except Exception:
+        pass
 
     try:
         send_gmail_email(
@@ -1847,6 +1927,12 @@ def update_editable_plan_limits(plan_key: str):
 
     current_tier.update(updated_fields)
     all_limits[norm_key] = current_tier
+
+    from app.utils.entitlements import validate_monotonic_plan_prices
+    ok_prices, price_err = validate_monotonic_plan_prices(all_limits)
+    if not ok_prices:
+        return error_response(price_err, status_code=400)
+
     now_iso = datetime.now(timezone.utc).isoformat()
 
     db.platform_config.update_one(

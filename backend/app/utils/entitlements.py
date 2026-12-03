@@ -157,6 +157,26 @@ def invalidate_plan_limits_cache() -> None:
     _LIMITS_CACHE["ts"] = 0.0
 
 
+def validate_monotonic_plan_prices(all_limits: dict[str, dict]) -> tuple[bool, str]:
+    """Ensure paid plan monthly prices are strictly non-decreasing: 0 <= Bronze <= Silver <= Gold."""
+    def _p(key: str) -> float:
+        try:
+            return float((all_limits.get(key) or {}).get("priceRWF") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    bronze_p = _p("bronze")
+    silver_p = _p("silver")
+    gold_p = _p("gold")
+    if bronze_p < 0 or silver_p < 0 or gold_p < 0:
+        return False, "Plan prices cannot be negative."
+    if bronze_p > silver_p:
+        return False, f"Bronze price ({bronze_p:,.0f} RWF) cannot exceed Silver price ({silver_p:,.0f} RWF)."
+    if silver_p > gold_p:
+        return False, f"Silver price ({silver_p:,.0f} RWF) cannot exceed Gold price ({gold_p:,.0f} RWF)."
+    return True, ""
+
+
 def get_all_plan_limits(db=None) -> dict[str, dict]:
     """
     Load live Super-Admin-configurable plan limits from MongoDB platform_config
@@ -179,6 +199,12 @@ def get_all_plan_limits(db=None) -> dict[str, dict]:
                 merged[norm] = {**merged[norm], **overrides}
     except Exception:
         pass
+
+    # Guard against inverted live pricing in platform_config (e.g. Silver > Gold)
+    ok_prices, _ = validate_monotonic_plan_prices(merged)
+    if not ok_prices:
+        for tier_key in ("free", "bronze", "silver", "gold"):
+            merged[tier_key]["priceRWF"] = DEFAULT_PLAN_LIMITS[tier_key]["priceRWF"]
 
     _LIMITS_CACHE["data"] = {k: dict(v) for k, v in merged.items()}
     _LIMITS_CACHE["ts"] = now

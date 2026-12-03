@@ -985,26 +985,57 @@ def handle_incoming_whatsapp_message(
     clean_text = (text or "").strip()
     upper_text = clean_text.upper()
 
-    # Resolve business user by phone if not already supplied (fast indexed lookup first, then suffix regex)
+    # Resolve business user by phone deterministically (prefer Active paid -> Active PendingApproval -> Active recent)
     if user_doc is None and normalized_phone:
         bare_digits = normalized_phone.lstrip("+")
-        user_doc = db.users.find_one(
-            {"phone": {"$in": [normalized_phone, bare_digits, f"+{bare_digits}"]}},
-            {"_id": 0, "password_hash": 0},
+        exact_candidates = list(
+            db.users.find(
+                {"phone": {"$in": [normalized_phone, bare_digits, f"+{bare_digits}"]}},
+                {"_id": 0, "password_hash": 0},
+            )
         )
-        if user_doc is None:
+        if not exact_candidates:
             tail9 = bare_digits[-9:] if len(bare_digits) >= 9 else bare_digits
-            # Match formatted phones like "+250 788 123 456" via lightweight regex before full scan
             tail_pattern = r"\D*".join(list(tail9)) if tail9 else ""
-            candidates = (
+            raw_candidates = (
                 db.users.find({"phone": {"$regex": tail_pattern}}, {"_id": 0, "password_hash": 0})
                 if tail_pattern
                 else db.users.find({}, {"_id": 0, "password_hash": 0})
             )
-            for u in candidates:
+            for u in raw_candidates:
                 if normalize_phone(u.get("phone", "")) == normalized_phone:
-                    user_doc = u
-                    break
+                    exact_candidates.append(u)
+
+        if not exact_candidates:
+            for u in db.users.find({}, {"_id": 0, "password_hash": 0}):
+                if normalize_phone(u.get("phone", "")) == normalized_phone:
+                    exact_candidates.append(u)
+
+        if not exact_candidates and getattr(db, "integrations", None) is not None:
+            integ_doc = db.integrations.find_one(
+                {"whatsapp.linkedBusinessPhone": normalized_phone},
+                {"_id": 0, "userEmail": 1},
+            )
+            if integ_doc and integ_doc.get("userEmail"):
+                linked_u = db.users.find_one(
+                    {"email": str(integ_doc["userEmail"]).strip().lower()},
+                    {"_id": 0, "password_hash": 0},
+                )
+                if linked_u:
+                    exact_candidates.append(linked_u)
+
+        if exact_candidates:
+            def _user_priority(u: dict[str, Any]) -> tuple:
+                acct = str(u.get("accountStatus") or "Active").strip().lower()
+                is_active = 1 if acct not in ("suspended", "deactivated", "deleted") else 0
+                plan_str = str(u.get("plan") or u.get("planTier") or "free").strip().lower()
+                is_paid = 1 if plan_str not in ("", "free", "forever free") else 0
+                is_pending = 1 if str(u.get("subscriptionStatus") or "") == "PendingApproval" else 0
+                upd = str(u.get("updated_at") or u.get("created_at") or "")
+                return (is_active, is_paid, is_pending, upd)
+
+            exact_candidates.sort(key=_user_priority, reverse=True)
+            user_doc = exact_candidates[0]
 
     # If not matched directly on db.users, check if phone is registered as a Super Admin recipient
     if user_doc is None and normalized_phone:
@@ -1045,15 +1076,15 @@ def handle_incoming_whatsapp_message(
     acct_status = str(user_doc.get("accountStatus") or "Active").strip().lower()
     if not is_sa and acct_status in ("suspended", "deactivated", "deleted"):
         db.whatsapp_sessions.delete_one({"phone": normalized_phone})
-        if lang == "rw":
-            return (
-                "Konti yawe ya ExBOS yahagaritswe n'umuyobozi w'ubucuruzi. "
-                "Ntushobora gukoresha WhatsApp POS. Vugana na nyiri ubucuruzi kugira ngo yongere gufungurwa."
-            )
-        return (
-            "Your ExBOS access has been deactivated by the Business Owner. "
-            "WhatsApp POS operations are disabled for this account. Please contact your Business Owner."
-        )
+        return {
+            "reply": _t(
+                lang,
+                "Your ExBOS access has been deactivated by the Business Owner. WhatsApp POS operations are disabled for this account. Please contact your Business Owner.",
+                "Konti yawe ya ExBOS yahagaritswe n'umuyobozi w'ubucuruzi. Ntushobora gukoresha WhatsApp POS. Vugana na nyiri ubucuruzi kugira ngo yongere gufungurwa.",
+            ),
+            "action": "account_deactivated",
+            "language": lang,
+        }
 
     # Live Subscription Entitlement Check for WhatsApp Business POS Chat
     # (Super Admins always bypass; Branch Managers inherit their Business Owner's active subscription)
@@ -1084,6 +1115,63 @@ def handle_incoming_whatsapp_message(
                 lang = new_lang
 
             db.whatsapp_sessions.delete_one({"phone": normalized_phone})
+
+            # Check if owner has a paid upgrade/registration pending Super Admin verification
+            owner_email_check = str(owner_sub_doc.get("email") or scope_key or "").strip().lower()
+            sub_req_col = getattr(db, "subscription_requests", None)
+            pending_req = (
+                sub_req_col.find_one(
+                    {"email": owner_email_check, "status": "pending"},
+                    {"_id": 0},
+                    sort=[("createdAt", -1)],
+                )
+                if owner_email_check and sub_req_col is not None
+                else None
+            )
+            pending_plan_name = str(
+                (pending_req or {}).get("requestedPlan")
+                or owner_sub_doc.get("pendingPlanTier")
+                or ""
+            ).strip()
+            is_pending_sub = bool(pending_req) or (
+                str(owner_sub_doc.get("subscriptionStatus") or "") == "PendingApproval" and bool(pending_plan_name)
+            )
+            if is_pending_sub:
+                ref_display = str(
+                    (pending_req or {}).get("paymentReference")
+                    or owner_sub_doc.get("paymentReference")
+                    or "Submitted"
+                ).strip()
+                return {
+                    "reply": _t(
+                        lang,
+                        (
+                            "*WHATSAPP BUSINESS POS — PAYMENT VERIFICATION PENDING*\n"
+                            f"Business: *{business_name}*\n"
+                            f"Requested Plan: *{pending_plan_name or 'Paid Plan'}* (*Pending Super Admin Approval*)\n"
+                            f"Payment Ref: *{ref_display}*\n"
+                            "--------------------------------\n"
+                            "Your payment proof is currently being verified by our billing team.\n"
+                            "You do *not* need to pay or upgrade again. As soon as your payment is approved, you will receive an instant WhatsApp confirmation and your full WhatsApp Business POS menu will unlock automatically.\n\n"
+                            "Reply *RW* for Kinyarwanda."
+                        ),
+                        (
+                            "*WHATSAPP BUSINESS POS — UBWISHYU BUTEGEREJE KWEMEZWA*\n"
+                            f"Ubucuruzi: *{business_name}*\n"
+                            f"Gahunda Wasabye: *{pending_plan_name or 'Ifatabuguzi'}* (*Itegereje Kwemezwa na Super Admin*)\n"
+                            f"Nimero y'Ubwishyu: *{ref_display}*\n"
+                            "--------------------------------\n"
+                            "Icyemezo cy'ubwishyu bwawe kiri kugenzurwa na Super Admin.\n"
+                            "Ntukeneye kongera kwishyura. Ubwishyu bukimara kwemezwa, uzahita ubona ubutumwa hano kuri WhatsApp bufungura *WhatsApp Business POS* ako kanya.\n\n"
+                            "Subiza *EN* usome mu Cyongereza."
+                        ),
+                    ),
+                    "action": "subscription_pending_approval",
+                    "effectivePlan": eff_plan,
+                    "pendingPlan": pending_plan_name,
+                    "language": lang,
+                }
+
             all_plans = get_all_plan_limits(db=db)
             bronze_p = int((all_plans.get("bronze") or {}).get("priceRWF") or 10000)
             silver_p = int((all_plans.get("silver") or {}).get("priceRWF") or 20000)
@@ -1208,6 +1296,17 @@ def handle_incoming_whatsapp_message(
         return clean_l
 
     session = db.whatsapp_sessions.find_one({"phone": normalized_phone}, {"_id": 0}) or {}
+    # Expire stale guided sessions after 30 minutes of inactivity so old steps never hijack new commands
+    if session.get("step") and session.get("updated_at"):
+        try:
+            last_upd = datetime.fromisoformat(str(session["updated_at"]).replace("Z", "+00:00"))
+            if last_upd.tzinfo is None:
+                last_upd = last_upd.replace(tzinfo=timezone.utc)
+            if (datetime.now(timezone.utc) - last_upd).total_seconds() > 1800:
+                db.whatsapp_sessions.delete_one({"phone": normalized_phone})
+                session = {}
+        except Exception:
+            pass
     current_step = session.get("step")
     step_data = dict(session.get("data") or {})
 
@@ -1313,19 +1412,20 @@ def handle_incoming_whatsapp_message(
 
     # Frozen Branch Guard: block any write commands/confirmations while branch is frozen by owner
     if branch_frozen and (
-        upper_text in ("2", "3", "4", "8", "EDIT PRODUCT", "DELETE PRODUCT")
-        or upper_text.startswith(("SALE ", "PURCHASE ", "EXPENSE ", "ADD PRODUCT "))
+        upper_text in ("2", "3", "4", "7", "8", "EDIT PRODUCT", "DELETE PRODUCT")
+        or upper_text.startswith(("SALE ", "PURCHASE ", "EXPENSE ", "ADD PRODUCT ", "VERIFY ", "REMIND "))
         or current_step in (
             "confirm_sale", "confirm_purchase", "confirm_expense",
             "confirm_product", "confirm_product_edit", "confirm_product_delete",
+            "confirm_verify_payment", "confirm_reminder", "catalog_product_action",
         )
     ):
         set_session(None)
         return {
             "reply": _t(
                 lang,
-                "This branch is currently *FROZEN* by the Business Owner. Recording, editing, or deleting items is temporarily disabled.",
-                "Iri shami rirafunzwe by'agateganyo (*FROZEN*) na nyir'ubucuruzi. Kwandika, guhindura cyangwa gusiba byahagaritswe.",
+                "This branch is currently *FROZEN* by the Business Owner. Recording, editing, verifying payments, or deleting items is temporarily disabled.",
+                "Iri shami rirafunzwe by'agateganyo (*FROZEN*) na nyir'ubucuruzi. Kwandika, guhindura, kwemeza ubwishyu cyangwa gusiba byahagaritswe.",
             ),
             "action": "branch_frozen",
         }
@@ -1508,6 +1608,34 @@ def handle_incoming_whatsapp_message(
         bname = str(chosen.get("name") or bid)
         cur_status = str(chosen.get("status") or "Active")
         next_status = "Active" if cur_status.lower() == "frozen" else "Frozen"
+        set_session("branch_freeze_confirm", {"branchId": bid, "branchName": bname, "nextStatus": next_status})
+        return {
+            "reply": _format_verification_card(
+                "CONFIRM BRANCH STATUS CHANGE",
+                [
+                    (_t(lang, "Branch", "Ishami"), bname),
+                    (_t(lang, "Current Status", "Imiterere Iriho"), cur_status),
+                    (_t(lang, "New Status", "Imiterere Mishya"), next_status),
+                ],
+                lang=lang,
+                title_rw="KWEMEZA GUHINDURA IMITERERE Y'ISHAMI",
+            ),
+            "action": "branch_freeze_confirm",
+        }
+
+    if current_step == "branch_freeze_confirm":
+        if upper_text not in CONFIRM_WORDS:
+            return {
+                "reply": _t(
+                    lang,
+                    "Please reply *YES* to confirm this branch status change, or *NO* (or *0*) to cancel.",
+                    "Subiza *YEGO* wemeze guhindura imiterere y'ishami, cyangwa *OYA* (cyangwa *0*) uhagarike.",
+                ),
+                "action": "branch_freeze_confirm_retry",
+            }
+        bid = str(step_data.get("branchId") or "")
+        bname = str(step_data.get("branchName") or bid)
+        next_status = str(step_data.get("nextStatus") or "Frozen")
         db.branches.update_one(
             {"scopeKey": scope_key, "id": bid},
             {"$set": {"status": next_status, "updatedAt": datetime.now(timezone.utc).isoformat()}},
@@ -2071,6 +2199,66 @@ def handle_incoming_whatsapp_message(
         }
 
     # --- E2. GUIDED UNPAID CUSTOMER REMINDER FLOW (ASK PHONE IF MISSING + VERIFY BEFORE SEND) ---
+    if current_step == "verify_pick_customer":
+        customers = step_data.get("customers") or []
+        if clean_text.isdigit() and 1 <= int(clean_text) <= len(customers):
+            chosen = customers[int(clean_text) - 1]
+            c_name = str(chosen.get("customerName") or "").strip()
+            c_owed = float(chosen.get("remainingAmountRWF") or 0)
+            set_session("confirm_verify_payment", {"customerName": c_name, "remainingAmountRWF": c_owed})
+            return {
+                "reply": _format_verification_card(
+                    "VERIFY CUSTOMER PAYMENT",
+                    [
+                        (_t(lang, "Customer", "Umukiriya"), c_name),
+                        (_t(lang, "Amount to Mark Paid", "Amafaranga Yishyuwe"), _fmt_rwf(c_owed)),
+                    ],
+                    lang=lang,
+                    title_rw="KWEMEZA UBWISHYU BW'UMUKIRIYA",
+                ),
+                "action": "confirm_verify_payment",
+            }
+        return {
+            "reply": _t(
+                lang,
+                f"Please reply with a number between *1* and *{len(customers)}*, type `VERIFY <Customer Name>`, or reply *0* for Main Menu.",
+                f"Subiza umubare hagati ya *1* na *{len(customers)}*, cyangwa *0* usubire ahabanza.",
+            ),
+            "action": "verify_pick_customer_retry",
+        }
+
+    if current_step == "confirm_verify_payment":
+        if upper_text not in CONFIRM_WORDS:
+            return {
+                "reply": _t(
+                    lang,
+                    "Please reply *YES* to confirm payment received, or *NO* (or *0*) to cancel.",
+                    "Subiza *YEGO* wemeze ubwishyu, cyangwa *OYA* (cyangwa *0*) uhagarike.",
+                ),
+                "action": "confirm_verify_payment_retry",
+            }
+        c_name = str(step_data.get("customerName") or "").strip()
+        set_session(None)
+        res = verify_customer_payment(db, scope_key, arch_id, c_name, source="WhatsApp")
+        if not res.get("ok"):
+            return {
+                "reply": _t(
+                    lang,
+                    f"Could not find an unpaid balance for *{c_name}*. Reply *0* for Main Menu.",
+                    f"Nta deni ryabonetse kuri *{c_name}*. Subiza *0* usubire ahabanza.",
+                ),
+                "action": "verify_failed",
+            }
+        return {
+            "reply": _t(
+                lang,
+                f"*Payment Verified!*\nCustomer: *{c_name}*\nAmount Settled: *{_fmt_rwf(res.get('paidNowRWF', 0))}*\n\nReply *0* for Main Menu.",
+                f"*Ubwishyu Bwemejwe!*\nUmukiriya: *{c_name}*\nAmafaranga Yishyuwe: *{_fmt_rwf(res.get('paidNowRWF', 0))}*\n\nSubiza *0* usubire ahabanza.",
+            ),
+            "action": "payment_verified",
+            "result": res,
+        }
+
     if current_step == "unpaid_pick_customer":
         if not upper_text.startswith(("REMIND", "VERIFY", "SALE ", "PURCHASE ", "EXPENSE ", "ADD PRODUCT ")):
             unpaid = get_unpaid_customers_summary(db, scope_key, arch_id)
@@ -2420,6 +2608,17 @@ def handle_incoming_whatsapp_message(
         amt = _parse_positive_number(clean_text)
         if amt is None:
             return {"reply": _t(lang, "Please enter a valid expense amount in RWF (e.g. *15000*).", "Andika amafaranga nyayo mu RWF (urugero: *15000*)."), "action": "expense_amt_invalid"}
+        if is_branch_manager:
+            max_exp_limit = float(branch_perms.get("maxExpenseLimitRWF") or 0)
+            if max_exp_limit > 0 and amt > max_exp_limit:
+                return {
+                    "reply": _t(
+                        lang,
+                        f"Expense amount *{_fmt_rwf(amt)}* exceeds your branch limit of *{_fmt_rwf(max_exp_limit)}*. Enter a smaller amount or contact Main HQ.",
+                        f"Amafaranga *{_fmt_rwf(amt)}* arenze urugero rw'ishami ryawe (*{_fmt_rwf(max_exp_limit)}*). Andika amafaranga make cyangwa uvugane na Main HQ.",
+                    ),
+                    "action": "permission_denied_expense_limit",
+                }
         step_data["amountRWF"] = amt
         set_session("confirm_expense", step_data)
         return {
@@ -2672,7 +2871,12 @@ def handle_incoming_whatsapp_message(
             "quantity": float(chosen.get("quantity") if chosen.get("quantity") is not None else chosen.get("currentStock") or 0),
         }
         if step_data.get("intent") == "delete":
-            if is_branch_manager and branch_perms.get("canDeleteProducts") is False:
+            can_del = bool(
+                branch_perms.get("canDeleteRecords")
+                if "canDeleteRecords" in branch_perms
+                else branch_perms.get("canDeleteProducts", False)
+            )
+            if is_branch_manager and not can_del:
                 set_session(None)
                 return {
                     "reply": _t(
@@ -2701,7 +2905,13 @@ def handle_incoming_whatsapp_message(
         return {"reply": _product_manage_menu(pdata), "action": "catalog_product_action"}
 
     if current_step == "catalog_product_action":
-        if clean_text in ("1", "3", "4") and is_branch_manager and branch_perms.get("canEditProducts") is False:
+        can_delete_prod = bool(
+            branch_perms.get("canDeleteRecords")
+            if "canDeleteRecords" in branch_perms
+            else branch_perms.get("canDeleteProducts", False)
+        )
+        can_edit_prod = bool(branch_perms.get("canEditProducts", False))
+        if clean_text in ("1", "3", "4") and is_branch_manager and not can_edit_prod:
             set_session(None)
             return {
                 "reply": _t(
@@ -2711,7 +2921,7 @@ def handle_incoming_whatsapp_message(
                 ),
                 "action": "permission_denied_edit_product",
             }
-        if clean_text == "2" and is_branch_manager and branch_perms.get("canEditPrices") is False:
+        if clean_text == "2" and is_branch_manager and not bool(branch_perms.get("canEditPrices", False)):
             set_session(None)
             return {
                 "reply": _t(
@@ -2721,7 +2931,7 @@ def handle_incoming_whatsapp_message(
                 ),
                 "action": "permission_denied_edit_price",
             }
-        if clean_text == "5" and is_branch_manager and branch_perms.get("canDeleteProducts") is False:
+        if clean_text == "5" and is_branch_manager and not can_delete_prod:
             set_session(None)
             return {
                 "reply": _t(
@@ -3407,6 +3617,16 @@ def handle_incoming_whatsapp_message(
         }
 
     if upper_text == "3":
+        if is_branch_manager and not bool(branch_perms.get("canAddInventory", True)):
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "Adding stock or recording purchases is disabled for your branch by Main HQ.",
+                    "Kongera ububiko cyangwa kurangura byahagaritswe ku ishami ryawe na Main HQ.",
+                ),
+                "action": "permission_denied_purchase",
+            }
         ws = _get_or_init_workspace(db, scope_key, arch_id, business_name)
         catalog = _catalog_items(ws, arch_id)
         set_session("purchase_pick_product", {})
@@ -3421,6 +3641,16 @@ def handle_incoming_whatsapp_message(
         }
 
     if upper_text == "4":
+        if is_branch_manager and not bool(branch_perms.get("canRecordExpenses", True)):
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "Recording expenses is disabled for your branch by Main HQ.",
+                    "Kwandika amafaranga yakoreshejwe byahagaritswe ku ishami ryawe na Main HQ.",
+                ),
+                "action": "permission_denied_expense",
+            }
         set_session("expense_enter_title", {})
         cat_lines = "\n".join(f"*{k}.* {v}" for k, v in EXPENSE_CATEGORIES.items())
         return {
@@ -3433,17 +3663,46 @@ def handle_incoming_whatsapp_message(
         }
 
     if upper_text == "7":
-        set_session(None)
         unpaid = get_unpaid_customers_summary(db, scope_key, arch_id)
         if not unpaid:
+            set_session(None)
             return {"reply": _t(lang, "No unpaid customers found to verify right now. Reply *0* for Main Menu.", "Nta bakiriya bafite ideni bahari ubu. Subiza *0* usubire ahabanza."), "action": "verify_none"}
+        top_unpaid = unpaid[:10]
+        set_session(
+            "verify_pick_customer",
+            {
+                "customers": [
+                    {
+                        "customerName": u["customerName"],
+                        "remainingAmountRWF": float(u.get("remainingAmountRWF") or 0),
+                    }
+                    for u in top_unpaid
+                ]
+            },
+        )
         lines = [_t(lang, "*Select Customer to Verify Payment:*", "*Hitamo Umukiriya Wemeza Ubwishyu:*")]
-        for idx, u in enumerate(unpaid[:10], start=1):
+        for idx, u in enumerate(top_unpaid, start=1):
             lines.append(f"*{idx}.* {u['customerName']} — {_t(lang, 'Owed', 'Ideni')}: *{_fmt_rwf(u['remainingAmountRWF'])}*")
-        lines.append(_t(lang, "\nReply `VERIFY <Customer Name>` (e.g. `VERIFY Jean`) or *0* for Menu.", "\nSubiza `VERIFY <Izina ry'Umukiriya>` cyangwa *0* usubire ahabanza."))
-        return {"reply": "\n".join(lines), "action": "prompt_verify"}
+        lines.append(
+            _t(
+                lang,
+                f"\nReply with a customer number (*1–{len(top_unpaid)}*), type `VERIFY <Customer Name>`, or *0* for Menu.",
+                f"\nSubiza umubare w'umukiriya (*1–{len(top_unpaid)}*), cyangwa *0* usubire ahabanza.",
+            )
+        )
+        return {"reply": "\n".join(lines), "action": "verify_pick_customer"}
 
     if upper_text == "8":
+        if is_branch_manager and not bool(branch_perms.get("canAddInventory", True)):
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "Adding new products is disabled for your branch by Main HQ.",
+                    "Kongeramo ibicuruzwa bishya byahagaritswe ku ishami ryawe na Main HQ.",
+                ),
+                "action": "permission_denied_add_product",
+            }
         set_session("product_enter_name", {})
         return {
             "reply": _t(

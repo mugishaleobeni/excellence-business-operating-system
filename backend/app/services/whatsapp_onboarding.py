@@ -18,7 +18,7 @@ from app.services.whatsapp_client import (
 from app.utils.email_templates import render_exbos_email
 from app.utils.entitlements import DEFAULT_PLAN_LIMITS
 from app.utils.mailer import send_gmail_email
-from app.utils.security import generate_numeric_code, hash_password
+from app.utils.security import generate_numeric_code, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -368,14 +368,15 @@ def _provision_whatsapp_account(db: Any, normalized_phone: str, step_data: dict[
         "currency": "RWF",
         "language": lang_label,
         "whatsappLanguage": "rw" if str(lang).lower() == "rw" else "en",
-        "plan": plan_tier,
-        "planTier": plan_tier,
-        "billingType": billing_type,
-        "monthlySpendRWF": float(mrr_rwf) if is_paid_plan else 0.0,
-        "subscriptionStatus": "Active",
+        "plan": "Free" if is_paid_plan else plan_tier,
+        "planTier": "Free" if is_paid_plan else plan_tier,
+        "pendingPlanTier": plan_tier if is_paid_plan else "",
+        "billingType": "free" if is_paid_plan else billing_type,
+        "monthlySpendRWF": 0.0,
+        "subscriptionStatus": "PendingApproval" if is_paid_plan else "Active",
         "paidAt": paid_at_iso,
-        "subscriptionStartAt": now_iso if is_paid_plan else "",
-        "subscriptionExpiry": subscription_expiry,
+        "subscriptionStartAt": "",
+        "subscriptionExpiry": "",
         "paymentMethod": payment_method if is_paid_plan else "",
         "paymentReference": payment_ref if is_paid_plan else "",
         "paymentMessageCopy": payment_message_copy if is_paid_plan else "",
@@ -397,7 +398,7 @@ def _provision_whatsapp_account(db: Any, normalized_phone: str, step_data: dict[
                 "email": email_lower,
                 "fullName": full_name,
                 "businessName": business_name,
-                "currentPlan": "WhatsApp Registration",
+                "currentPlan": "Free",
                 "requestedPlan": plan_tier,
                 "amountRWF": float(mrr_rwf),
                 "paymentMethod": payment_method,
@@ -407,8 +408,8 @@ def _provision_whatsapp_account(db: Any, normalized_phone: str, step_data: dict[
                 "payerPhone": normalized_phone,
                 "paidAt": paid_at_iso,
                 "expiryDate": subscription_expiry,
-                "status": "approved",
-                "notes": "Submitted via ExBOS Official WhatsApp Registration",
+                "status": "pending",
+                "notes": "Submitted via ExBOS Official WhatsApp Registration — awaiting Super Admin verification",
                 "createdAt": now_iso,
             }
         )
@@ -422,11 +423,12 @@ def _provision_whatsapp_account(db: Any, normalized_phone: str, step_data: dict[
         "phone": normalized_phone,
         "architecture": arch_id,
         "architectureId": arch_id,
-        "plan": plan_tier,
-        "billingType": billing_type,
-        "mrrRWF": float(mrr_rwf) if is_paid_plan else 0.0,
-        "monthlySpendRWF": float(mrr_rwf) if is_paid_plan else 0.0,
-        "status": "Active",
+        "plan": "Free" if is_paid_plan else plan_tier,
+        "pendingPlanTier": plan_tier if is_paid_plan else "",
+        "billingType": "free" if is_paid_plan else billing_type,
+        "mrrRWF": 0.0,
+        "monthlySpendRWF": 0.0,
+        "status": "PendingApproval" if is_paid_plan else "Active",
         "branches": 1,
         "location": f"Rwanda, {location}".strip(", "),
         "joinedAt": now_iso[:10],
@@ -585,6 +587,17 @@ def handle_unregistered_whatsapp_message(
     upper_text = clean_text.upper()
 
     session = db.whatsapp_sessions.find_one({"phone": normalized_phone}, {"_id": 0}) or {}
+    # Expire stale onboarding sessions after 30 minutes of inactivity
+    if session.get("step") and session.get("updated_at"):
+        try:
+            last_upd = datetime.fromisoformat(str(session["updated_at"]).replace("Z", "+00:00"))
+            if last_upd.tzinfo is None:
+                last_upd = last_upd.replace(tzinfo=timezone.utc)
+            if (datetime.now(timezone.utc) - last_upd).total_seconds() > 1800:
+                db.whatsapp_sessions.delete_one({"phone": normalized_phone})
+                session = {}
+        except Exception:
+            pass
     current_step = session.get("step")
     step_data = dict(session.get("data") or {})
     lang = str(step_data.get("lang") or "en").strip().lower()
@@ -611,11 +624,10 @@ def handle_unregistered_whatsapp_message(
             )
 
     # Instant language switch from anywhere in onboarding (unless typing a password)
-    if current_step != "reg_password":
+    if current_step not in ("reg_password", "link_verify_password"):
         if upper_text in ("ENGLISH", "EN"):
             lang = "en"
-            step_data["lang"] = "en"
-            set_session(current_step or "onboard_menu", step_data)
+            set_session("onboard_menu", {"lang": "en"})
             return {
                 "reply": "Language switched to *English*.\n\n" + _build_onboard_menu("en"),
                 "action": "onboard_language_changed",
@@ -623,8 +635,7 @@ def handle_unregistered_whatsapp_message(
             }
         if upper_text in ("KINYARWANDA", "RW", "KIN"):
             lang = "rw"
-            step_data["lang"] = "rw"
-            set_session(current_step or "onboard_menu", step_data)
+            set_session("onboard_menu", {"lang": "rw"})
             return {
                 "reply": "Ururimi rwahinduwe mu *Kinyarwanda*.\n\n" + _build_onboard_menu("rw"),
                 "action": "onboard_language_changed",
@@ -632,7 +643,7 @@ def handle_unregistered_whatsapp_message(
             }
 
     # Global reset / greeting when not inside password entry
-    if current_step != "reg_password" and (
+    if current_step not in ("reg_password", "link_verify_password") and (
         upper_text in ONBOARD_GREETING_WORDS
         or upper_text.startswith("HELLO")
         or upper_text.startswith("HI ")
@@ -647,7 +658,7 @@ def handle_unregistered_whatsapp_message(
     # Global cancel inside a multi-step onboarding session (except confirm_registration which handles NO itself)
     if (
         current_step
-        and current_step not in ("onboard_menu", "confirm_registration", "reg_password")
+        and current_step not in ("onboard_menu", "confirm_registration", "reg_password", "link_verify_password")
         and upper_text in CANCEL_WORDS
     ):
         set_session("onboard_menu", {"lang": lang})
@@ -723,7 +734,7 @@ def handle_unregistered_whatsapp_message(
         }
 
     # =========================================================================
-    # FLOW A: LINK EXISTING EXBOS ACCOUNT VIA EMAIL OTP
+    # FLOW A: LINK EXISTING EXBOS ACCOUNT VIA ACCOUNT PASSWORD (NO EMAIL OTP)
     # =========================================================================
     if current_step == "link_enter_email":
         email_lower = clean_text.lower()
@@ -746,37 +757,33 @@ def handle_unregistered_whatsapp_message(
                 ),
                 "action": "link_email_not_found",
             }
-        _send_otp_email(db, email_lower, existing.get("name") or "Business Owner", purpose="whatsapp_link")
-        set_session("link_verify_otp", {"lang": lang, "email": email_lower, "userName": existing.get("name") or ""})
+        set_session("link_verify_password", {"lang": lang, "email": email_lower, "userName": existing.get("name") or ""})
         return {
             "reply": _t(
                 lang,
-                f"A *6-digit verification code* has been sent to *{email_lower}*.\nReply with the 6-digit code to link your WhatsApp.\nReply *RESEND* for a new code or *0* to cancel.",
-                f"*Kode y'imibare 6* yoherejwe kuri *{email_lower}*.\nSubiza wandika iyo kode y'imibare 6 uhuze WhatsApp yawe.\nAndika *RESEND* wohereze indi kode cyangwa *0* uhagarike.",
+                f"Account found for *{email_lower}*.\nReply with your *ExBOS account password* to link this WhatsApp number.\n(For privacy, you may delete your password message right after sending.)\nReply *0* to cancel.",
+                f"Konti ya *{email_lower}* yabonetse.\nSubiza wandika *ijambo ry'ibanga (password)* rya konti yawe ya ExBOS kugira ngo uhuze iyi WhatsApp.\n(Ku bw'umutekano, ushobora gusiba ubwo butumwa umaze kubwohereza.)\nSubiza *0* uhagarike.",
             ),
-            "action": "link_otp_sent",
+            "action": "link_enter_password",
         }
 
-    if current_step == "link_verify_otp":
-        email_lower = str(step_data.get("email") or "").strip().lower()
-        if upper_text in ("RESEND", "ONGERA"):
-            _send_otp_email(db, email_lower, step_data.get("userName") or "Business Owner", purpose="whatsapp_link")
+    if current_step == "link_verify_password":
+        if upper_text in ("0", "CANCEL", "OYA"):
+            set_session("onboard_menu", {"lang": lang})
             return {
-                "reply": _t(
-                    lang,
-                    f"A new 6-digit verification code has been sent to *{email_lower}*. Please reply with the code.",
-                    f"Kode nshya y'imibare 6 yoherejwe kuri *{email_lower}*. Subiza wandika iyo kode.",
-                ),
-                "action": "link_otp_resent",
+                "reply": _t(lang, "Account linking cancelled.\n\n", "Guhuza konti byahagaritswe.\n\n") + _build_onboard_menu(lang),
+                "action": "onboard_cancelled",
             }
-        if not _verify_otp_code(db, email_lower, clean_text, purpose="whatsapp_link"):
+        email_lower = str(step_data.get("email") or "").strip().lower()
+        existing = db.users.find_one({"email": email_lower}) or {}
+        if not existing or not verify_password(clean_text, existing.get("password_hash") or ""):
             return {
                 "reply": _t(
                     lang,
-                    "Invalid or expired 6-digit code. Check your email and try again, or reply *RESEND*.",
-                    "Kode si yo cyangwa yarangiye. Reba muri imeri wongere ugerageze, cyangwa andika *RESEND*.",
+                    "Incorrect password. Please try again, or reply *0* to cancel.",
+                    "Ijambo ry'ibanga si ryo. Ongera ugerageze, cyangwa subiza *0* uhagarike.",
                 ),
-                "action": "link_otp_invalid",
+                "action": "link_password_invalid",
             }
         now_iso = datetime.now(timezone.utc).isoformat()
         official_num = os.getenv("WHATSAPP_OFFICIAL_NUMBER", "+250 792 946 680")
@@ -806,13 +813,34 @@ def handle_unregistered_whatsapp_message(
         biz_name = linked_user.get("businessName") or linked_user.get("name") or "ExBOS Business"
         arch_id = linked_user.get("architectureId") or "buy-and-sell"
         from app.services.whatsapp_super_admin import is_whatsapp_super_admin
+        from app.utils.entitlements import get_effective_plan, get_plan_limits
+
         is_sa = is_whatsapp_super_admin(linked_user)
+        eff_plan, _ = get_effective_plan(linked_user)
+        wa_allowed = is_sa or bool(get_plan_limits(eff_plan, db=db).get("allowWhatsappAutomation", False))
+        pending_plan = str(linked_user.get("pendingPlanTier") or "").strip()
+        is_pending = str(linked_user.get("subscriptionStatus") or "") == "PendingApproval" and bool(pending_plan)
+
+        if wa_allowed:
+            tail = build_welcome_message(biz_name, arch_id, official_num, lang=lang, is_super_admin=is_sa)
+        elif is_pending:
+            tail = _t(
+                lang,
+                f"Your *{pending_plan}* plan payment is currently *pending Super Admin verification*. Interactive WhatsApp POS will unlock automatically as soon as it is approved.",
+                f"Ubwishyu bwa gahunda ya *{pending_plan}* *butegereje kwemezwa na Super Admin*. WhatsApp POS izafunguka ako kanya ubwishyu bwemejwe.",
+            )
+        else:
+            tail = _t(
+                lang,
+                "Your account is on the *Forever Free* plan. Upgrade to Bronze or higher in ExBOS Dashboard -> Settings -> Subscription & Billing to unlock interactive WhatsApp Business POS.",
+                "Konti yawe iri kuri gahunda ya *Forever Free*. Zamura gahunda muri ExBOS Dashboard -> Settings -> Subscription & Billing kugira ngo ufungure WhatsApp Business POS.",
+            )
         return {
             "reply": _t(
                 lang,
                 f"*WhatsApp Linked Successfully!*\nYour number *{normalized_phone}* is now connected to *{biz_name}*.\n\n",
                 f"*WhatsApp Yahujwe Neza!*\nNimero yawe *{normalized_phone}* yahujwe na *{biz_name}*.\n\n",
-            ) + build_welcome_message(biz_name, arch_id, official_num, lang=lang, is_super_admin=is_sa),
+            ) + tail,
             "action": "account_linked",
             "email": email_lower,
         }
@@ -841,8 +869,8 @@ def handle_unregistered_whatsapp_message(
         return {
             "reply": _t(
                 lang,
-                "*Step 2/7 — Business Email Address:*\nEnter your email address. We will send a 6-digit verification code to confirm ownership.",
-                "*Intambwe 2/7 — Imeri y'Ubucuruzi (Email):*\nAndika imeri yawe. Tuzakohereza kode y'imibare 6 yo kwemeza ko ari iyawe.",
+                "*Step 2/7 — Business Email Address:*\nEnter your email address for your ExBOS Web & Mobile Dashboard login.",
+                "*Intambwe 2/7 — Imeri y'Ubucuruzi (Email):*\nAndika imeri yawe uzajya ukoresha winjira kuri ExBOS Web & Mobile Dashboard.",
             ),
             "action": "reg_email",
         }
@@ -851,15 +879,14 @@ def handle_unregistered_whatsapp_message(
         if upper_text == "LINK" and step_data.get("_duplicateEmail"):
             dup_email = step_data["_duplicateEmail"]
             existing = db.users.find_one({"email": dup_email}, {"_id": 0}) or {}
-            _send_otp_email(db, dup_email, existing.get("name") or "Business Owner", purpose="whatsapp_link")
-            set_session("link_verify_otp", {"lang": lang, "email": dup_email, "userName": existing.get("name") or ""})
+            set_session("link_verify_password", {"lang": lang, "email": dup_email, "userName": existing.get("name") or ""})
             return {
                 "reply": _t(
                     lang,
-                    f"A 6-digit linking code has been sent to *{dup_email}*. Reply with the code to link your WhatsApp.",
-                    f"Kode y'imibare 6 yoherejwe kuri *{dup_email}*. Subiza wandika iyo kode uhuze WhatsApp yawe.",
+                    f"Reply with your *ExBOS password* for *{dup_email}* to link this WhatsApp number (or *0* to cancel).",
+                    f"Subiza wandika *ijambo ry'ibanga (password)* rya *{dup_email}* kugira ngo uhuze iyi WhatsApp (cyangwa *0* uhagarike).",
                 ),
-                "action": "link_otp_sent",
+                "action": "link_enter_password",
             }
 
         email_lower = clean_text.lower()
@@ -885,39 +912,7 @@ def handle_unregistered_whatsapp_message(
             }
         step_data.pop("_duplicateEmail", None)
         step_data["email"] = email_lower
-        _send_otp_email(db, email_lower, step_data.get("fullName") or "Business Owner", purpose="email_verification")
-        set_session("reg_email_otp", step_data)
-        return {
-            "reply": _t(
-                lang,
-                f"A *6-digit verification code* has been emailed to *{email_lower}*.\nReply with the 6-digit code to verify your email.\nReply *RESEND* for a new code.",
-                f"*Kode y'imibare 6* yoherejwe kuri *{email_lower}*.\nSubiza wandika iyo kode wemeze imeri yawe.\nAndika *RESEND* wohereze indi kode.",
-            ),
-            "action": "reg_email_otp",
-        }
-
-    if current_step == "reg_email_otp":
-        email_lower = str(step_data.get("email") or "").strip().lower()
-        if upper_text in ("RESEND", "ONGERA"):
-            _send_otp_email(db, email_lower, step_data.get("fullName") or "Business Owner", purpose="email_verification")
-            return {
-                "reply": _t(
-                    lang,
-                    f"A new 6-digit verification code has been sent to *{email_lower}*. Please enter the code.",
-                    f"Kode nshya y'imibare 6 yoherejwe kuri *{email_lower}*. Andika iyo kode.",
-                ),
-                "action": "reg_email_otp_resent",
-            }
-        if not _verify_otp_code(db, email_lower, clean_text, purpose="email_verification"):
-            return {
-                "reply": _t(
-                    lang,
-                    "Invalid or expired 6-digit code. Check your inbox and try again, or reply *RESEND*.",
-                    "Kode si yo cyangwa yarangiye. Reba muri imeri wongere ugerageze, cyangwa andika *RESEND*.",
-                ),
-                "action": "reg_email_otp_invalid",
-            }
-        step_data["emailVerified"] = True
+        step_data["whatsappVerified"] = True
         if step_data.pop("_editing", False):
             set_session("confirm_registration", step_data)
             return {
@@ -928,8 +923,8 @@ def handle_unregistered_whatsapp_message(
         return {
             "reply": _t(
                 lang,
-                "*Email Verified!*\n\n*Step 3/7 — Create Account Password:*\nChoose a password (minimum *6 characters*) for your ExBOS Web & Mobile login.\nFor privacy, you may delete your password message from chat right after sending.",
-                "*Imeri Yemejwe!*\n\n*Intambwe 3/7 — Shyiraho Ijambo ry'Ibanga (Password):*\nHitamo ijambo ry'ibanga (nibura *inyuguti 6*) ryo kwinjira kuri ExBOS Web & Mobile.\nKu bw'umutekano, ushobora gusiba ubwo butumwa muri chat umaze kubwohereza.",
+                "*Step 3/7 — Create Account Password:*\nChoose a password (minimum *6 characters*) for your ExBOS Web & Mobile login.\nFor privacy, you may delete your password message from chat right after sending.",
+                "*Intambwe 3/7 — Shyiraho Ijambo ry'Ibanga (Password):*\nHitamo ijambo ry'ibanga (nibura *inyuguti 6*) ryo kwinjira kuri ExBOS Web & Mobile.\nKu bw'umutekano, ushobora gusiba ubwo butumwa muri chat umaze kubwohereza.",
             ),
             "action": "reg_password",
         }
@@ -1271,35 +1266,74 @@ def handle_unregistered_whatsapp_message(
         set_session(None)
         biz_name = created_user.get("businessName") or "ExBOS Business"
         arch_id = created_user.get("architectureId") or "buy-and-sell"
-        official_num = os.getenv("WHATSAPP_OFFICIAL_NUMBER", "+250 792 946 680")
         frontend_url = os.getenv("FRONTEND_URL", "https://exbos.pages.dev").strip().rstrip("/")
         login_url = f"{frontend_url}/login"
+        pending_plan = str(created_user.get("pendingPlanTier") or "").strip()
+        is_pending = str(created_user.get("subscriptionStatus") or "") == "PendingApproval" and bool(pending_plan)
 
-        header_msg = _t(
-            lang,
-            (
-                "*EXBOS ACCOUNT CREATED SUCCESSFULLY!*\n"
-                f"Business: *{biz_name}*\n"
-                f"Architecture: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
-                f"Plan: *{created_user.get('planTier', 'Free')}*\n"
-                f"Web / PWA Login: {login_url}\n"
-                f"Email: *{email_lower}*\n\n"
-            ),
-            (
-                "*KONTI YA EXBOS YAFUNGUWE NEZA!*\n"
-                f"Ubucuruzi: *{biz_name}*\n"
-                f"Ubwoko: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
-                f"Ifatabuguzi: *{created_user.get('planTier', 'Free')}*\n"
-                f"Kwinjira kuri Web / PWA: {login_url}\n"
-                f"Imeri: *{email_lower}*\n\n"
-            ),
-        )
+        if is_pending:
+            final_msg = _t(
+                lang,
+                (
+                    "*EXBOS ACCOUNT CREATED — PAYMENT PENDING VERIFICATION*\n"
+                    f"Business: *{biz_name}*\n"
+                    f"Architecture: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
+                    f"Requested Plan: *{pending_plan}* (*Pending Super Admin Approval*)\n"
+                    f"Web / PWA Login: {login_url}\n"
+                    f"Email: *{email_lower}*\n\n"
+                    "--------------------------------\n"
+                    "Your payment proof has been sent to our billing team.\n"
+                    f"As soon as your *{pending_plan}* payment is verified, you will receive an instant WhatsApp message unlocking your interactive *WhatsApp Business POS* menu."
+                ),
+                (
+                    "*KONTI YA EXBOS YAFUNGUWE — UBWISHYU BUTEGEREJE KWEMEZWA*\n"
+                    f"Ubucuruzi: *{biz_name}*\n"
+                    f"Ubwoko: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
+                    f"Gahunda Wasabye: *{pending_plan}* (*Itegereje Kwemezwa na Super Admin*)\n"
+                    f"Kwinjira kuri Web / PWA: {login_url}\n"
+                    f"Imeri: *{email_lower}*\n\n"
+                    "--------------------------------\n"
+                    "Icyemezo cy'ubwishyu cyoherejwe kwa Super Admin.\n"
+                    f"Ubwishyu bwa *{pending_plan}* bukimara kwemezwa, uzahita ubona ubutumwa hano kuri WhatsApp bufungura *WhatsApp Business POS*."
+                ),
+            )
+        else:
+            plans = _load_plan_options(db)
+            bronze_price = int((plans.get("2") or {}).get("priceRWF") or 10000)
+            final_msg = _t(
+                lang,
+                (
+                    "*EXBOS ACCOUNT CREATED SUCCESSFULLY!*\n"
+                    f"Business: *{biz_name}*\n"
+                    f"Architecture: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
+                    "Plan: *Forever Free*\n"
+                    f"Web / PWA Login: {login_url}\n"
+                    f"Email: *{email_lower}*\n\n"
+                    "--------------------------------\n"
+                    "*WHATSAPP BUSINESS POS ACCESS:*\n"
+                    f"Interactive WhatsApp Business POS is unlocked starting on the *Bronze Plan ({bronze_price:,} RWF/month)*.\n"
+                    "Upgrade anytime in ExBOS Dashboard -> Settings -> Subscription & Billing."
+                ),
+                (
+                    "*KONTI YA EXBOS YAFUNGUWE NEZA!*\n"
+                    f"Ubucuruzi: *{biz_name}*\n"
+                    f"Ubwoko: *{ARCH_LABELS.get(arch_id, arch_id)}*\n"
+                    "Ifatabuguzi: *Forever Free (Ubuntu)*\n"
+                    f"Kwinjira kuri Web / PWA: {login_url}\n"
+                    f"Imeri: *{email_lower}*\n\n"
+                    "--------------------------------\n"
+                    "*IKITONDERWA KURI WHATSAPP POS:*\n"
+                    f"WhatsApp Business POS ifungurwa guhera kuri gahunda ya *Bronze ({bronze_price:,} RWF/ukwezi)*.\n"
+                    "Zamura gahunda muri ExBOS Dashboard -> Settings -> Subscription & Billing."
+                ),
+            )
         return {
-            "reply": header_msg + build_welcome_message(biz_name, arch_id, official_num, lang=lang),
+            "reply": final_msg,
             "action": "registration_completed",
             "email": email_lower,
             "businessId": created_user.get("businessId"),
             "planTier": created_user.get("planTier"),
+            "pendingPlanTier": pending_plan,
         }
 
     if current_step == "reg_edit_pick":
