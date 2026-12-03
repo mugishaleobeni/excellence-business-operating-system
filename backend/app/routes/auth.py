@@ -136,12 +136,21 @@ def send_email_verification(validated_data: SendVerificationSchema):
             status_code=409,
         )
 
+    phone_raw = str(getattr(validated_data, "phone", None) or "").strip()
+    if not phone_raw:
+        return error_response(
+            error="A valid WhatsApp phone number is required for registration verification.",
+            status_code=400,
+        )
+
     code = generate_numeric_code(6)
     db.password_resets.insert_one(
         {
             "email": email_lower,
+            "phone": phone_raw,
             "code": code,
             "purpose": "email_verification",
+            "channel": "whatsapp",
             "created_at": now,
             "expires_at": now + timedelta(minutes=15),
             "used": False,
@@ -151,77 +160,46 @@ def send_email_verification(validated_data: SendVerificationSchema):
 
     frontend_origin = _resolve_frontend_origin()
     verify_link = f"{frontend_origin}/register?verifyEmail={quote(email_lower)}&code={quote(code)}"
-    copy_link = f"{frontend_origin}/register?verifyEmail={quote(email_lower)}&code={quote(code)}&copy=1"
 
-    email_sent = send_gmail_email(
-        to_email=email_lower,
-        subject=f"ExBOS Verification Code: {code}",
-        text_body=(
-            f"Hello {validated_data.fullName},\n\n"
-            f"Your ExBOS 6-digit verification code is: {code}\n\n"
-            f"Or click this verified link to verify and auto-fill immediately:\n"
-            f"{verify_link}\n\n"
-            f"This code expires in 15 minutes."
-        ),
-        html_body=render_exbos_email(
-            category="Account Security",
-            title="Verify Your Email Address",
-            greeting=f"Hello <strong>{validated_data.fullName}</strong>,",
-            intro_html="Thank you for registering with ExBOS. Enter the 6-digit verification code below or use the instant verification button to continue setting up your business workspace.",
-            code=code,
-            code_label="6-Digit Verification Code",
-            primary_cta=("Verify Email Instantly", verify_link),
-            secondary_cta=("Copy Code & Auto-Fill", copy_link),
-            footer_note="This verification code is valid for 15 minutes. If you did not request this email, you may safely ignore it.",
-            fallback_link=verify_link,
-        ),
-    )
-
-    # Automatic WhatsApp fallback if email delivery fails (e.g., Brevo 401 Unauthorized or SMTP unreachable)
+    # Primary Registration Verification via WhatsApp (replaces email verification)
     whatsapp_sent = False
     whatsapp_wa_me_link = ""
-    delivery_channel = "email" if email_sent else "fallback"
-    phone_raw = str(getattr(validated_data, "phone", None) or "").strip()
+    try:
+        from app.services.whatsapp_client import send_whatsapp_message
 
-    if not email_sent and phone_raw:
-        try:
-            from app.services.whatsapp_client import send_whatsapp_message
+        wa_text = (
+            f"Hello {validated_data.fullName},\n\n"
+            f"Welcome to *EXCELLENCE BOS*.\n"
+            f"Your 6-digit registration verification code is: *{code}*\n\n"
+            f"Enter this code in Step 2 of registration, or tap this link to verify immediately:\n"
+            f"{verify_link}\n\n"
+            f"This code expires in 15 minutes."
+        )
+        wa_res = send_whatsapp_message(
+            to_phone=phone_raw,
+            message_text=wa_text,
+            db=db,
+            metadata={"type": "registration_whatsapp_verification", "email": email_lower},
+        )
+        whatsapp_sent = bool(wa_res.get("sent") or wa_res.get("ok"))
+        whatsapp_wa_me_link = str(wa_res.get("waMeLink") or wa_res.get("wa_me_link") or "")
+    except Exception as wa_err:
+        logger.warning("WhatsApp registration verification failed for %s: %s", phone_raw, wa_err)
 
-            wa_text = (
-                f"Hello {validated_data.fullName},\n\n"
-                f"Your ExBOS registration verification code is: *{code}*\n\n"
-                f"Enter this 6-digit code in Step 2 to verify {email_lower}, "
-                f"or open this link to verify immediately:\n{verify_link}\n\n"
-                f"This code expires in 15 minutes."
-            )
-            wa_res = send_whatsapp_message(
-                to_phone=phone_raw,
-                message_text=wa_text,
-                db=db,
-                metadata={"type": "registration_email_verification_fallback", "email": email_lower},
-            )
-            whatsapp_sent = bool(wa_res.get("sent") or wa_res.get("ok"))
-            whatsapp_wa_me_link = str(wa_res.get("waMeLink") or wa_res.get("wa_me_link") or "")
-            if whatsapp_sent:
-                delivery_channel = "whatsapp"
-        except Exception as wa_err:
-            logger.warning("WhatsApp verification fallback failed for %s: %s", phone_raw, wa_err)
-
-    if email_sent:
-        resp_msg = f"6-digit verification code and verified link sent to {email_lower}."
-    elif whatsapp_sent:
-        resp_msg = f"Email service was unavailable, so we automatically sent your 6-digit verification code via WhatsApp to {phone_raw}."
-    else:
-        resp_msg = f"Verification code generated for {email_lower}. Check your email or WhatsApp ({phone_raw or 'not provided'})."
+    resp_msg = (
+        f"6-digit verification code sent via WhatsApp to {phone_raw}."
+        if whatsapp_sent
+        else f"Verification code ready for WhatsApp ({phone_raw}). Open WhatsApp or enter your 6-digit code."
+    )
 
     return success_response(
         data={
             "email": email_lower,
-            "emailSent": email_sent,
+            "emailSent": False,
             "whatsappSent": whatsapp_sent,
-            "whatsappPhone": phone_raw if whatsapp_sent or whatsapp_wa_me_link else "",
+            "whatsappPhone": phone_raw,
             "whatsappWaMeLink": whatsapp_wa_me_link,
-            "deliveryChannel": delivery_channel,
+            "deliveryChannel": "whatsapp",
             "expiresInMinutes": 15,
         },
         message=resp_msg,

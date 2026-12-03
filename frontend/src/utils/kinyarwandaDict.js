@@ -2501,7 +2501,9 @@ export const KINYARWANDA_DICT = {
   'new sales': 'Igurisha Rishya',
   'stock valuation (cost)': 'Agaciro k\'Ububiko (Ikiguzi)',
   '6-digit verification code': 'Kode y\'Imibare 6 yo Kwemeza',
-  'restricted action': 'Igikorwa Cyahagaritswe'
+  'restricted action': 'Igikorwa Cyahagaritswe',
+  'verify whatsapp': 'Emeza WhatsApp',
+  'whatsapp verified successfully! you can now continue to step 3.': 'WhatsApp yemejwe neza! Ushobora gukomeza ku ntambwe ya 3.'
 }
 
 const DYNAMIC_PATTERNS = [

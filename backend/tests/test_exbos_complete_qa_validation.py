@@ -302,6 +302,27 @@ class TestExbosCompleteQAValidation(unittest.TestCase):
         self.assertEqual(ref.status_code, 200)
         self.assertTrue(ref.get_json()["data"]["access_token"])
 
+        # 5. Registration Step 1 -> Step 2 uses WhatsApp verification directly
+        sv_res = self.client.post(
+            "/api/v1/auth/send-verification",
+            json={
+                "email": "new.whatsapp.user@test-exbos.rw",
+                "fullName": "New WA Founder",
+                "phone": "+250788555666",
+            },
+        )
+        self.assertEqual(sv_res.status_code, 200)
+        sv_data = sv_res.get_json()["data"]
+        self.assertEqual(sv_data["deliveryChannel"], "whatsapp")
+        self.assertTrue(sv_data["whatsappSent"])
+        otp_doc = self.db.password_resets.find_one({"email": "new.whatsapp.user@test-exbos.rw"})
+        self.assertIsNotNone(otp_doc)
+        vf_res = self.client.post(
+            "/api/v1/auth/verify-email",
+            json={"email": "new.whatsapp.user@test-exbos.rw", "code": otp_doc["code"]},
+        )
+        self.assertEqual(vf_res.status_code, 200)
+
     # --- B. PRODUCTS, INVENTORY, CSV IMPORT & QR LOGO ---
     def test_b_products_crud_csv_bulk_import_and_qr(self):
         # Create product with 0 opening stock
