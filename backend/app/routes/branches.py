@@ -5,7 +5,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from flask import Blueprint, request
-from flask_jwt_extended import create_access_token, get_jwt_identity, verify_jwt_in_request
+from flask_jwt_extended import (
+    create_access_token,
+    create_refresh_token,
+    get_jwt_identity,
+    set_access_cookies,
+    set_refresh_cookies,
+    verify_jwt_in_request,
+)
 
 from app.database import get_db
 from app.utils.mailer import send_gmail_email
@@ -1139,22 +1146,27 @@ def complete_branch_manager_invite(token: str):
         logger.debug("Optional WhatsApp branch activation alert skipped: %s", exc)
 
     access_token = create_access_token(identity=manager_email)
+    refresh_token = create_refresh_token(identity=manager_email)
     safe_user = {k: v for k, v in user_doc.items() if k not in ("password_hash", "_id")}
 
     res_payload = {
         "access_token": access_token,
+        "refresh_token": refresh_token,
         "user": safe_user,
         "branchId": branch_id,
         "branchName": branch_name,
         "ownerNotified": True,
         "ownerEmailSent": owner_notified_email,
     }
-    return success_response(
+    resp, status = success_response(
         data=res_payload,
         extra=res_payload,
         message=f"Account set up successfully! Welcome to {branch_name}.",
         status_code=201,
     )
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp, status
 
 
 @branches_bp.route("/notifications", methods=["GET"])

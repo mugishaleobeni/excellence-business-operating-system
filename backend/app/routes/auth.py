@@ -8,6 +8,9 @@ from flask_jwt_extended import (
     create_refresh_token,
     get_jwt_identity,
     jwt_required,
+    set_access_cookies,
+    set_refresh_cookies,
+    unset_jwt_cookies,
     verify_jwt_in_request,
 )
 from app.database import get_db, serialize_doc
@@ -657,7 +660,7 @@ def register_business(validated_data: RegisterBusinessSchema):
     workspace_scope = (user_doc.get("ownerScopeKey") or email_lower).strip().lower()
     user_workspaces = _load_user_workspaces(db, workspace_scope)
 
-    return success_response(
+    resp, status = success_response(
         data={
             "access_token": access_token,
             "refresh_token": refresh_token,
@@ -669,6 +672,9 @@ def register_business(validated_data: RegisterBusinessSchema):
         message="Business registered and workspace initialized in MongoDB Atlas.",
         status_code=201,
     )
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp, status
 
 
 @auth_bp.route("/login", methods=["POST"])
@@ -813,7 +819,7 @@ def login_user(validated_data: LoginSchema):
     workspace_scope = (user_doc.get("ownerScopeKey") or email_lower).strip().lower()
     user_workspaces = _load_user_workspaces(db, workspace_scope)
 
-    return success_response(
+    resp, status = success_response(
         data={
             "access_token": access_token,
             "refresh_token": refresh_token,
@@ -823,19 +829,36 @@ def login_user(validated_data: LoginSchema):
         message="Signed in successfully.",
         status_code=200,
     )
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp, status
 
 
 @auth_bp.route("/refresh", methods=["POST"])
 @jwt_required(refresh=True)
 def refresh_access_token():
-    """Exchange a valid refresh token for a fresh access token."""
+    """Exchange a valid refresh token (HttpOnly cookie or header) for a fresh access token."""
     identity = get_jwt_identity()
     new_access_token = create_access_token(identity=identity)
-    return success_response(
+    resp, status = success_response(
         data={"access_token": new_access_token},
         message="Access token refreshed.",
         status_code=200,
     )
+    set_access_cookies(resp, new_access_token)
+    return resp, status
+
+
+@auth_bp.route("/logout", methods=["POST"])
+def logout_session():
+    """Clear HttpOnly JWT session cookies cleanly on sign-out."""
+    resp, status = success_response(
+        data={"loggedOut": True},
+        message="Signed out securely.",
+        status_code=200,
+    )
+    unset_jwt_cookies(resp)
+    return resp, status
 
 
 @auth_bp.route("/me", methods=["GET"])

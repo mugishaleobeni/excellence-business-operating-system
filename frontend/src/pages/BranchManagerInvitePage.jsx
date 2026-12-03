@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { setAuthTokens } from '../utils/tokenVault'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Building2,
@@ -109,11 +110,12 @@ export default function BranchManagerInvitePage() {
 
       const payload = res.data?.data || res.data || {}
       const accessToken = payload.access_token
+      const refreshToken = payload.refresh_token
       const newUser = payload.user
 
       if (accessToken && newUser) {
         try {
-          localStorage.setItem('exbos_access_token', accessToken)
+          setAuthTokens(accessToken, refreshToken)
           localStorage.setItem('exbos_user', JSON.stringify(newUser))
           if (newUser.assignedBranchId) {
             localStorage.setItem('exbos_active_branch_id', newUser.assignedBranchId)

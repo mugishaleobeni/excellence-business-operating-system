@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useExbos } from '../context/ExbosContext'
 import { isTokenValid } from '../utils/apiClient'
+import { getAccessToken, hasActiveSession } from '../utils/tokenVault'
 import { useAOS } from '../utils/useAOS'
 import PublicNavbar from '../components/layout/PublicNavbar'
 import PublicFooter from '../components/layout/PublicFooter'
@@ -26,8 +27,8 @@ export default function LandingPage() {
   useAOS()
   const navigate = useNavigate()
   const { user } = useExbos()
-  const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
-  const isAuthenticated = Boolean(user && token && isTokenValid(token))
+  const token = getAccessToken()
+  const isAuthenticated = Boolean(user && hasActiveSession() && (!token || isTokenValid(token)))
 
   const [heroVideoEnded, setHeroVideoEnded] = useState(false)
   const [heroVideoReady, setHeroVideoReady] = useState(false)

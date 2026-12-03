@@ -12,9 +12,22 @@ class BaseConfig:
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "exbos-default-jwt-secret-key-2026")
     MAX_CONTENT_LENGTH: int = int(os.getenv("MAX_CONTENT_LENGTH", str(6 * 1024 * 1024)))
     ENFORCE_STRONG_SECRETS: bool = os.getenv("ENFORCE_STRONG_SECRETS", "false").lower() in ("1", "true", "yes")
-    JWT_TOKEN_LOCATION: list[str] = ["headers"]
+    JWT_TOKEN_LOCATION: list[str] = ["cookies", "headers"]
     JWT_HEADER_NAME: str = "Authorization"
     JWT_HEADER_TYPE: str = "Bearer"
+    JWT_ACCESS_COOKIE_NAME: str = "exbos_sid"
+    JWT_REFRESH_COOKIE_NAME: str = "exbos_rid"
+    JWT_ACCESS_COOKIE_PATH: str = "/"
+    JWT_REFRESH_COOKIE_PATH: str = "/api/v1/auth"
+    JWT_COOKIE_HTTPONLY: bool = True
+    JWT_COOKIE_CSRF_PROTECT: bool = False
+    _IS_HTTPS_PROD: bool = (
+        os.getenv("FLASK_ENV", "").lower() == "production"
+        or os.getenv("RENDER", "").lower() == "true"
+        or os.getenv("JWT_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+    )
+    JWT_COOKIE_SECURE: bool = _IS_HTTPS_PROD
+    JWT_COOKIE_SAMESITE: str = "None" if _IS_HTTPS_PROD else "Lax"
     JWT_ACCESS_TOKEN_EXPIRES: timedelta = timedelta(
         minutes=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES_MINUTES", "1440"))
     )

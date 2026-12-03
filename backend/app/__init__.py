@@ -131,6 +131,7 @@ def create_app(config_class: type[BaseConfig] | None = None) -> Flask:
             or path.startswith("/api/v1/auth/login")
             or path.startswith("/api/v1/auth/register")
             or path.startswith("/api/v1/auth/refresh")
+            or path.startswith("/api/v1/auth/logout")
             or path.startswith("/api/v1/auth/send-verification")
             or path.startswith("/api/v1/auth/verify-email")
             or path.startswith("/api/v1/auth/verification-status")
@@ -286,6 +287,10 @@ def create_app(config_class: type[BaseConfig] | None = None) -> Flask:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=()")
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+        if (request.path or "").startswith("/api/v1/auth"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
         if request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https":
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response

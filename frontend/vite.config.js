@@ -706,6 +706,9 @@ function serverStoragePlugin() {
 
 export default defineConfig({
   plugins: [react(), liquidSapphireTailwindPlugin(), serverStoragePlugin()],
+  build: {
+    sourcemap: false,
+  },
   server: {
     port: 5173,
     host: true,

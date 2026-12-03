@@ -11,6 +11,7 @@ import { AGRICULTURE_PRESETS } from '../components/dashboard/agriculture/data/ag
 import { FOOD_HOSPITALITY_PRESETS } from '../components/dashboard/food-hospitality/data/foodHospitalityPresets'
 import { HYBRID_PRESETS } from '../components/dashboard/hybrid/data/hybridPresets'
 import { exbosApi, getAuthHeaders, resolveApiBase, resolveStorageUrl, isTokenValid, tryRefreshAccessToken } from '../utils/apiClient'
+import { setAuthTokens, clearAuthTokens, hasActiveSession, getAccessToken } from '../utils/tokenVault'
 import {
   idbGet,
   idbSet,
@@ -230,22 +231,24 @@ export function ExbosProvider({ children }) {
     }
   }, [hideFinancials])
 
-  // Authenticated User State (Requires real backend token; purges legacy demo sessions or expired JWT)
+  // Authenticated User State (Requires real backend HttpOnly cookie or in-memory session; never stores JWT in localStorage)
   const [user, setUser] = useState(() => {
     try {
       localStorage.removeItem('exbos_demo_workspaces')
-      const token = localStorage.getItem('exbos_access_token')
+      localStorage.removeItem('exbos_access_token')
+      localStorage.removeItem('exbos_refresh_token')
       const saved = localStorage.getItem('exbos_user')
-      if (!token || !saved) return null
-      if (!isTokenValid(token)) {
+      const token = getAccessToken()
+      if (!saved || !hasActiveSession()) return null
+      if (token && !isTokenValid(token)) {
         localStorage.removeItem('exbos_user')
-        localStorage.removeItem('exbos_access_token')
+        clearAuthTokens()
         return null
       }
       const parsed = JSON.parse(saved)
       if (parsed?.isDemo || String(parsed?.role || '').includes('Demo')) {
         localStorage.removeItem('exbos_user')
-        localStorage.removeItem('exbos_access_token')
+        clearAuthTokens()
         return null
       }
       return parsed
@@ -630,7 +633,7 @@ export function ExbosProvider({ children }) {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
-      if (!localStorage.getItem('exbos_access_token')) return
+      if (!hasActiveSession()) return
       refreshOwnerNotifications()
     }, 60000)
     return () => clearInterval(interval)
@@ -1285,7 +1288,7 @@ export function ExbosProvider({ children }) {
         if (isInitial && isMounted) setIsInitialCloudLoading(false)
         return
       }
-      if (!localStorage.getItem('exbos_access_token')) {
+      if (!hasActiveSession()) {
         if (isInitial && isMounted) setIsInitialCloudLoading(false)
         return
       }
@@ -1312,6 +1315,7 @@ export function ExbosProvider({ children }) {
       const fetchStartedAt = Date.now()
       const sep = scopeParam ? '&' : '?'
       fetch(`${resolveStorageUrl(scopeParam)}${sep}_t=${fetchStartedAt}`, {
+        credentials: 'include',
         headers: getAuthHeaders(),
         cache: 'no-store'
       })
@@ -1320,16 +1324,14 @@ export function ExbosProvider({ children }) {
             const refreshed = await tryRefreshAccessToken()
             if (refreshed) {
               const retryRes = await fetch(`${resolveStorageUrl(scopeParam)}${sep}_t=${Date.now()}`, {
+                credentials: 'include',
                 headers: getAuthHeaders(),
                 cache: 'no-store'
               })
               return retryRes.ok ? retryRes.json() : null
             }
             sessionAuthFailed = true
-            try {
-              localStorage.removeItem('exbos_access_token')
-              localStorage.removeItem('exbos_refresh_token')
-            } catch {}
+            clearAuthTokens()
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('exbos:session-expired'))
             }
@@ -1471,7 +1473,7 @@ export function ExbosProvider({ children }) {
       setWorkspaces(createCleanWorkspaces())
       setTransactions([])
       try {
-        localStorage.removeItem('exbos_access_token')
+        clearAuthTokens()
         localStorage.removeItem('exbos_user')
         localStorage.removeItem('exbos_workspaces_v2')
         localStorage.removeItem('exbos_transactions')
@@ -1557,6 +1559,7 @@ export function ExbosProvider({ children }) {
 
     fetch(resolveStorageUrl(scopeParam), {
       method: 'POST',
+      credentials: 'include',
       headers: getAuthHeaders(),
       body: payload
     }).catch(() => {})
@@ -2973,7 +2976,7 @@ export function ExbosProvider({ children }) {
       localStorage.removeItem('exbos_transactions')
     } catch {}
     const scopeParam = user?.email ? `/reset?scopeKey=${encodeURIComponent(user.email.toLowerCase())}` : '/reset'
-    fetch(resolveStorageUrl(scopeParam), { method: 'POST', headers: getAuthHeaders() }).catch(() => {})
+    fetch(resolveStorageUrl(scopeParam), { method: 'POST', credentials: 'include', headers: getAuthHeaders() }).catch(() => {})
   }
 
   const applyMakeSellTrade = (tradeKey) => {
@@ -2991,6 +2994,7 @@ export function ExbosProvider({ children }) {
       }
       fetch(`${resolveApiBase()}/workspaces/make-and-sell/preset`, {
         method: 'POST',
+        credentials: 'include',
         headers: getAuthHeaders(),
         body: JSON.stringify({ presetId: tradeKey, businessName: preset.businessName, attentionHeadline: preset.attentionHeadline })
       }).catch(() => {})
@@ -3248,12 +3252,7 @@ export function ExbosProvider({ children }) {
     const { access_token, refresh_token, user: backendUser, workspaces: backendWorkspaces } = res.data.data
     saveOfflineCredentialVerifier(cleanEmail, rawPassword, backendUser).catch(() => {})
     try {
-      if (access_token) {
-        localStorage.setItem('exbos_access_token', access_token)
-      }
-      if (refresh_token) {
-        localStorage.setItem('exbos_refresh_token', refresh_token)
-      }
+      setAuthTokens(access_token, refresh_token)
       if (backendUser) {
         localStorage.setItem('exbos_user', JSON.stringify(backendUser))
       }
@@ -3339,12 +3338,7 @@ export function ExbosProvider({ children }) {
     } = res.data.data
 
     try {
-      if (access_token) {
-        localStorage.setItem('exbos_access_token', access_token)
-      }
-      if (refresh_token) {
-        localStorage.setItem('exbos_refresh_token', refresh_token)
-      }
+      setAuthTokens(access_token, refresh_token)
       if (createdUser) {
         localStorage.setItem('exbos_user', JSON.stringify(createdUser))
       }
@@ -3392,8 +3386,9 @@ export function ExbosProvider({ children }) {
     setExportHistory([])
     setBranches([])
     setActiveBranchId('main')
+    exbosApi.logoutSession().catch(() => {})
     try {
-      localStorage.removeItem('exbos_access_token')
+      clearAuthTokens()
       localStorage.removeItem('exbos_user')
       localStorage.removeItem('exbos_workspaces_v2')
       localStorage.removeItem('exbos_transactions')

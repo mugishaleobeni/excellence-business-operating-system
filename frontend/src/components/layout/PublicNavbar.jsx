@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useExbos } from '../../context/ExbosContext'
 import { isTokenValid } from '../../utils/apiClient'
+import { getAccessToken, hasActiveSession } from '../../utils/tokenVault'
 import { OPTIMIZED_IMAGES } from '../../assets/optimized/imageManifest'
 const exbosLogo = OPTIMIZED_IMAGES.exbosLogo.small
 import LanguageDropdown from '../common/LanguageDropdown'
@@ -12,8 +13,8 @@ import { ArrowRight, Check, ChevronDown, MessageSquare, Mail, Plug, LayoutDashbo
 
 export default function PublicNavbar() {
   const { user, language, setLanguage } = useExbos()
-  const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
-  const isAuthenticated = Boolean(user && token && isTokenValid(token))
+  const token = getAccessToken()
+  const isAuthenticated = Boolean(user && hasActiveSession() && (!token || isTokenValid(token)))
   const location = useLocation()
   const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)

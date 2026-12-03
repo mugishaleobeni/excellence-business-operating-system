@@ -1,4 +1,12 @@
 import { reportSystemError } from './errorReporter'
+import {
+  getAccessToken,
+  getRefreshToken,
+  setAuthTokens,
+  shouldSendBearerHeader,
+  enableBearerFallback,
+  isCookieAuthPreferred
+} from './tokenVault'
 
 export function isTokenValid(token) {
   if (!token || typeof token !== 'string') return false
@@ -56,15 +64,11 @@ export function resolveStorageUrl(scopeParam = '') {
   return `${resolveBackendOrigin()}/api/storage${scopeParam}`
 }
 
-export function getAuthHeaders() {
+export function getAuthHeaders({ forceBearer = false } = {}) {
   const headers = { 'Content-Type': 'application/json' }
-  try {
-    const token = localStorage.getItem('exbos_access_token')
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-  } catch {
-    /* ignore storage errors */
+  const token = getAccessToken()
+  if (token && (forceBearer || shouldSendBearerHeader())) {
+    headers['Authorization'] = `Bearer ${token}`
   }
   return headers
 }
@@ -76,20 +80,32 @@ export async function tryRefreshAccessToken() {
   if (inFlightRefreshPromise) return inFlightRefreshPromise
   inFlightRefreshPromise = (async () => {
     try {
-      const refreshToken = localStorage.getItem('exbos_refresh_token')
-      if (!refreshToken) return false
-      const res = await fetch(`${resolveApiBase()}/auth/refresh`, {
+      const refreshHeaders = { 'Content-Type': 'application/json' }
+      const memRefresh = getRefreshToken()
+      if (memRefresh && !isCookieAuthPreferred()) {
+        refreshHeaders['Authorization'] = `Bearer ${memRefresh}`
+      }
+      let res = await fetch(`${resolveApiBase()}/auth/refresh`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${refreshToken}`
-        }
+        credentials: 'include',
+        headers: refreshHeaders
       })
+      if (res.status === 401 && memRefresh && isCookieAuthPreferred()) {
+        enableBearerFallback()
+        res = await fetch(`${resolveApiBase()}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${memRefresh}`
+          }
+        })
+      }
       if (!res.ok) return false
       const json = await res.json().catch(() => null)
       const newToken = json?.data?.access_token || json?.access_token
       if (newToken) {
-        localStorage.setItem('exbos_access_token', newToken)
+        setAuthTokens(newToken)
         return true
       }
       return false
@@ -140,6 +156,7 @@ export async function apiRequest(endpoint, { method = 'GET', body = null, timeou
       }
       const options = {
         method,
+        credentials: 'include',
         headers: reqHeaders
       }
       if (body !== null) {
@@ -175,15 +192,30 @@ export async function apiRequest(endpoint, { method = 'GET', body = null, timeou
         !String(endpoint || '').startsWith('/auth/register') &&
         !String(endpoint || '').startsWith('/auth/refresh')
       ) {
-        const refreshed = await tryRefreshAccessToken()
-        if (refreshed) {
+        // If browser blocked cross-origin HttpOnly cookie, transparently fall back to in-memory token
+        if (isCookieAuthPreferred() && getAccessToken()) {
+          enableBearerFallback()
+          const fallbackHeaders = getAuthHeaders({ forceBearer: true })
+          if (idempotencyKey) fallbackHeaders['X-Idempotency-Key'] = String(idempotencyKey)
           response = await fetchWithTimeout(
             `${apiBase}${endpoint}`,
-            { ...options, headers: getAuthHeaders() },
+            { ...options, headers: fallbackHeaders },
             timeoutMs
           )
-        } else if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('exbos:session-expired'))
+        }
+        if (response.status === 401) {
+          const refreshed = await tryRefreshAccessToken()
+          if (refreshed) {
+            const retryHeaders = getAuthHeaders()
+            if (idempotencyKey) retryHeaders['X-Idempotency-Key'] = String(idempotencyKey)
+            response = await fetchWithTimeout(
+              `${apiBase}${endpoint}`,
+              { ...options, headers: retryHeaders },
+              timeoutMs
+            )
+          } else if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('exbos:session-expired'))
+          }
         }
       }
       const data = await response.json().catch(() => null)
@@ -290,6 +322,7 @@ export const exbosApi = {
   getVerificationStatus: (email) =>
     apiRequest(`/auth/verification-status?email=${encodeURIComponent(email || '')}`),
   login: (payload) => apiRequest('/auth/login', { method: 'POST', body: payload }),
+  logoutSession: () => apiRequest('/auth/logout', { method: 'POST' }),
   register: (payload) => apiRequest('/auth/register', { method: 'POST', body: payload }),
   getMe: () => apiRequest('/auth/me'),
   updateProfile: (payload) => apiRequest('/auth/me', { method: 'PATCH', body: payload }),

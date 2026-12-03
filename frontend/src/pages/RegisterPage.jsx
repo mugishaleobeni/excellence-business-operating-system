@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useExbos } from '../context/ExbosContext'
 import { exbosApi, isTokenValid } from '../utils/apiClient'
+import { getAccessToken, hasActiveSession } from '../utils/tokenVault'
 import PublicNavbar from '../components/layout/PublicNavbar'
 import CodeSlots from '../components/common/CodeSlots'
 import CustomSelect from '../components/common/CustomSelect'
@@ -48,8 +49,9 @@ export default function RegisterPage() {
 
   // Auto-redirect if user already has an active, valid JWT session
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
-    if (user && token && isTokenValid(token)) {
+    const token = getAccessToken()
+    const sessionOk = hasActiveSession() && (!token || isTokenValid(token))
+    if (user && sessionOk) {
       const targetArch =
         user.architectureId ||
         localStorage.getItem('exbos_active_arch') ||

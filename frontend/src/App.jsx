@@ -2,6 +2,7 @@ import React, { useState, useEffect, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { ExbosProvider, useExbos } from './context/ExbosContext'
 import { isTokenValid } from './utils/apiClient'
+import { getAccessToken, hasActiveSession } from './utils/tokenVault'
 import { lazyWithRetry } from './utils/lazyWithRetry'
 import { installGlobalErrorReporter } from './utils/errorReporter'
 import GlobalErrorBoundary from './components/common/GlobalErrorBoundary'
@@ -50,12 +51,13 @@ function RouteFallback() {
 function ProtectedRoute({ children }) {
   const { user } = useExbos()
   const location = useLocation()
-  const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
+  const token = getAccessToken()
+  const sessionOk = hasActiveSession() && (!token || isTokenValid(token))
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine
 
-  // Offline Grace Mode: if device is offline and cached user + token exist, keep dashboard accessible
+  // Offline Grace Mode: if device is offline and cached user + session exist, keep dashboard accessible
   // so shopkeepers are never locked out of local POS/stock when JWT expires offline.
-  if (!user || !token || (!isOffline && !isTokenValid(token))) {
+  if (!user || (!isOffline && !sessionOk)) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
@@ -65,9 +67,10 @@ function ProtectedRoute({ children }) {
 function SuperAdminRoute({ children }) {
   const { user } = useExbos()
   const location = useLocation()
-  const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
+  const token = getAccessToken()
+  const sessionOk = hasActiveSession() && (!token || isTokenValid(token))
 
-  if (!user || !token || !isTokenValid(token)) {
+  if (!user || !sessionOk) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 

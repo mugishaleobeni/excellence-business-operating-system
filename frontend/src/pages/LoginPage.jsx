@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useExbos } from '../context/ExbosContext'
 import { exbosApi, isTokenValid } from '../utils/apiClient'
+import { getAccessToken, hasActiveSession } from '../utils/tokenVault'
 import PublicNavbar from '../components/layout/PublicNavbar'
 import {
   User,
@@ -25,8 +26,9 @@ export default function LoginPage({ isForgotPassword = false }) {
 
   // Auto-redirect if user already has an active, valid JWT session
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('exbos_access_token') : null
-    if (user && token && isTokenValid(token) && !isForgotPassword) {
+    const token = getAccessToken()
+    const sessionOk = hasActiveSession() && (!token || isTokenValid(token))
+    if (user && sessionOk && !isForgotPassword) {
       if (returnTo === 'calculator') {
         navigate('/#explore-business-tools')
       } else {
