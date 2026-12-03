@@ -4,6 +4,7 @@ import { useExbos } from '../context/ExbosContext'
 import { exbosApi, isTokenValid } from '../utils/apiClient'
 import PublicNavbar from '../components/layout/PublicNavbar'
 import CodeSlots from '../components/common/CodeSlots'
+import CustomSelect from '../components/common/CustomSelect'
 import { formatRWF } from '../utils/currencyWords'
 import {
   UserPlus,
@@ -1062,28 +1063,30 @@ export default function RegisterPage() {
                     <label className="block text-xs font-semibold uppercase text-[#9EDCFF]">
                       Currency
                     </label>
-                    <select
+                    <CustomSelect
                       value={form.currency}
-                      onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                      className="w-full px-3 py-3 rounded-2xl reg-input bg-white/15 border-0 outline-none text-sm text-white focus:outline-none focus:bg-white/25 transition-all"
-                    >
-                      <option value="RWF">RWF (Default)</option>
-                      <option value="USD">USD</option>
-                      <option value="KES">KES</option>
-                    </select>
+                      onChange={(val) => setForm({ ...form, currency: val })}
+                      options={[
+                        { value: 'RWF', label: 'RWF (Default)' },
+                        { value: 'USD', label: 'USD' },
+                        { value: 'KES', label: 'KES' }
+                      ]}
+                      buttonClassName="rounded-2xl py-3 bg-[#071644]/90 border border-[#218DFF]/35 hover:border-[#9EDCFF]/60 text-sm text-white"
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold uppercase text-[#9EDCFF]">
                       Language
                     </label>
-                    <select
+                    <CustomSelect
                       value={form.language}
-                      onChange={(e) => setForm({ ...form, language: e.target.value })}
-                      className="w-full px-3 py-3 rounded-2xl reg-input bg-white/15 border-0 outline-none text-sm text-white focus:outline-none focus:bg-white/25 transition-all"
-                    >
-                      <option value="en">English</option>
-                      <option value="rw">Ikinyarwanda</option>
-                    </select>
+                      onChange={(val) => setForm({ ...form, language: val })}
+                      options={[
+                        { value: 'en', label: 'English' },
+                        { value: 'rw', label: 'Ikinyarwanda' }
+                      ]}
+                      buttonClassName="rounded-2xl py-3 bg-[#071644]/90 border border-[#218DFF]/35 hover:border-[#9EDCFF]/60 text-sm text-white"
+                    />
                   </div>
                 </div>
 
@@ -1366,19 +1369,16 @@ export default function RegisterPage() {
                             <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                               Payment Channel Used
                             </label>
-                            <select
+                            <CustomSelect
                               value={form.paymentMethod}
-                              onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
-                              className="w-full px-3 py-2.5 rounded-xl bg-[#03091F] border border-white/20 text-xs text-white focus:outline-none focus:border-[#218DFF]"
-                            >
-                              <option value="MTN MoMo Business (+250 781 963 981)">
-                                MTN MoMo Business (0781 963 981)
-                              </option>
-                              <option value="Airtel Money (+250 781 963 981)">
-                                Airtel Money Rwanda (0781 963 981)
-                              </option>
-                              <option value="Bank Transfer">Bank Transfer</option>
-                            </select>
+                              onChange={(val) => setForm({ ...form, paymentMethod: val })}
+                              options={[
+                                { value: 'MTN MoMo Business (+250 781 963 981)', label: 'MTN MoMo Business (0781 963 981)' },
+                                { value: 'Airtel Money (+250 781 963 981)', label: 'Airtel Money Rwanda (0781 963 981)' },
+                                { value: 'Bank Transfer', label: 'Bank Transfer' }
+                              ]}
+                              buttonClassName="rounded-xl py-2.5 bg-[#03091F] border border-[#218DFF]/35 text-xs text-white"
+                            />
                           </div>
 
                           <div>
