@@ -885,3 +885,4 @@ def admin_delete_training_course(course_id: str):
     db = get_db()
     db.training_courses.delete_one({"id": course_id})
     return success_response(data={"deletedId": course_id}, message="Training lesson deleted.")
+

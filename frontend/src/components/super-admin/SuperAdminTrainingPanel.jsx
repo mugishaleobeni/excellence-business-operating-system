@@ -661,3 +661,4 @@ export default function SuperAdminTrainingPanel({ addToast }) {
     </div>
   )
 }
+

@@ -160,3 +160,4 @@ if (untranslated.length > 0) {
   process.exit(1)
 }
 console.log('[PASS] 100% Kinyarwanda coverage verified across all audited UI strings and dynamic patterns.')
+

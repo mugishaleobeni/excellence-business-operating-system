@@ -804,3 +804,4 @@ export default function TrainingAcademyView({ activeArchId = 'buy-and-sell' }) {
     </div>
   )
 }
+

@@ -22,3 +22,4 @@ def _isolate_from_live_atlas():
         return
     with patch("app.init_db", return_value=None), patch("app.database.init_db", return_value=None):
         yield
+

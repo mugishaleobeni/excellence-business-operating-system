@@ -37,3 +37,4 @@ def reset_rate_limits() -> None:
     """Clear all buckets (used in automated tests)."""
     with _LOCK:
         _BUCKETS.clear()
+

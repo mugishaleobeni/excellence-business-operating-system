@@ -380,3 +380,4 @@ def send_digest_now():
         data={"digest": digest, "whatsappResult": wa_res},
         message="Daily Business Digest sent to WhatsApp.",
     )
+
