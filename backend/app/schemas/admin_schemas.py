@@ -60,6 +60,7 @@ class BroadcastSchema(BaseModel):
     type: Literal["info", "warning", "urgent", "success"] = Field(default="info")
     targetArchitecture: str = Field(default="all")
     active: bool = Field(default=True)
+    sendToWhatsApp: bool = Field(default=True)
 
 
 class FinancialAnalysisSchema(BaseModel):

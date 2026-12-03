@@ -150,6 +150,7 @@ export default function SuperAdminPage() {
     superAdminBroadcast?.message ||
       'ExBOS will perform a brief maintenance window tonight from 01:00 to 01:30 CAT.'
   )
+  const [broadcastSendWhatsApp, setBroadcastSendWhatsApp] = useState(true)
   const [savingBroadcast, setSavingBroadcast] = useState(false)
   const [busyAction, setBusyAction] = useState('')
   const [actionDialog, setActionDialog] = useState(null)
@@ -626,17 +627,22 @@ export default function SuperAdminPage() {
       message: broadcastMsg.trim(),
       type: 'info',
       targetArchitecture: 'all',
-      active: true
+      active: true,
+      sendToWhatsApp: broadcastSendWhatsApp
     })
     setSavingBroadcast(false)
     if (!res.ok) {
       showError(res.error || 'Failed to publish broadcast.')
       return
     }
-    setSuperAdminBroadcast(
-      res.data?.data || { title: broadcastTitle, message: broadcastMsg, active: true }
+    const published = res.data?.data || { title: broadcastTitle, message: broadcastMsg, active: true }
+    setSuperAdminBroadcast(published)
+    const waCount = Number(published?.whatsappQueuedCount || 0)
+    showNotice(
+      broadcastSendWhatsApp && waCount > 0
+        ? `Broadcast published to all dashboards and sent to ${waCount} WhatsApp user(s)!`
+        : 'Broadcast published live to MongoDB! Every business will see it on login.'
     )
-    showNotice('Broadcast published live to MongoDB! Every business will see it on login.')
     fetchAuditLogs()
   }
 
@@ -2822,13 +2828,34 @@ export default function SuperAdminPage() {
               />
             </div>
 
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#03091F]/80 border border-emerald-400/25 cursor-pointer">
+              <div>
+                <div className="text-xs font-bold text-white">
+                  Also Send to All Active Users on WhatsApp
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Delivers this announcement directly to every active business phone number via ExBOS Official WhatsApp.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={broadcastSendWhatsApp}
+                onChange={(e) => setBroadcastSendWhatsApp(e.target.checked)}
+                className="w-4 h-4 accent-emerald-400 shrink-0 cursor-pointer"
+              />
+            </label>
+
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
                 disabled={savingBroadcast}
                 className="btn-sapphire px-6 py-3 text-xs font-orbitron cursor-pointer disabled:opacity-60"
               >
-                {savingBroadcast ? 'Publishing...' : 'Publish to All Dashboards'}
+                {savingBroadcast
+                  ? 'Publishing...'
+                  : broadcastSendWhatsApp
+                    ? 'Publish to Dashboards & WhatsApp'
+                    : 'Publish to All Dashboards'}
               </button>
               <button
                 type="button"

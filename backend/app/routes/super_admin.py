@@ -1292,12 +1292,33 @@ def publish_broadcast(validated_data: BroadcastSchema):
         )
         return success_response(data=None, message="Global broadcast cleared.")
 
+    # Collect unique active user WhatsApp numbers matching targetArchitecture
+    recipient_phones: list[str] = []
+    if bool(validated_data.sendToWhatsApp):
+        from app.services.whatsapp_client import normalize_phone, send_whatsapp_message
+
+        user_query: dict = {}
+        target_arch = str(validated_data.targetArchitecture or "all").strip().lower()
+        if target_arch and target_arch != "all":
+            user_query["architectureId"] = target_arch
+
+        seen_phones: set[str] = set()
+        for u in db.users.find(user_query, {"_id": 0, "phone": 1, "accountStatus": 1}):
+            status_val = str(u.get("accountStatus") or "Active").strip().lower()
+            if status_val in ("suspended", "deactivated", "deleted"):
+                continue
+            norm_p = normalize_phone(u.get("phone") or "")
+            if norm_p and norm_p not in seen_phones:
+                seen_phones.add(norm_p)
+                recipient_phones.append(norm_p)
+
     payload = {
         **validated_data.model_dump(),
         "id": f"BC-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
         "sentAt": now_iso,
         "createdAt": now_iso[:16].replace("T", " "),
         "author": g.super_admin_email,
+        "whatsappQueuedCount": len(recipient_phones),
     }
     db.platform_config.update_one(
         {"key": "super_admin_broadcast"},
@@ -1310,17 +1331,68 @@ def publish_broadcast(validated_data: BroadcastSchema):
         },
         upsert=True,
     )
+
+    # Dispatch WhatsApp broadcast asynchronously so HTTP response never times out
+    if recipient_phones:
+        import threading
+        from flask import current_app
+        from app.services.whatsapp_client import send_whatsapp_message
+
+        frontend_url = os.getenv("FRONTEND_ORIGIN", "https://exbos.pages.dev").strip().rstrip("/")
+        wa_broadcast_text = (
+            "*EXCELLENCE BOS — OFFICIAL ANNOUNCEMENT*\n"
+            f"*{payload.get('title') or 'Platform Update'}*\n"
+            "--------------------------------\n"
+            f"{payload.get('message') or ''}\n"
+            "--------------------------------\n"
+            f"Open your ExBOS Dashboard: {frontend_url}/dashboard"
+        )
+        app_obj = current_app._get_current_object()
+        broadcast_id = payload["id"]
+
+        def _dispatch_wa_broadcast(phones: list[str]):
+            with app_obj.app_context():
+                worker_db = get_db()
+                for phone in phones:
+                    try:
+                        send_whatsapp_message(
+                            phone,
+                            wa_broadcast_text,
+                            db=worker_db,
+                            metadata={
+                                "type": "super_admin_broadcast",
+                                "broadcastId": broadcast_id,
+                                "author": payload["author"],
+                            },
+                        )
+                    except Exception:
+                        pass
+
+        threading.Thread(
+            target=_dispatch_wa_broadcast,
+            args=(list(recipient_phones),),
+            daemon=True,
+        ).start()
+
     _record_audit_log(
         db=db,
         actor_email=g.super_admin_email,
         target_email="all_users",
         action="Published Global Broadcast",
-        details={"title": payload.get("title")},
+        details={
+            "title": payload.get("title"),
+            "sendToWhatsApp": bool(validated_data.sendToWhatsApp),
+            "whatsappQueuedCount": len(recipient_phones),
+        },
         reason=payload.get("title") or "Global announcement",
     )
     return success_response(
         data=payload,
-        message="Global broadcast published.",
+        message=(
+            f"Global broadcast published to dashboards and queued for {len(recipient_phones)} WhatsApp recipient(s)."
+            if recipient_phones
+            else "Global broadcast published."
+        ),
         status_code=201,
     )
 
