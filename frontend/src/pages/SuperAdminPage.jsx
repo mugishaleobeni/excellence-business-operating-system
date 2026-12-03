@@ -35,6 +35,8 @@ import {
   Clock,
   Sparkles,
   ArrowUpRight,
+  TrendingUp,
+  TrendingDown,
   Flame,
   HeartPulse,
   Play,
@@ -96,6 +98,8 @@ export default function SuperAdminPage() {
       activeLast7Days: 0
     },
     topWorkingUsers: [],
+    highestIncomeUsers: [],
+    lowestIncomeUsers: [],
     architectureBreakdown: {},
     planBreakdown: {},
     recentSignups: []
@@ -655,6 +659,12 @@ export default function SuperAdminPage() {
 
   const summary = analytics.summary || {}
   const topUsers = analytics.topWorkingUsers || []
+  const highestIncomeUsers = analytics.highestIncomeUsers || []
+  const lowestIncomeUsers = analytics.lowestIncomeUsers || []
+  const maxIncomeRWF = Math.max(
+    1,
+    ...highestIncomeUsers.map((u) => Number(u.volumeRWF || 0))
+  )
   const archBreakdown = analytics.architectureBreakdown || {}
   const planBreakdown = analytics.planBreakdown || {}
   const recentSignups = analytics.recentSignups || []
@@ -1365,6 +1375,148 @@ export default function SuperAdminPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* User Income Intelligence: Highest Income vs Lowest Income Businesses */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Highest Income Users */}
+              <div className="rounded-3xl p-6 bg-[#071544]/75 border border-emerald-400/25 shadow-xl space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-orbitron text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                      <TrendingUp className="w-5 h-5 text-emerald-400" />
+                      <span>Highest Income Users (Top Earners)</span>
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Businesses generating the highest live revenue volume on ExBOS.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-bold text-emerald-300 shrink-0">
+                    Top {highestIncomeUsers.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {highestIncomeUsers.map((u, idx) => {
+                    const vol = Number(u.volumeRWF || 0)
+                    const pct = vol > 0 ? Math.max(8, Math.round((vol / maxIncomeRWF) * 100)) : 4
+                    return (
+                      <div
+                        key={`hi-${u.email}`}
+                        className="p-3.5 rounded-2xl bg-[#03091F]/70 border border-white/10 hover:border-emerald-400/40 transition space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center font-orbitron text-[11px] font-black text-emerald-300 shrink-0">
+                              {idx + 1}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-xs sm:text-sm text-white truncate">
+                                  {u.businessName}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-slate-200 font-semibold">
+                                  {u.plan}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {u.fullName} ({u.email}) · {u.txCount} tx · {u.recordCount} records
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-orbitron text-xs sm:text-sm font-extrabold text-emerald-300 whitespace-nowrap">
+                              {formatRWF(vol)}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              {ARCH_LABELS[u.architectureId]?.label || u.architectureId}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {loadingAnalytics && highestIncomeUsers.length === 0 && (
+                    <ListRowsSkeleton rows={4} />
+                  )}
+                  {!loadingAnalytics && highestIncomeUsers.length === 0 && (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      No user income data recorded yet.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Lowest Income Users */}
+              <div className="rounded-3xl p-6 bg-[#071544]/75 border border-amber-400/25 shadow-xl space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-orbitron text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                      <TrendingDown className="w-5 h-5 text-amber-400" />
+                      <span>Lowest Income Users (Growth Opportunity)</span>
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Businesses with the lowest or zero recorded income — ideal for onboarding support.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-bold text-amber-300 shrink-0">
+                    Lowest {lowestIncomeUsers.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {lowestIncomeUsers.map((u, idx) => {
+                    const vol = Number(u.volumeRWF || 0)
+                    return (
+                      <div
+                        key={`lo-${u.email}`}
+                        className="p-3.5 rounded-2xl bg-[#03091F]/70 border border-white/10 hover:border-amber-400/40 transition flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center font-orbitron text-[11px] font-black text-amber-300 shrink-0">
+                            {idx + 1}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-xs sm:text-sm text-white truncate">
+                                {u.businessName}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-slate-200 font-semibold">
+                                {u.plan}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {u.fullName} ({u.email}) · {u.txCount} tx · {u.recordCount} records
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className={`font-orbitron text-xs sm:text-sm font-extrabold whitespace-nowrap ${vol === 0 ? 'text-rose-300' : 'text-amber-300'}`}>
+                            {formatRWF(vol)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {vol === 0 ? 'No sales yet' : (ARCH_LABELS[u.architectureId]?.label || u.architectureId)}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {loadingAnalytics && lowestIncomeUsers.length === 0 && (
+                    <ListRowsSkeleton rows={4} />
+                  )}
+                  {!loadingAnalytics && lowestIncomeUsers.length === 0 && (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      No users found yet.
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

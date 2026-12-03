@@ -361,6 +361,15 @@ def get_platform_analytics():
 
     leaderboard.sort(key=lambda x: (x["activityScore"], x["volumeRWF"]), reverse=True)
     top_users = leaderboard[:10]
+    highest_income_users = sorted(
+        leaderboard,
+        key=lambda x: (x["volumeRWF"], x["txCount"], x["activityScore"]),
+        reverse=True,
+    )[:10]
+    lowest_income_users = sorted(
+        leaderboard,
+        key=lambda x: (x["volumeRWF"], x["txCount"], x["activityScore"]),
+    )[:10]
 
     return success_response(
         data={
@@ -376,6 +385,8 @@ def get_platform_analytics():
                 "activeLast7Days": active_last_7d,
             },
             "topWorkingUsers": top_users,
+            "highestIncomeUsers": highest_income_users,
+            "lowestIncomeUsers": lowest_income_users,
             "architectureBreakdown": arch_breakdown,
             "planBreakdown": plan_breakdown,
             "recentSignups": recent_signups,
