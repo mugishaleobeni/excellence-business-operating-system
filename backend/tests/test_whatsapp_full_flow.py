@@ -524,3 +524,49 @@ def test_duplicate_phone_resolution_prefers_active_paid_user():
     res = handle_incoming_whatsapp_message(db, "+250788444555", "Hi")
     assert res["action"] == "menu"
     assert "New Gold" in res["reply"]
+
+
+def test_add_product_single_line_key_value_and_inline_command():
+    """Menu 8 parses single-line key:value (Sarah's exact message), multi-line, partial, and ADD PRODUCT inline."""
+    db = _make_db()
+    invalidate_plan_limits_cache()
+    db.users.insert_one(
+        {
+            "email": "sarah@uwasarah.rw",
+            "phone": "+250788111222",
+            "role": "BUSINESS_OWNER",
+            "businessName": "uwasarah",
+            "architectureId": "buy-and-sell",
+            "plan": "Gold",
+            "planTier": "Gold",
+            "subscriptionStatus": "Active",
+        }
+    )
+
+    # 1. Sarah's exact single-line input with inconsistent spacing ("selling price :2000 costprice:1500")
+    assert handle_incoming_whatsapp_message(db, "+250788111222", "8")["action"] == "product_enter_name"
+    r1 = handle_incoming_whatsapp_message(
+        db, "+250788111222", "name:isukari selling price :2000 costprice:1500 stock:12"
+    )
+    assert r1["action"] == "confirm_product"
+    assert "isukari" in r1["reply"]
+    assert "2,000 RWF" in r1["reply"]
+    assert "1,500 RWF" in r1["reply"]
+    assert "12" in r1["reply"]
+
+    # 2. Inline ADD PRODUCT while inside Menu 8
+    handle_incoming_whatsapp_message(db, "+250788111222", "NO")
+    assert handle_incoming_whatsapp_message(db, "+250788111222", "8")["action"] == "product_enter_name"
+    r2 = handle_incoming_whatsapp_message(db, "+250788111222", "ADD PRODUCT Sugar 1kg 2200 1700 20")
+    assert r2["action"] == "confirm_product"
+    assert "Sugar 1kg" in r2["reply"]
+    assert "2,200 RWF" in r2["reply"]
+
+    # 3. Partial key:value input extracts clean product name and asks only for missing stock
+    handle_incoming_whatsapp_message(db, "+250788111222", "NO")
+    assert handle_incoming_whatsapp_message(db, "+250788111222", "8")["action"] == "product_enter_name"
+    r3 = handle_incoming_whatsapp_message(db, "+250788111222", "name: Umuceri selling price: 1800 costprice: 1400")
+    assert r3["action"] == "product_enter_qty"
+    assert "Umuceri" in r3["reply"]
+    assert "name:" not in r3["reply"].lower()
+

@@ -570,13 +570,15 @@ def _build_report_text(
     )
 
 
-def _parse_positive_number(text: str) -> Optional[float]:
+def _parse_positive_number(text: str, allow_zero: bool = False) -> Optional[float]:
     raw = str(text or "").strip().replace(",", "").replace(" ", "")
     raw = re.sub(r"(?i)rwf$", "", raw).strip()
     if not raw:
         return None
     try:
         val = float(raw)
+        if allow_zero:
+            return val if val >= 0 else None
         return val if val > 0 else None
     except ValueError:
         return None
@@ -2705,44 +2707,17 @@ def handle_incoming_whatsapp_message(
         return {"reply": _t(lang, "Reply *1–4* to edit, or *0* to cancel.", "Subiza *1–4* uhindure, cyangwa *0* uhagarike."), "action": "edit_product_pick_retry"}
 
     if current_step == "product_enter_name":
-        # Support structured copy-paste multi-line template:
-        # Name: ... / Selling Price: ... / Cost Price: ... / Stock: ...
-        if "\n" in clean_text and re.search(r"(sell|cost|stock|price|igiciro|ububiko)", clean_text, re.IGNORECASE):
-            lines_map: dict[str, str] = {}
-            for raw_line in clean_text.splitlines():
-                if ":" in raw_line:
-                    k, v = raw_line.split(":", 1)
-                    lines_map[k.strip().lower()] = v.strip()
-            t_name = (
-                lines_map.get("name")
-                or lines_map.get("product")
-                or lines_map.get("product name")
-                or lines_map.get("izina")
-                or ""
-            )
-            t_sell = _parse_positive_number(
-                lines_map.get("selling price")
-                or lines_map.get("sell price")
-                or lines_map.get("sell")
-                or lines_map.get("price")
-                or lines_map.get("igiciro cyo kugurisha")
-                or ""
-            )
-            t_cost = _parse_positive_number(
-                lines_map.get("cost price")
-                or lines_map.get("buying price")
-                or lines_map.get("cost")
-                or lines_map.get("igiciro cy'irangura")
-                or "0"
-            )
-            t_qty = _parse_positive_number(
-                lines_map.get("stock")
-                or lines_map.get("opening stock")
-                or lines_map.get("quantity")
-                or lines_map.get("qty")
-                or lines_map.get("ububiko")
-                or ""
-            )
+        # 1. Support one-line `ADD PRODUCT <Name> <SellPrice> <CostPrice> <Qty>` even while inside step 8
+        m_add_inline = re.match(
+            r"^(?:ADD\s+PRODUCT|NEW\s+PRODUCT)\s+(.+?)\s+(\d[\d,.]*)\s+(\d[\d,.]*)\s+(\d[\d,.]*)$",
+            clean_text,
+            re.IGNORECASE,
+        )
+        if m_add_inline:
+            t_name = m_add_inline.group(1).strip()
+            t_sell = _parse_positive_number(m_add_inline.group(2))
+            t_cost = _parse_positive_number(m_add_inline.group(3), allow_zero=True)
+            t_qty = _parse_positive_number(m_add_inline.group(4), allow_zero=True)
             if len(t_name) >= 2 and t_sell is not None and t_qty is not None:
                 parsed_data = {
                     "name": t_name,
@@ -2760,6 +2735,124 @@ def handle_incoming_whatsapp_message(
                     ),
                     "action": "confirm_product",
                 }
+
+        # 2. Support BOTH single-line AND multi-line key:value templates
+        #    e.g. "name:isukari selling price :2000 costprice:1500 stock:12"
+        #    or multi-line "Name: Isukari\nSelling Price: 2000\nCost Price: 1500\nStock: 12"
+        kv_key_pattern = re.compile(
+            r"(?i)\b("
+            r"product\s*name|name|product|izina|"
+            r"selling\s*price|sell\s*price|sell|price|igiciro\s*cyo\s*kugurisha|kugurisha|"
+            r"cost\s*price|buying\s*price|cost|igiciro\s*cy['’]?irangura|irangura|"
+            r"opening\s*stock|stock|quantity|qty|ububiko"
+            r")\s*:"
+        )
+        kv_matches = list(kv_key_pattern.finditer(clean_text))
+        if kv_matches:
+            kv_map: dict[str, str] = {}
+            for i, match in enumerate(kv_matches):
+                norm_k = re.sub(r"\s+", "", match.group(1).lower()).replace("’", "'")
+                val_start = match.end()
+                val_end = kv_matches[i + 1].start() if i + 1 < len(kv_matches) else len(clean_text)
+                val_str = clean_text[val_start:val_end].strip(" \t\r\n,;-|")
+                kv_map[norm_k] = val_str
+
+            t_name = (
+                kv_map.get("name")
+                or kv_map.get("productname")
+                or kv_map.get("product")
+                or kv_map.get("izina")
+                or ""
+            ).strip()
+            t_sell_raw = (
+                kv_map.get("sellingprice")
+                or kv_map.get("sellprice")
+                or kv_map.get("sell")
+                or kv_map.get("price")
+                or kv_map.get("igicirocyokugurisha")
+                or kv_map.get("kugurisha")
+                or ""
+            )
+            t_cost_raw = (
+                kv_map.get("costprice")
+                or kv_map.get("buyingprice")
+                or kv_map.get("cost")
+                or kv_map.get("igicirocy'irangura")
+                or kv_map.get("igicirocyirangura")
+                or kv_map.get("irangura")
+                or ""
+            )
+            t_qty_raw = (
+                kv_map.get("stock")
+                or kv_map.get("openingstock")
+                or kv_map.get("quantity")
+                or kv_map.get("qty")
+                or kv_map.get("ububiko")
+                or ""
+            )
+            t_sell = _parse_positive_number(t_sell_raw) if t_sell_raw else None
+            t_cost = _parse_positive_number(t_cost_raw, allow_zero=True) if t_cost_raw else None
+            t_qty = _parse_positive_number(t_qty_raw, allow_zero=True) if t_qty_raw else None
+
+            if len(t_name) >= 2 and t_sell is not None and t_qty is not None:
+                parsed_data = {
+                    "name": t_name,
+                    "sellingPriceRWF": t_sell,
+                    "costPriceRWF": t_cost if t_cost is not None else 0.0,
+                    "quantity": t_qty,
+                }
+                set_session("confirm_product", parsed_data)
+                return {
+                    "reply": _format_verification_card(
+                        "NEW PRODUCT",
+                        _product_verification_rows(parsed_data, lang),
+                        lang=lang,
+                        title_rw="IGICURUZWA GISHYA",
+                    ),
+                    "action": "confirm_product",
+                }
+            # Partial template (e.g. user supplied name + selling price, missing stock): advance cleanly
+            if len(t_name) >= 2:
+                partial_data: dict[str, Any] = {"name": t_name}
+                if t_sell is None:
+                    set_session("product_enter_sell", partial_data)
+                    return {
+                        "reply": _t(
+                            lang,
+                            f"*New Product:* {t_name}\n\nEnter the *Selling Price* per unit in RWF (e.g. *10000*):",
+                            f"*Igicuruzwa Gishya:* {t_name}\n\nAndika *Igiciro cyo Kugurisha* kuri kimwe mu RWF (urugero: *10000*):",
+                        ),
+                        "action": "product_enter_sell",
+                    }
+                partial_data["sellingPriceRWF"] = t_sell
+                if t_cost is None:
+                    set_session("product_enter_cost", partial_data)
+                    return {
+                        "reply": _t(
+                            lang,
+                            f"*New Product:* {t_name}\n*Selling Price:* {_fmt_rwf(t_sell)}\n\nEnter the *Cost / Buying Price* per unit in RWF (or *0*):",
+                            f"*Igicuruzwa Gishya:* {t_name}\n*Igiciro cyo Kugurisha:* {_fmt_rwf(t_sell)}\n\nAndika *Igiciro cy'Irangura* kuri kimwe mu RWF (cyangwa *0*):",
+                        ),
+                        "action": "product_enter_cost",
+                    }
+                partial_data["costPriceRWF"] = t_cost
+                set_session("product_enter_qty", partial_data)
+                return {
+                    "reply": _t(
+                        lang,
+                        f"*New Product:* {t_name}\n*Selling Price:* {_fmt_rwf(t_sell)}\n*Cost Price:* {_fmt_rwf(t_cost)}\n\nEnter the *Opening Stock* quantity (e.g. *12*):",
+                        f"*Igicuruzwa Gishya:* {t_name}\n*Igiciro cyo Kugurisha:* {_fmt_rwf(t_sell)}\n*Igiciro cy'Irangura:* {_fmt_rwf(t_cost)}\n\nAndika *Umubare w'Ububiko* (urugero: *12*):",
+                    ),
+                    "action": "product_enter_qty",
+                }
+            return {
+                "reply": _t(
+                    lang,
+                    "I could not read the product details. Please reply with just the *Product Name* (e.g. *Isukari*), or send:\n`Name: Isukari, Selling Price: 2000, Cost Price: 1500, Stock: 12`",
+                    "Sinashoboye gusoma neza amakuru y'igicuruzwa. Subiza *Izina ry'Igicuruzwa* gusa (urugero: *Isukari*), cyangwa wandike:\n`Name: Isukari, Selling Price: 2000, Cost Price: 1500, Stock: 12`",
+                ),
+                "action": "product_name_retry",
+            }
         if len(clean_text) < 2:
             return {"reply": _t(lang, "Please enter a valid product name (at least 2 characters).", "Andika izina ry'igicuruzwa ryuzuye."), "action": "product_name_retry"}
         step_data["name"] = clean_text
