@@ -1821,6 +1821,58 @@ def handle_incoming_whatsapp_message(
         has_photo = False
         photo_data_uri = ""
 
+        # If the user typed a mode word ("photo", "voice", "text", "1", "2", "3") instead of attaching media,
+        # guide them to actually attach the photo / record the voice note / type the summary — NEVER save "photo" as a summary!
+        if not (media_data and media_data.get("type") == "image") and not voice_prefix:
+            if upper_text in ("1", "PHOTO", "IMAGE", "PIC", "PICTURE", "CAMERA", "IFOTO"):
+                set_session("daily_summary_upload", {"expectedMode": "photo"})
+                return {
+                    "reply": _t(
+                        lang,
+                        "Tap the *Camera* or *Attachment (paperclip)* icon in WhatsApp now and send your *Photo* (you can also add a caption).\n\nReply *0* to cancel.",
+                        "Kanda akamenyetso ka *Kamera* cyangwa *Attachment* muri WhatsApp ubu wohereze *Ifoto* yawe (ushobora no gushyiraho igisobanuro).\n\nSubiza *0* uhagarike.",
+                    ),
+                    "action": "daily_summary_awaiting_photo",
+                }
+            if upper_text in ("2", "VOICE", "VOICE NOTE", "AUDIO", "MIC", "IJWI"):
+                set_session("daily_summary_upload", {"expectedMode": "voice"})
+                return {
+                    "reply": _t(
+                        lang,
+                        "Hold the *Microphone* icon in WhatsApp now to record and send your *Voice Note* describing how your day went.\n\nReply *0* to cancel.",
+                        "Kanda ugumane akamenyetso ka *Mikoro* muri WhatsApp ubu ufate *Ijwi (Voice Note)* risobanura uko umunsi wagenze.\n\nSubiza *0* uhagarike.",
+                    ),
+                    "action": "daily_summary_awaiting_voice",
+                }
+            if upper_text in ("3", "TEXT", "TEXT NOTE", "NOTE", "SUMMARY", "INYANDIKO"):
+                set_session("daily_summary_upload", {"expectedMode": "text"})
+                return {
+                    "reply": _t(
+                        lang,
+                        "Type a short *summary of how your day went* (e.g. *Busy day, sold 15 items, restocked sugar*).\n\nReply *0* to cancel.",
+                        "Andika *incamake ngufi y'uko umunsi wawe wagenze* (urugero: *Umunsi wagenze neza, twagurishije ibintu 15*).\n\nSubiza *0* uhagarike.",
+                    ),
+                    "action": "daily_summary_awaiting_text",
+                }
+            if step_data.get("expectedMode") == "photo":
+                return {
+                    "reply": _t(
+                        lang,
+                        "Waiting for your *Photo* — tap the Camera or Attachment icon in WhatsApp to upload the image (or reply *3* to type a text note instead, or *0* to cancel).",
+                        "Ntegereje *Ifoto* yawe — kanda Kamera cyangwa Attachment muri WhatsApp wohereze ifoto (cyangwa subiza *3* wandike inyandiko, cyangwa *0* uhagarike).",
+                    ),
+                    "action": "daily_summary_awaiting_photo",
+                }
+            if step_data.get("expectedMode") == "voice":
+                return {
+                    "reply": _t(
+                        lang,
+                        "Waiting for your *Voice Note* — hold the Microphone icon in WhatsApp to record and send it (or reply *3* to type a text note instead, or *0* to cancel).",
+                        "Ntegereje *Ijwi (Voice Note)* ryawe — kanda Mikoro muri WhatsApp wohereze ijwi (cyangwa subiza *3* wandike inyandiko, cyangwa *0* uhagarike).",
+                    ),
+                    "action": "daily_summary_awaiting_voice",
+                }
+
         if media_data and media_data.get("type") == "image":
             if media_data.get("tooLarge") or not media_data.get("dataUri"):
                 return {
@@ -1887,12 +1939,22 @@ def handle_incoming_whatsapp_message(
         }
 
     if current_step == "confirm_daily_summary":
+        if upper_text in EDIT_WORDS:
+            set_session("daily_summary_upload", {})
+            return {
+                "reply": _t(
+                    lang,
+                    "No problem — send a new *Photo*, *Voice Note*, or *Text Note* to replace your daily summary (or reply *0* to cancel).",
+                    "Nta kibazo — ohereza *Ifoto*, *Ijwi*, cyangwa *Inyandiko* nshya y'incamake y'umunsi (cyangwa *0* uhagarike).",
+                ),
+                "action": "daily_summary_upload",
+            }
         if upper_text not in CONFIRM_WORDS:
             return {
                 "reply": _t(
                     lang,
-                    "Please reply *YES* to save your daily summary, or *NO* (or *0*) to cancel.",
-                    "Subiza *YEGO* ubike incamake y'umunsi, cyangwa *OYA* (cyangwa *0*) uhagarike.",
+                    "Please reply *YES* to save your daily summary, *EDIT* to change it, or *NO* (or *0*) to cancel.",
+                    "Subiza *YEGO* ubike incamake y'umunsi, *HINDURA* uyikosore, cyangwa *OYA* (cyangwa *0*) uhagarike.",
                 ),
                 "action": "confirm_daily_summary_retry",
             }
@@ -4465,20 +4527,20 @@ def handle_incoming_whatsapp_message(
                 (
                     f"*{business_name} — Daily Business Summary*\n"
                     "--------------------------------\n"
-                    "Share how your day went by sending ANY of these:\n"
-                    "- A *Photo* (sales notebook, receipts, cash drawer, or stock)\n"
-                    "- A *Voice Note* describing your day's sales & highlights\n"
-                    "- A short *Text Note* summarizing your day\n\n"
-                    "Reply *0* to return to Main Menu."
+                    "Choose how to share your day (or send directly):\n"
+                    "*1.* Upload a *Photo* (tap Camera/Attachment icon)\n"
+                    "*2.* Send a *Voice Note* (hold Microphone icon)\n"
+                    "*3.* Type a *Text Summary* of your day\n\n"
+                    "Reply *1–3*, send a photo/voice note directly, or *0* for Main Menu."
                 ),
                 (
                     f"*{business_name} — Incamake y'Umunsi*\n"
                     "--------------------------------\n"
-                    "Sangiza uko umunsi wawe wagenze wohereza kimwe muri ibi:\n"
-                    "- *Ifoto* (ikayi y'igurisha, inyemezabwishyu, cyangwa ububiko)\n"
-                    "- *Ijwi (Voice Note)* risobanura uko umunsi wagenze\n"
-                    "- *Inyandiko* ngufi y'incamake y'umunsi\n\n"
-                    "Subiza *0* usubire ahabanza."
+                    "Hitamo uburyo bwo gusangiza uko umunsi wagenze:\n"
+                    "*1.* Ohereza *Ifoto* (kanda Kamera/Attachment)\n"
+                    "*2.* Ohereza *Ijwi (Voice Note)* (kanda Mikoro)\n"
+                    "*3.* Andika *Inyandiko* y'incamake y'umunsi\n\n"
+                    "Subiza *1–3*, ohereza ifoto/ijwi ako kanya, cyangwa *0* usubire ahabanza."
                 ),
             ),
             "action": "daily_summary_upload",

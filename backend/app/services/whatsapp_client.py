@@ -274,9 +274,9 @@ def build_welcome_message(
             "*7.* Emeza Ubwishyu bw'Umukiriya\n"
             "*8.* Ongeramo Igicuruzwa Gishya\n"
             "*9.* Hindura Ururimi (English / Kinyarwanda)\n"
-            "*12.* Ohereza Incamake y'Umunsi (Ifoto / Ijwi / Inyandiko)\n"
             f"{sa_line}"
             f"{branch_line}"
+            "*12.* Ohereza Incamake y'Umunsi (Ifoto / Ijwi / Inyandiko)\n"
             "--------------------------------\n"
             "Buri gikorwa kibanze kigusaba *Kugenzura (YEGO / HINDURA / OYA)* mbere yo kubikwa."
         )
@@ -298,9 +298,9 @@ def build_welcome_message(
         "*7.* Verify Customer Payment\n"
         "*8.* Add New Product\n"
         "*9.* Change Language (English / Kinyarwanda)\n"
-        "*12.* Daily Summary Upload (Photo / Voice / Text of Your Day)\n"
         f"{sa_line}"
         f"{branch_line}"
+        "*12.* Daily Summary Upload (Photo / Voice / Text of Your Day)\n"
         "--------------------------------\n"
         "Every entry shows a *Verification Summary* (*YES / EDIT / NO*) before saving."
     )

@@ -701,6 +701,11 @@ def test_menu_12_daily_summary_photo_upload_flow():
     assert r1["action"] == "daily_summary_upload"
     assert "Photo" in r1["reply"]
 
+    # Typing "photo" must prompt the user to attach an image — NEVER save "photo" as a Text Note!
+    r_word = handle_incoming_whatsapp_message(db, "+250788765432", "photo")
+    assert r_word["action"] == "daily_summary_awaiting_photo"
+    assert "Camera" in r_word["reply"]
+
     with patch(
         "app.services.whatsapp_ai.interpret_whatsapp_image",
         return_value={"description": "Handwritten daily sales notebook showing 85,000 RWF total sales."},
