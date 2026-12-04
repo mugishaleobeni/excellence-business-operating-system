@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from flask import Blueprint, jsonify, request
-from flask_jwt_extended import create_access_token
+from flask_jwt_extended import create_access_token, get_jwt_identity, verify_jwt_in_request
 
 from app.database import get_db
 
@@ -53,23 +53,47 @@ def _log_event(endpoint: str, payload: dict[str, Any], status_code: int = 200) -
 
 def _verify_webhook_token_or_key() -> bool:
     """
-    Validate optional Authorization / x-api-key header when URUBUTOPAY_WEBHOOK_SECRET
-    or URUBUTOPAY_API_KEY is configured in environment variables.
-    If neither is set yet (initial onboarding/staging probe), accept cleanly.
+    Bank-grade webhook authentication for UrubutoPay `/bill-validation` and `/callback`:
+    1. If an `Authorization: Bearer <jwt>` header is present, ALWAYS cryptographically
+       verify the JWT signature, expiry, and `urubutopay:` subject (rejecting any
+       forged/expired Bearer token with 401).
+    2. Otherwise, if `URUBUTOPAY_WEBHOOK_SECRET` or `URUBUTOPAY_API_KEY` is configured,
+       require an exact timing-safe match on `Authorization` or `x-api-key`.
+    3. If `URUBUTOPAY_WEBHOOK_USERNAME` + `URUBUTOPAY_WEBHOOK_PASSWORD` are configured,
+       require a valid Bearer JWT issued by `/auth` (or valid API key).
+    4. Only when NO webhook credentials/keys are configured yet AND no Bearer token was
+       supplied does it allow initial unauthenticated onboarding connectivity probes.
     """
+    auth_hdr = (request.headers.get("Authorization") or "").strip()
+    api_key_hdr = (request.headers.get("x-api-key") or "").strip()
+
+    # 1. Cryptographically verify any supplied Bearer JWT
+    if auth_hdr.lower().startswith("bearer "):
+        try:
+            verify_jwt_in_request(locations=["headers"])
+            ident = str(get_jwt_identity() or "")
+            return ident.startswith("urubutopay:")
+        except Exception:
+            return False
+
     expected_secret = (
         os.getenv("URUBUTOPAY_WEBHOOK_SECRET", "").strip()
         or os.getenv("URUBUTOPAY_API_KEY", "").strip()
     )
-    if not expected_secret:
-        return True
-    auth_hdr = (request.headers.get("Authorization") or "").strip()
-    api_key_hdr = (request.headers.get("x-api-key") or "").strip()
-    candidate = api_key_hdr or auth_hdr
-    if candidate.lower().startswith("bearer "):
-        # Bearer JWT issued by our /auth endpoint is validated separately below
-        return True
-    return bool(candidate and hmac.compare_digest(candidate, expected_secret))
+    creds_configured = bool(
+        os.getenv("URUBUTOPAY_WEBHOOK_USERNAME", "").strip()
+        and os.getenv("URUBUTOPAY_WEBHOOK_PASSWORD", "").strip()
+    )
+
+    if expected_secret:
+        candidate = api_key_hdr or auth_hdr
+        return bool(candidate and hmac.compare_digest(candidate, expected_secret))
+
+    if creds_configured:
+        # Credentials are enforced -> caller must authenticate via /auth and send Bearer JWT
+        return False
+
+    return True
 
 
 @urubutopay_webhooks_bp.route("/auth", methods=["POST", "GET"])
