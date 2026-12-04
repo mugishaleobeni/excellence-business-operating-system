@@ -677,3 +677,50 @@ def test_optional_product_color_and_style_and_ai_variant_matching():
     assert "Red / Size 42" in r_voice["reply"]
 
 
+def test_menu_12_daily_summary_photo_upload_flow():
+    """Menu 12 lets users upload a photo (or voice/text) of how their day went -> YES confirmation -> saved."""
+    db = _make_db()
+    invalidate_plan_limits_cache()
+    db.users.insert_one(
+        {
+            "email": "day@biz.rw",
+            "phone": "+250788765432",
+            "role": "BUSINESS_OWNER",
+            "businessName": "Day Shop",
+            "architectureId": "buy-and-sell",
+            "plan": "Gold",
+            "planTier": "Gold",
+            "subscriptionStatus": "Active",
+        }
+    )
+
+    r_menu = handle_incoming_whatsapp_message(db, "+250788765432", "Hi")
+    assert "*12.*" in r_menu["reply"]
+
+    r1 = handle_incoming_whatsapp_message(db, "+250788765432", "12")
+    assert r1["action"] == "daily_summary_upload"
+    assert "Photo" in r1["reply"]
+
+    with patch(
+        "app.services.whatsapp_ai.interpret_whatsapp_image",
+        return_value={"description": "Handwritten daily sales notebook showing 85,000 RWF total sales."},
+    ):
+        r2 = handle_incoming_whatsapp_message(
+            db,
+            "+250788765432",
+            "Closed strong today",
+            media_data={"type": "image", "dataUri": "data:image/jpeg;base64,BBBB", "tooLarge": False},
+        )
+    assert r2["action"] == "confirm_daily_summary"
+    assert "Closed strong today" in r2["reply"]
+    assert "85,000 RWF" in r2["reply"]
+
+    r3 = handle_incoming_whatsapp_message(db, "+250788765432", "YES")
+    assert r3["action"] == "daily_summary_saved"
+    saved = db.daily_business_logs.find_one({"scopeKey": "day@biz.rw"})
+    assert saved is not None
+    assert saved["hasPhoto"] is True
+    assert "85,000 RWF" in saved["summary"]
+
+
+

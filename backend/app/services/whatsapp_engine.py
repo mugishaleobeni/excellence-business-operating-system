@@ -1457,6 +1457,7 @@ def handle_incoming_whatsapp_message(
         # (while still letting short voice replies like "yes", "no", "1", "5000" answer an active step)
         if (
             current_step is not None
+            and current_step != "daily_summary_upload"
             and upper_text not in CONFIRM_WORDS
             and upper_text not in CANCEL_WORDS
             and upper_text not in EDIT_WORDS
@@ -1811,6 +1812,135 @@ def handle_incoming_whatsapp_message(
             set_session("expense_enter_title", {})
             return {"reply": _t(lang, "Enter the *Expense description* (or *0* to cancel):", "Andika *igisobanuro cy'amafaranga yakoreshejwe* (cyangwa *0* uhagarike):"), "action": "expense_enter_title"}
         return {"reply": _t(lang, "Reply *1* (Add Product), *2* (Record Sale), *3* (Record Expense), or *0* for Menu.", "Subiza *1* (Ongeramo Igicuruzwa), *2* (Igurisha), *3* (Amafaranga Yakoreshejwe), cyangwa *0*."), "action": "image_action_pick_retry"}
+
+    # --- DAILY SUMMARY UPLOAD (Menu 12: Photo / Voice Note / Text of How Your Day Went) ---
+    if current_step == "daily_summary_upload":
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        source_kind = "Text Note"
+        summary_text = clean_text
+        has_photo = False
+        photo_data_uri = ""
+
+        if media_data and media_data.get("type") == "image":
+            if media_data.get("tooLarge") or not media_data.get("dataUri"):
+                return {
+                    "reply": _t(
+                        lang,
+                        "That photo is too large to read. Please send a smaller photo, a voice note, or a short text summary (or *0* to cancel).",
+                        "Iyo foto ni nini cyane. Ohereza ifoto ntoya, ijwi, cyangwa inyandiko ngufi (cyangwa *0* uhagarike).",
+                    ),
+                    "action": "daily_summary_retry",
+                }
+            has_photo = True
+            photo_data_uri = str(media_data.get("dataUri") or "")
+            source_kind = "Photo + Caption" if clean_text else "Photo"
+            from app.services.whatsapp_ai import interpret_whatsapp_image
+
+            ws_ds = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+            cat_ds = _catalog_items(ws_ds, arch_id)
+            vis_ds = interpret_whatsapp_image(
+                photo_data_uri,
+                clean_text or "Summarize what happened today in this business photo (sales notebook, receipts, cash, or stock).",
+                cat_ds,
+                business_name=business_name,
+                lang=lang,
+            )
+            ai_desc = str((vis_ds or {}).get("description") or "").strip()
+            if ai_desc and clean_text:
+                summary_text = f"{clean_text} — {ai_desc}"
+            elif ai_desc:
+                summary_text = ai_desc
+            elif not summary_text:
+                summary_text = _t(lang, "Daily business photo uploaded.", "Ifoto y'incamake y'umunsi yoherejwe.")
+        elif voice_prefix:
+            source_kind = "Voice Note"
+        elif len(clean_text) < 2:
+            return {
+                "reply": _t(
+                    lang,
+                    "Please upload a *photo*, send a *voice note*, or type a short note about how your day went (or *0* to cancel).",
+                    "Ohereza *ifoto*, *ijwi (voice note)*, cyangwa wandike incamake y'uko umunsi wagenze (cyangwa *0* uhagarike).",
+                ),
+                "action": "daily_summary_retry",
+            }
+
+        draft = {
+            "date": today_str,
+            "sourceKind": source_kind,
+            "summary": summary_text[:800],
+            "hasPhoto": has_photo,
+            "photoDataUri": photo_data_uri[:400000] if has_photo else "",
+        }
+        set_session("confirm_daily_summary", draft)
+        return {
+            "reply": voice_prefix + _format_verification_card(
+                "DAILY BUSINESS SUMMARY",
+                [
+                    (_t(lang, "Date", "Itariki"), today_str),
+                    (_t(lang, "Type", "Ubwoko"), source_kind),
+                    (_t(lang, "Summary", "Incamake"), summary_text[:280]),
+                ],
+                lang=lang,
+                title_rw="INCAMAKE Y'UMUNSI",
+            ),
+            "action": "confirm_daily_summary",
+        }
+
+    if current_step == "confirm_daily_summary":
+        if upper_text not in CONFIRM_WORDS:
+            return {
+                "reply": _t(
+                    lang,
+                    "Please reply *YES* to save your daily summary, or *NO* (or *0*) to cancel.",
+                    "Subiza *YEGO* ubike incamake y'umunsi, cyangwa *OYA* (cyangwa *0*) uhagarike.",
+                ),
+                "action": "confirm_daily_summary_retry",
+            }
+        now_iso = datetime.now(timezone.utc).isoformat()
+        log_doc = {
+            "id": f"DAY-{int(time.time() * 1000)}",
+            "scopeKey": scope_key,
+            "architectureId": arch_id,
+            "branchId": effective_branch_id or "main",
+            "businessName": business_name,
+            "authorEmail": str(user_doc.get("email") or scope_key),
+            "authorName": str(user_doc.get("name") or business_name),
+            "date": str(step_data.get("date") or now_iso[:10]),
+            "sourceKind": str(step_data.get("sourceKind") or "Text Note"),
+            "summary": str(step_data.get("summary") or ""),
+            "hasPhoto": bool(step_data.get("hasPhoto")),
+            "photoDataUri": str(step_data.get("photoDataUri") or ""),
+            "createdAt": now_iso,
+        }
+        daily_col = getattr(db, "daily_business_logs", None)
+        if daily_col is not None:
+            daily_col.insert_one(log_doc)
+        set_session(None)
+        return {
+            "reply": _t(
+                lang,
+                (
+                    "*DAILY SUMMARY SAVED*\n"
+                    "--------------------------------\n"
+                    f"- Date: *{log_doc['date']}*\n"
+                    f"- Type: *{log_doc['sourceKind']}*\n"
+                    f"- Summary: {log_doc['summary'][:220]}\n"
+                    "--------------------------------\n"
+                    "Reply *0* for Main Menu."
+                ),
+                (
+                    "*INCAMAKE Y'UMUNSI YABITSWE*\n"
+                    "--------------------------------\n"
+                    f"- Itariki: *{log_doc['date']}*\n"
+                    f"- Ubwoko: *{log_doc['sourceKind']}*\n"
+                    f"- Incamake: {log_doc['summary'][:220]}\n"
+                    "--------------------------------\n"
+                    "Subiza *0* usubire ahabanza."
+                ),
+            ),
+            "action": "daily_summary_saved",
+            "record": {k: v for k, v in log_doc.items() if k != "photoDataUri"},
+        }
 
     # --- UPLOADED IMAGE VISION ANALYSIS (works from anywhere — no need to send 0 first) ---
     if media_data and media_data.get("type") == "image":
@@ -4326,6 +4456,33 @@ def handle_incoming_whatsapp_message(
             }
         set_session("branch_mgmt_menu", {})
         return {"reply": _build_branch_hub_menu(), "action": "branch_mgmt_menu"}
+
+    if upper_text in ("12", "DAILY", "DAY", "MY DAY", "DAILY SUMMARY", "INCAMAKE"):
+        set_session("daily_summary_upload", {})
+        return {
+            "reply": _t(
+                lang,
+                (
+                    f"*{business_name} — Daily Business Summary*\n"
+                    "--------------------------------\n"
+                    "Share how your day went by sending ANY of these:\n"
+                    "- A *Photo* (sales notebook, receipts, cash drawer, or stock)\n"
+                    "- A *Voice Note* describing your day's sales & highlights\n"
+                    "- A short *Text Note* summarizing your day\n\n"
+                    "Reply *0* to return to Main Menu."
+                ),
+                (
+                    f"*{business_name} — Incamake y'Umunsi*\n"
+                    "--------------------------------\n"
+                    "Sangiza uko umunsi wawe wagenze wohereza kimwe muri ibi:\n"
+                    "- *Ifoto* (ikayi y'igurisha, inyemezabwishyu, cyangwa ububiko)\n"
+                    "- *Ijwi (Voice Note)* risobanura uko umunsi wagenze\n"
+                    "- *Inyandiko* ngufi y'incamake y'umunsi\n\n"
+                    "Subiza *0* usubire ahabanza."
+                ),
+            ),
+            "action": "daily_summary_upload",
+        }
 
     # --- AI NATURAL-LANGUAGE FALLBACK (Product Piece / Color / Style / Voice Transcripts) ---
     if clean_text and len(clean_text) >= 3:
