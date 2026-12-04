@@ -140,6 +140,7 @@ def create_app(config_class: type[BaseConfig] | None = None) -> Flask:
             or path.startswith("/api/v1/documents/public/")
             or path.startswith("/api/v1/branches/invite/")
             or path.startswith("/api/v1/whatsapp/webhook")
+            or path.startswith("/api/v1/webhooks/urubutopay/")
             or path.startswith("/api/v1/workspaces/public-document/")
             or path.rstrip("/") == "/api/v1/workspaces/qrcode"
             or (
