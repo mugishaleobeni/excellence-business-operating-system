@@ -570,3 +570,110 @@ def test_add_product_single_line_key_value_and_inline_command():
     assert "Umuceri" in r3["reply"]
     assert "name:" not in r3["reply"].lower()
 
+
+def test_optional_product_color_and_style_and_ai_variant_matching():
+    """Users can optionally add Color/Style on Menu 8, and AI matches specific pieces/styles or asks to pick."""
+    db = _make_db()
+    invalidate_plan_limits_cache()
+    db.users.insert_one(
+        {
+            "email": "boutique@biz.rw",
+            "phone": "+250788654321",
+            "role": "BUSINESS_OWNER",
+            "businessName": "Kigali Boutique",
+            "architectureId": "buy-and-sell",
+            "plan": "Gold",
+            "planTier": "Gold",
+            "subscriptionStatus": "Active",
+        }
+    )
+
+    # Add two Nike Sneakers with different optional Color & Style via Menu 8
+    assert handle_incoming_whatsapp_message(db, "+250788654321", "8")["action"] == "product_enter_name"
+    r_red = handle_incoming_whatsapp_message(
+        db, "+250788654321", "Name: Nike Sneakers Color: Red Style: Size 42 Selling Price: 35000 Cost Price: 25000 Stock: 5"
+    )
+    assert r_red["action"] == "confirm_product"
+    assert "Red" in r_red["reply"]
+    assert "Size 42" in r_red["reply"]
+    assert handle_incoming_whatsapp_message(db, "+250788654321", "YES")["action"] == "product_added"
+
+    assert handle_incoming_whatsapp_message(db, "+250788654321", "8")["action"] == "product_enter_name"
+    r_blk = handle_incoming_whatsapp_message(
+        db, "+250788654321", "Name: Nike Sneakers Color: Black Style: Size 44 Selling Price: 36000 Cost Price: 25000 Stock: 3"
+    )
+    assert r_blk["action"] == "confirm_product"
+    assert handle_incoming_whatsapp_message(db, "+250788654321", "YES")["action"] == "product_added"
+
+    # 1. Specific piece/color reference -> jumps straight to confirm_sale (YES / EDIT / NO)
+    with patch(
+        "app.services.whatsapp_ai.interpret_whatsapp_text",
+        return_value={
+            "intent": "sale",
+            "productName": "Nike Sneakers",
+            "color": "Red",
+            "style": "Size 42",
+            "qty": 2,
+            "customer": "Eric",
+            "paymentMethod": "MTN MoMo Business",
+        },
+    ):
+        r_sale = handle_incoming_whatsapp_message(db, "+250788654321", "I sold 2 red size 42 Nike sneakers to Eric via MoMo")
+    assert r_sale["action"] == "confirm_sale"
+    assert "Red / Size 42" in r_sale["reply"]
+    assert "70,000 RWF" in r_sale["reply"]
+    handle_incoming_whatsapp_message(db, "+250788654321", "NO")
+
+    # 2. Ambiguous piece (no color specified) -> shows numbered picker for Red vs Black
+    with patch(
+        "app.services.whatsapp_ai.interpret_whatsapp_text",
+        return_value={"intent": "sale", "productName": "Nike Sneakers", "color": "", "style": "", "qty": 1},
+    ):
+        r_amb = handle_incoming_whatsapp_message(db, "+250788654321", "Sold 1 Nike sneakers")
+    assert r_amb["action"] == "ai_pick_variant"
+    assert "Red / Size 42" in r_amb["reply"]
+    assert "Black / Size 44" in r_amb["reply"]
+    r_pick = handle_incoming_whatsapp_message(db, "+250788654321", "1")
+    assert r_pick["action"] == "confirm_sale"
+    assert "Black / Size 44" in r_pick["reply"]
+    handle_incoming_whatsapp_message(db, "+250788654321", "NO")
+
+    # 3. Uploaded image (expense receipt) -> opens confirm_expense verification card
+    with patch(
+        "app.services.whatsapp_ai.interpret_whatsapp_image",
+        return_value={
+            "intent": "expense",
+            "description": "Electricity utility receipt for 18,500 RWF",
+            "expenseTitle": "Electricity Bill",
+            "amountRWF": 18500,
+        },
+    ):
+        r_img = handle_incoming_whatsapp_message(
+            db,
+            "+250788654321",
+            "",
+            media_data={"type": "image", "dataUri": "data:image/jpeg;base64,AAAA", "tooLarge": False},
+        )
+    assert r_img["action"] == "confirm_expense"
+    assert "18,500 RWF" in r_img["reply"]
+    handle_incoming_whatsapp_message(db, "+250788654321", "NO")
+
+    # 4. Voice note -> transcribes & routes to live stock check for specific color
+    with patch(
+        "app.services.whatsapp_ai.transcribe_whatsapp_audio",
+        return_value={"ok": True, "transcript": "How many red Nike sneakers are in stock?"},
+    ), patch(
+        "app.services.whatsapp_ai.interpret_whatsapp_text",
+        return_value={"intent": "stock_check", "productName": "Nike Sneakers", "color": "Red", "style": ""},
+    ):
+        r_voice = handle_incoming_whatsapp_message(
+            db,
+            "+250788654321",
+            "",
+            media_data={"type": "audio", "bytes": b"OggSfake", "mimeType": "audio/ogg", "tooLarge": False},
+        )
+    assert r_voice["action"] == "ai_stock_check"
+    assert "Heard voice note" in r_voice["reply"]
+    assert "Red / Size 42" in r_voice["reply"]
+
+

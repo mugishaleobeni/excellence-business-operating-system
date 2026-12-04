@@ -720,6 +720,83 @@ def _format_verification_card(title_en: str, rows: list[tuple[str, str]], lang: 
     return "\n".join(lines)
 
 
+def _format_product_label(item: dict[str, Any]) -> str:
+    name = str(item.get("title") or item.get("name") or item.get("id") or "Product").strip()
+    color = str(item.get("color") or "").strip()
+    style = str(item.get("style") or item.get("variant") or "").strip()
+    meta = " / ".join(p for p in (color, style) if p)
+    return f"{name} [{meta}]" if meta else name
+
+
+def _match_catalog_products(
+    catalog: list[dict[str, Any]],
+    query: str,
+    color: str = "",
+    style: str = "",
+) -> list[dict[str, Any]]:
+    """
+    Match catalog items by product name plus optional color/style/piece reference.
+    Returns exact/narrowed matches first; falls back to fuzzy single match.
+    """
+    q = str(query or "").strip().lower()
+    c_low = str(color or "").strip().lower()
+    s_low = str(style or "").strip().lower()
+    if not catalog or (not q and not c_low and not s_low):
+        return []
+
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for item in catalog:
+        title_low = str(item.get("title") or item.get("name") or "").strip().lower()
+        item_color = str(item.get("color") or "").strip().lower()
+        item_style = str(item.get("style") or item.get("variant") or "").strip().lower()
+        combined = f"{title_low} {item_color} {item_style}".strip()
+
+        name_hit = False
+        score = 0
+        if q:
+            if q == title_low:
+                name_hit = True
+                score += 10
+            elif q in title_low or title_low in q:
+                name_hit = True
+                score += 6
+            elif q in combined:
+                name_hit = True
+                score += 5
+            else:
+                q_tokens = [tok for tok in re.split(r"\s+", q) if len(tok) >= 2]
+                if q_tokens and all(tok in combined for tok in q_tokens):
+                    name_hit = True
+                    score += 5
+        else:
+            name_hit = True
+
+        if not name_hit:
+            continue
+
+        if c_low:
+            if c_low == item_color or c_low in item_color or c_low in title_low:
+                score += 6
+            elif item_color:
+                score -= 4
+        if s_low:
+            if s_low == item_style or s_low in item_style or s_low in title_low:
+                score += 6
+            elif item_style:
+                score -= 4
+
+        if score > 0:
+            scored.append((score, item))
+
+    if scored:
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        top_score = scored[0][0]
+        return [item for sc, item in scored if sc >= top_score - 1][:10]
+
+    fuzzy = _fuzzy_match_product(catalog, f"{q} {c_low} {s_low}".strip())
+    return [fuzzy] if fuzzy else []
+
+
 def _format_product_picker(business_name: str, catalog: list[dict[str, Any]], action_label: str, lang: str = "en") -> str:
     is_rw = str(lang or "en").lower() in ("rw", "kin", "kinyarwanda")
     lines = [
@@ -728,7 +805,7 @@ def _format_product_picker(business_name: str, catalog: list[dict[str, Any]], ac
         else f"*{business_name} — Select Product for {action_label}:*"
     ]
     for idx, item in enumerate(catalog[:15], start=1):
-        name = item.get("title") or item.get("name") or item.get("id")
+        name = _format_product_label(item)
         qty = item.get("quantity") if item.get("quantity") is not None else item.get("currentStock", 0)
         price = item.get("sellingPriceRWF") or item.get("amountRWF") or item.get("unitCostRWF") or 0
         stock_word = "Ububiko" if is_rw else "Stock"
@@ -922,22 +999,34 @@ def _product_verification_rows(step_data: dict[str, Any], lang: str = "en") -> l
     qty_disp = int(qty) if qty.is_integer() else qty
     sell = float(step_data.get("sellingPriceRWF") or 0)
     cost = float(step_data.get("costPriceRWF") or 0)
+    color = str(step_data.get("color") or "").strip()
+    style = str(step_data.get("style") or step_data.get("variant") or "").strip()
     profit_row = _format_profit_margin_row(sell, cost, lang)
     if str(lang or "en").lower() in ("rw", "kin", "kinyarwanda"):
-        return [
-            ("Izina ry'Igicuruzwa", str(step_data.get("name") or "")),
+        rows = [("Izina ry'Igicuruzwa", str(step_data.get("name") or ""))]
+        if color:
+            rows.append(("Ibara (Color)", color))
+        if style:
+            rows.append(("Ubwoko / Style", style))
+        rows.extend([
             ("Igiciro cyo Kugurisha", _fmt_rwf(sell)),
             ("Igiciro cy'Irangura", _fmt_rwf(cost)),
             profit_row,
             ("Ububiko bw'Itangiriro", f"{qty_disp}"),
-        ]
-    return [
-        ("Product Name", str(step_data.get("name") or "")),
+        ])
+        return rows
+    rows = [("Product Name", str(step_data.get("name") or ""))]
+    if color:
+        rows.append(("Color", color))
+    if style:
+        rows.append(("Style / Variant", style))
+    rows.extend([
         ("Selling Price", _fmt_rwf(sell)),
         ("Cost Price", _fmt_rwf(cost)),
         profit_row,
         ("Opening Stock", f"{qty_disp} unit(s)"),
-    ]
+    ])
+    return rows
 
 
 GREETING_WORDS = {
@@ -1329,6 +1418,42 @@ def handle_incoming_whatsapp_message(
                 upsert=True,
             )
 
+    # --- VOICE NOTE TRANSCRIPTION (WhatsApp Audio -> Text) ---
+    voice_prefix = ""
+    if media_data and media_data.get("type") == "audio":
+        if media_data.get("tooLarge"):
+            return {
+                "reply": _t(
+                    lang,
+                    "That voice note is too large to process. Please send a shorter voice note (under 1 minute) or type your message.",
+                    "Ijwi wohereje ni rinini cyane. Ohereza ijwi rigufi (munsi y'umunota 1) cyangwa wandike ubutumwa.",
+                ),
+                "action": "voice_too_large",
+            }
+        from app.services.whatsapp_ai import transcribe_whatsapp_audio
+
+        asr = transcribe_whatsapp_audio(
+            media_data.get("bytes") or b"",
+            mime_type=str(media_data.get("mimeType") or "audio/ogg"),
+            lang=lang,
+        )
+        if not asr.get("ok") or not asr.get("transcript"):
+            return {
+                "reply": _t(
+                    lang,
+                    "I received your voice note, but voice transcription is not active yet or could not hear clearly. Please type your message or reply *0* for Main Menu.",
+                    "Nakiriye ijwi ryawe, ariko guhindura ijwi mu nyandiko ntibirafungurwa cyangwa ntiryumvikanye neza. Nyamuneka andika ubutumwa cyangwa subiza *0*.",
+                ),
+                "action": "voice_transcription_unavailable",
+            }
+        clean_text = str(asr["transcript"]).strip()
+        upper_text = clean_text.upper()
+        voice_prefix = _t(
+            lang,
+            f"_Heard voice note:_ \"{clean_text}\"\n\n",
+            f"_Numvise ijwi:_ \"{clean_text}\"\n\n",
+        )
+
     # Instant Language Switch Commands (work from anywhere)
     if upper_text in ("LANG", "LANGUAGE", "URURIMI", "9") and current_step is None:
         set_session("choose_language", {})
@@ -1443,6 +1568,285 @@ def handle_incoming_whatsapp_message(
             ),
             "action": "cancelled",
         }
+
+    # --- AI MULTIMODAL HELPER: ROUTE STRUCTURED AI DRAFT INTO EXISTING YES/EDIT/NO FLOWS ---
+    def _route_ai_intent(ai_data: Optional[dict[str, Any]], prefix_note: str = "") -> Optional[dict[str, Any]]:
+        if not isinstance(ai_data, dict):
+            return None
+        intent = str(ai_data.get("intent") or "unknown").strip().lower()
+        desc = str(ai_data.get("description") or ai_data.get("summary") or "").strip()
+        p_name = str(ai_data.get("productName") or "").strip()
+        p_color = str(ai_data.get("color") or "").strip()
+        p_style = str(ai_data.get("style") or ai_data.get("variant") or "").strip()
+        qty_val = float(ai_data.get("qty") or 0)
+        unit_p = float(ai_data.get("unitPriceRWF") or 0)
+        cost_p = float(ai_data.get("costPriceRWF") or 0)
+        amt_val = float(ai_data.get("amountRWF") or 0)
+        customer = str(ai_data.get("customer") or "").strip()
+        pay_method = str(ai_data.get("paymentMethod") or "").strip() or "Cash"
+        exp_title = str(ai_data.get("expenseTitle") or "").strip()
+
+        ws_ai = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        catalog_ai = _catalog_items(ws_ai, arch_id)
+
+        if intent == "stock_check" and (p_name or p_color or p_style):
+            matches = _match_catalog_products(catalog_ai, p_name, color=p_color, style=p_style)
+            if not matches:
+                return {
+                    "reply": prefix_note + _t(
+                        lang,
+                        f"No matching product found for *{p_name or p_color or p_style}*. Reply *1* to view all products or *8* to add it.",
+                        f"Nta gicuruzwa cyabonetse kijyanye na *{p_name or p_color or p_style}*. Subiza *1* urebe ibicuruzwa cyangwa *8* ucyongereho.",
+                    ),
+                    "action": "ai_stock_not_found",
+                }
+            lines = [_t(lang, "*LIVE STOCK CHECK:*", "*UBUBIKO BURIHO UBU:*")]
+            for m in matches[:8]:
+                q = m.get("currentStock") if m.get("currentStock") is not None else (m.get("quantity") or 0)
+                pr = m.get("sellingPriceRWF") or m.get("amountRWF") or 0
+                lines.append(f"- *{_format_product_label(m)}*: *{q}* in stock | {_fmt_rwf(pr)}")
+            lines.append(_t(lang, "\nReply *0* for Main Menu.", "\nSubiza *0* usubire ahabanza."))
+            return {"reply": prefix_note + "\n".join(lines), "action": "ai_stock_check"}
+
+        if intent == "sale":
+            if branch_frozen:
+                return {
+                    "reply": prefix_note + _t(lang, "This branch is currently *FROZEN* by the Business Owner.", "Iri shami rirafunzwe (*FROZEN*)."),
+                    "action": "branch_frozen",
+                }
+            matches = _match_catalog_products(catalog_ai, p_name, color=p_color, style=p_style)
+            if len(matches) > 1:
+                set_session(
+                    "ai_pick_variant",
+                    {
+                        "intent": "sale",
+                        "candidates": [
+                            {
+                                "id": str(m.get("id") or ""),
+                                "title": _format_product_label(m),
+                                "rawTitle": str(m.get("title") or m.get("name") or ""),
+                                "unitPriceRWF": float(m.get("sellingPriceRWF") or m.get("amountRWF") or 0),
+                                "costPriceRWF": float(m.get("purchasePriceRWF") or m.get("unitCostRWF") or 0),
+                                "stock": float(m.get("currentStock") if m.get("currentStock") is not None else (m.get("quantity") or 0)),
+                            }
+                            for m in matches[:10]
+                        ],
+                        "qty": qty_val if qty_val > 0 else 1,
+                        "customer": customer,
+                        "paymentMethod": pay_method,
+                        "unitPriceOverride": unit_p,
+                        "amountOverride": amt_val,
+                    },
+                )
+                lines = [_t(lang, "*Multiple styles/pieces match — select which one:*", "*Habonetse amoko menshi — hitamo rimwe:*")]
+                for idx, m in enumerate(matches[:10], start=1):
+                    q = m.get("currentStock") if m.get("currentStock") is not None else (m.get("quantity") or 0)
+                    pr = m.get("sellingPriceRWF") or m.get("amountRWF") or 0
+                    lines.append(f"*{idx}.* {_format_product_label(m)} — Stock: *{q}* | {_fmt_rwf(pr)}")
+                lines.append(_t(lang, "\nReply with the number (*1–{n}*) or *0* to cancel.".format(n=len(matches[:10])), "\nSubiza umubare cyangwa *0* uhagarike."))
+                return {"reply": prefix_note + "\n".join(lines), "action": "ai_pick_variant"}
+
+            if len(matches) == 1:
+                prod = matches[0]
+                q = qty_val if qty_val > 0 else 1.0
+                prod_price = float(prod.get("sellingPriceRWF") or prod.get("amountRWF") or 0)
+                prod_stock = float(prod.get("currentStock") if prod.get("currentStock") is not None else (prod.get("quantity") or 0))
+                eff_unit = unit_p if unit_p > 0 else (amt_val / q if amt_val > 0 else prod_price)
+                total = amt_val if amt_val > 0 else (eff_unit * q)
+                is_credit = "credit" in pay_method.lower() or "unpaid" in pay_method.lower()
+                sale_data = {
+                    "productId": prod.get("id"),
+                    "productTitle": _format_product_label(prod),
+                    "qty": int(q) if float(q).is_integer() else q,
+                    "availableStock": prod_stock,
+                    "unitPriceRWF": eff_unit,
+                    "costPriceRWF": float(prod.get("purchasePriceRWF") or prod.get("unitCostRWF") or 0),
+                    "totalAmountRWF": total,
+                    "paymentMethod": "Customer Credit" if is_credit else pay_method,
+                    "paymentStatus": "Unpaid" if is_credit else "Paid in Full",
+                    "customerName": customer or ("Credit Customer" if is_credit else "Walk-in Client"),
+                }
+                set_session("confirm_sale", sale_data)
+                return {
+                    "reply": prefix_note + _format_verification_card("NEW SALE", _sale_verification_rows(sale_data, lang), lang=lang, title_rw="IGURISHA RISHYA"),
+                    "action": "confirm_sale",
+                }
+            return None
+
+        if intent == "expense" and (exp_title or desc) and amt_val > 0:
+            if branch_frozen:
+                return {"reply": prefix_note + _t(lang, "This branch is currently *FROZEN*.", "Iri shami rirafunzwe."), "action": "branch_frozen"}
+            if is_branch_manager and not bool(branch_perms.get("canRecordExpenses", True)):
+                return {"reply": prefix_note + _t(lang, "Recording expenses is disabled for your branch.", "Kwandika amafaranga yakoreshejwe byahagaritswe."), "action": "permission_denied_expense"}
+            if is_branch_manager:
+                max_exp = float(branch_perms.get("maxExpenseLimitRWF") or 0)
+                if max_exp > 0 and amt_val > max_exp:
+                    return {"reply": prefix_note + _t(lang, f"Expense *{_fmt_rwf(amt_val)}* exceeds your branch limit of *{_fmt_rwf(max_exp)}*.", f"Amafaranga *{_fmt_rwf(amt_val)}* arenze urugero rw'ishami ryawe."), "action": "permission_denied_expense_limit"}
+            exp_data = {"title": exp_title or desc[:60], "amountRWF": amt_val}
+            set_session("confirm_expense", exp_data)
+            return {
+                "reply": prefix_note + _format_verification_card("NEW EXPENSE", _expense_verification_rows(exp_data, lang), lang=lang, title_rw="AMAFARANGA YAKORESHEJWE"),
+                "action": "confirm_expense",
+            }
+
+        if intent == "purchase" and p_name and (amt_val > 0 or cost_p > 0):
+            if branch_frozen:
+                return {"reply": prefix_note + _t(lang, "This branch is currently *FROZEN*.", "Iri shami rirafunzwe."), "action": "branch_frozen"}
+            if is_branch_manager and not bool(branch_perms.get("canAddInventory", True)):
+                return {"reply": prefix_note + _t(lang, "Adding stock or recording purchases is disabled for your branch.", "Kongera ububiko cyangwa kurangura byahagaritswe."), "action": "permission_denied_purchase"}
+            q = qty_val if qty_val > 0 else 1.0
+            total = amt_val if amt_val > 0 else (cost_p * q)
+            matches = _match_catalog_products(catalog_ai, p_name, color=p_color, style=p_style)
+            prod = matches[0] if matches else None
+            pur_data = {
+                "productId": prod.get("id") if prod else None,
+                "productTitle": _format_product_label(prod) if prod else p_name,
+                "qty": int(q) if float(q).is_integer() else q,
+                "amountRWF": total,
+            }
+            set_session("confirm_purchase", pur_data)
+            return {
+                "reply": prefix_note + _format_verification_card("NEW PURCHASE / RESTOCK", _purchase_verification_rows(pur_data, lang), lang=lang, title_rw="IRANGURA RISHYA"),
+                "action": "confirm_purchase",
+            }
+
+        if intent == "add_product" and p_name:
+            if branch_frozen:
+                return {"reply": prefix_note + _t(lang, "This branch is currently *FROZEN*.", "Iri shami rirafunzwe."), "action": "branch_frozen"}
+            if is_branch_manager and not bool(branch_perms.get("canAddInventory", True)):
+                return {"reply": prefix_note + _t(lang, "Adding new products is disabled for your branch.", "Kongeramo ibicuruzwa byahagaritswe."), "action": "permission_denied_add_product"}
+            prod_data = {
+                "name": p_name,
+                "color": p_color,
+                "style": p_style,
+                "variant": p_style,
+                "sellingPriceRWF": unit_p,
+                "costPriceRWF": cost_p,
+                "quantity": qty_val if qty_val > 0 else 1,
+            }
+            if unit_p > 0:
+                set_session("confirm_product", prod_data)
+                return {
+                    "reply": prefix_note + _format_verification_card("NEW PRODUCT", _product_verification_rows(prod_data, lang), lang=lang, title_rw="IGICURUZWA GISHYA"),
+                    "action": "confirm_product",
+                }
+            set_session("product_enter_sell", prod_data)
+            meta_txt = f" ({' / '.join(p for p in (p_color, p_style) if p)})" if (p_color or p_style) else ""
+            return {
+                "reply": prefix_note + _t(
+                    lang,
+                    f"*Detected Product:* {p_name}{meta_txt}\n\nEnter the *Selling Price* per unit in RWF (e.g. *10000*), or reply *0* to cancel:",
+                    f"*Igicuruzwa Cyabonetse:* {p_name}{meta_txt}\n\nAndika *Igiciro cyo Kugurisha* kuri kimwe mu RWF (urugero: *10000*), cyangwa *0* uhagarike:",
+                ),
+                "action": "product_enter_sell",
+            }
+
+        return None
+
+    if current_step == "ai_pick_variant":
+        cands = step_data.get("candidates") or []
+        if clean_text.isdigit() and 1 <= int(clean_text) <= len(cands):
+            chosen = cands[int(clean_text) - 1]
+            q = float(step_data.get("qty") or 1)
+            unit_override = float(step_data.get("unitPriceOverride") or 0)
+            amt_override = float(step_data.get("amountOverride") or 0)
+            eff_unit = unit_override if unit_override > 0 else (amt_override / q if amt_override > 0 else float(chosen.get("unitPriceRWF") or 0))
+            total = amt_override if amt_override > 0 else (eff_unit * q)
+            pay_method = str(step_data.get("paymentMethod") or "Cash")
+            is_credit = "credit" in pay_method.lower() or "unpaid" in pay_method.lower()
+            sale_data = {
+                "productId": chosen.get("id"),
+                "productTitle": chosen.get("title"),
+                "qty": int(q) if q.is_integer() else q,
+                "availableStock": float(chosen.get("stock") or 0),
+                "unitPriceRWF": eff_unit,
+                "costPriceRWF": float(chosen.get("costPriceRWF") or 0),
+                "totalAmountRWF": total,
+                "paymentMethod": "Customer Credit" if is_credit else pay_method,
+                "paymentStatus": "Unpaid" if is_credit else "Paid in Full",
+                "customerName": str(step_data.get("customer") or "") or ("Credit Customer" if is_credit else "Walk-in Client"),
+            }
+            set_session("confirm_sale", sale_data)
+            return {
+                "reply": voice_prefix + _format_verification_card("NEW SALE", _sale_verification_rows(sale_data, lang), lang=lang, title_rw="IGURISHA RISHYA"),
+                "action": "confirm_sale",
+            }
+        return {
+            "reply": _t(lang, f"Reply with a number between *1* and *{len(cands)}*, or *0* to cancel.", f"Subiza umubare hagati ya *1* na *{len(cands)}*, cyangwa *0* uhagarike."),
+            "action": "ai_pick_variant_retry",
+        }
+
+    if current_step == "image_action_pick":
+        if clean_text == "1":
+            prod_data = {
+                "name": str(step_data.get("productName") or step_data.get("description") or "Product")[:80],
+                "color": str(step_data.get("color") or ""),
+                "style": str(step_data.get("style") or ""),
+                "variant": str(step_data.get("style") or ""),
+            }
+            set_session("product_enter_sell", prod_data)
+            return {
+                "reply": _t(lang, f"*New Product:* {prod_data['name']}\n\nEnter the *Selling Price* in RWF:", f"*Igicuruzwa Gishya:* {prod_data['name']}\n\nAndika *Igiciro cyo Kugurisha* mu RWF:"),
+                "action": "product_enter_sell",
+            }
+        if clean_text == "2":
+            ws_img = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+            cat_img = _catalog_items(ws_img, arch_id)
+            set_session("sale_pick_product", {})
+            return {"reply": _format_product_picker(business_name, cat_img, _t(lang, "Sale", "Igurisha"), lang=lang), "action": "sale_pick_product"}
+        if clean_text == "3":
+            set_session("expense_enter_title", {})
+            return {"reply": _t(lang, "Enter the *Expense description* (or *0* to cancel):", "Andika *igisobanuro cy'amafaranga yakoreshejwe* (cyangwa *0* uhagarike):"), "action": "expense_enter_title"}
+        return {"reply": _t(lang, "Reply *1* (Add Product), *2* (Record Sale), *3* (Record Expense), or *0* for Menu.", "Subiza *1* (Ongeramo Igicuruzwa), *2* (Igurisha), *3* (Amafaranga Yakoreshejwe), cyangwa *0*."), "action": "image_action_pick_retry"}
+
+    # --- UPLOADED IMAGE VISION ANALYSIS (Product Photo / Receipt / Stock) ---
+    if media_data and media_data.get("type") == "image" and current_step is None:
+        if media_data.get("tooLarge") or not media_data.get("dataUri"):
+            return {
+                "reply": _t(
+                    lang,
+                    "I could not read that image (too large or unavailable). Please send a smaller photo or reply *0* for Main Menu.",
+                    "Sinashoboye gusoma iyo foto. Ohereza ifoto ntoya cyangwa subiza *0* usubire ahabanza.",
+                ),
+                "action": "image_unreadable",
+            }
+        from app.services.whatsapp_ai import interpret_whatsapp_image
+
+        ws_vis = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        cat_vis = _catalog_items(ws_vis, arch_id)
+        vis_res = interpret_whatsapp_image(
+            media_data["dataUri"],
+            clean_text,
+            cat_vis,
+            business_name=business_name,
+            lang=lang,
+        )
+        if vis_res:
+            desc_line = str(vis_res.get("description") or "").strip()
+            img_prefix = f"_Photo analyzed:_ {desc_line}\n\n" if desc_line else ""
+            routed = _route_ai_intent(vis_res, prefix_note=img_prefix)
+            if routed:
+                return routed
+            set_session(
+                "image_action_pick",
+                {
+                    "description": desc_line,
+                    "productName": vis_res.get("productName") or "",
+                    "color": vis_res.get("color") or "",
+                    "style": vis_res.get("style") or "",
+                },
+            )
+            return {
+                "reply": (
+                    (f"*Photo Description:* {desc_line}\n\n" if desc_line else "")
+                    + _t(
+                        lang,
+                        "What would you like to do with this photo?\n*1.* Add as New Product\n*2.* Record a Sale\n*3.* Record an Expense\n*0.* Back to Main Menu",
+                        "Ushaka gukora iki kuri iyi foto?\n*1.* Ongeramo nk'Igicuruzwa Gishya\n*2.* Andika Igurisha\n*3.* Andika Amafaranga Yakoreshejwe\n*0.* Subira Ahabanza",
+                    )
+                ),
+                "action": "image_action_pick",
+            }
 
     # --- OWNER BRANCH MANAGEMENT HUB (Menu 11 / BRANCHES) ---
     def _build_branch_hub_menu() -> str:
@@ -2635,8 +3039,8 @@ def handle_incoming_whatsapp_message(
             return {
                 "reply": _t(
                     lang,
-                    "*EDIT PRODUCT — Choose what to change:*\n*1.* Change Name\n*2.* Change Selling Price\n*3.* Change Cost Price\n*4.* Change Opening Stock\n*0.* Cancel",
-                    "*HINDURA IGICURUZWA:*\n*1.* Hindura Izina\n*2.* Hindura Igiciro cyo Kugurisha\n*3.* Hindura Igiciro cy'Irangura\n*4.* Hindura Ububiko bw'Itangiriro\n*0.* Hagarika",
+                    "*EDIT PRODUCT — Choose what to change:*\n*1.* Change Name\n*2.* Change Selling Price\n*3.* Change Cost Price\n*4.* Change Opening Stock\n*5.* Set / Change Color (optional)\n*6.* Set / Change Style / Variant (optional)\n*0.* Cancel",
+                    "*HINDURA IGICURUZWA:*\n*1.* Hindura Izina\n*2.* Hindura Igiciro cyo Kugurisha\n*3.* Hindura Igiciro cy'Irangura\n*4.* Hindura Ububiko bw'Itangiriro\n*5.* Shyiraho / Hindura Ibara (Color)\n*6.* Shyiraho / Hindura Style / Ubwoko\n*0.* Hagarika",
                 ),
                 "action": "edit_product_pick",
             }
@@ -2650,6 +3054,8 @@ def handle_incoming_whatsapp_message(
                 "action": "awaiting_product_confirmation",
             }
         name = str(step_data.get("name") or "Product")
+        color = str(step_data.get("color") or "").strip()
+        style = str(step_data.get("style") or step_data.get("variant") or "").strip()
         sell_p = float(step_data.get("sellingPriceRWF") or 0)
         cost_p = float(step_data.get("costPriceRWF") or 0)
         qty = float(step_data.get("quantity") or 0)
@@ -2662,6 +3068,9 @@ def handle_incoming_whatsapp_message(
             record={
                 "title": name,
                 "name": name,
+                "color": color,
+                "style": style,
+                "variant": style,
                 "category": "General",
                 "sellingPriceRWF": sell_p,
                 "purchasePriceRWF": cost_p,
@@ -2673,11 +3082,17 @@ def handle_incoming_whatsapp_message(
             },
         )
         set_session(None)
+        extra_lines = ""
+        if color:
+            extra_lines += f"- Color: *{color}*\n"
+        if style:
+            extra_lines += f"- Style / Variant: *{style}*\n"
         return {
             "reply": (
                 "*PRODUCT ADDED TO DATABASE*\n"
                 "--------------------------------\n"
                 f"- Product: *{name}*\n"
+                f"{extra_lines}"
                 f"- Selling Price: *{_fmt_rwf(sell_p)}*\n"
                 f"- Cost Price: *{_fmt_rwf(cost_p)}*\n"
                 f"- Opening Stock: *{qty_disp} unit(s)*\n"
@@ -2704,7 +3119,29 @@ def handle_incoming_whatsapp_message(
         if clean_text == "4":
             set_session("product_enter_qty", step_data)
             return {"reply": _t(lang, "Enter the new *Opening Stock Quantity*:", "Andika *Umubare mushya w'Ububiko*:"), "action": "product_enter_qty"}
-        return {"reply": _t(lang, "Reply *1–4* to edit, or *0* to cancel.", "Subiza *1–4* uhindure, cyangwa *0* uhagarike."), "action": "edit_product_pick_retry"}
+        if clean_text == "5":
+            step_data["returnToConfirm"] = True
+            set_session("product_enter_color", step_data)
+            return {"reply": _t(lang, "Enter the *Color* (e.g. *Red*, *Black*, or reply *NONE* to clear):", "Andika *Ibara (Color)* (urugero: *Umutuku*, *Umukara*, cyangwa *NONE* urisibe):"), "action": "product_enter_color"}
+        if clean_text == "6":
+            step_data["returnToConfirm"] = True
+            set_session("product_enter_style", step_data)
+            return {"reply": _t(lang, "Enter the *Style / Size / Variant* (e.g. *Medium*, *Size 42*, or reply *NONE* to clear):", "Andika *Style / Ubwoko* (urugero: *Medium*, *Size 42*, cyangwa *NONE* urisibe):"), "action": "product_enter_style"}
+        return {"reply": _t(lang, "Reply *1–6* to edit, or *0* to cancel.", "Subiza *1–6* uhindure, cyangwa *0* uhagarike."), "action": "edit_product_pick_retry"}
+
+    if current_step == "product_enter_color":
+        step_data["color"] = "" if upper_text in ("NONE", "SKIP", "CLEAR", "-") else clean_text
+        step_data.pop("returnToConfirm", None)
+        set_session("confirm_product", step_data)
+        return {"reply": _format_verification_card("NEW PRODUCT", _product_verification_rows(step_data, lang), lang=lang, title_rw="IGICURUZWA GISHYA"), "action": "confirm_product"}
+
+    if current_step == "product_enter_style":
+        val = "" if upper_text in ("NONE", "SKIP", "CLEAR", "-") else clean_text
+        step_data["style"] = val
+        step_data["variant"] = val
+        step_data.pop("returnToConfirm", None)
+        set_session("confirm_product", step_data)
+        return {"reply": _format_verification_card("NEW PRODUCT", _product_verification_rows(step_data, lang), lang=lang, title_rw="IGICURUZWA GISHYA"), "action": "confirm_product"}
 
     if current_step == "product_enter_name":
         # 1. Support one-line `ADD PRODUCT <Name> <SellPrice> <CostPrice> <Qty>` even while inside step 8
@@ -2742,6 +3179,8 @@ def handle_incoming_whatsapp_message(
         kv_key_pattern = re.compile(
             r"(?i)\b("
             r"product\s*name|name|product|izina|"
+            r"color\s*\(optional\)|color|colour|ibara|"
+            r"style\s*\(optional\)|style|variant|size|piece|ubwoko|"
             r"selling\s*price|sell\s*price|sell|price|igiciro\s*cyo\s*kugurisha|kugurisha|"
             r"cost\s*price|buying\s*price|cost|igiciro\s*cy['’]?irangura|irangura|"
             r"opening\s*stock|stock|quantity|qty|ububiko"
@@ -2751,7 +3190,8 @@ def handle_incoming_whatsapp_message(
         if kv_matches:
             kv_map: dict[str, str] = {}
             for i, match in enumerate(kv_matches):
-                norm_k = re.sub(r"\s+", "", match.group(1).lower()).replace("’", "'")
+                norm_k = re.sub(r"\(optional\)", "", match.group(1).lower())
+                norm_k = re.sub(r"\s+", "", norm_k).replace("’", "'")
                 val_start = match.end()
                 val_end = kv_matches[i + 1].start() if i + 1 < len(kv_matches) else len(clean_text)
                 val_str = clean_text[val_start:val_end].strip(" \t\r\n,;-|")
@@ -2762,6 +3202,15 @@ def handle_incoming_whatsapp_message(
                 or kv_map.get("productname")
                 or kv_map.get("product")
                 or kv_map.get("izina")
+                or ""
+            ).strip()
+            t_color = (kv_map.get("color") or kv_map.get("colour") or kv_map.get("ibara") or "").strip()
+            t_style = (
+                kv_map.get("style")
+                or kv_map.get("variant")
+                or kv_map.get("size")
+                or kv_map.get("piece")
+                or kv_map.get("ubwoko")
                 or ""
             ).strip()
             t_sell_raw = (
@@ -2797,6 +3246,9 @@ def handle_incoming_whatsapp_message(
             if len(t_name) >= 2 and t_sell is not None and t_qty is not None:
                 parsed_data = {
                     "name": t_name,
+                    "color": t_color,
+                    "style": t_style,
+                    "variant": t_style,
                     "sellingPriceRWF": t_sell,
                     "costPriceRWF": t_cost if t_cost is not None else 0.0,
                     "quantity": t_qty,
@@ -2813,7 +3265,7 @@ def handle_incoming_whatsapp_message(
                 }
             # Partial template (e.g. user supplied name + selling price, missing stock): advance cleanly
             if len(t_name) >= 2:
-                partial_data: dict[str, Any] = {"name": t_name}
+                partial_data: dict[str, Any] = {"name": t_name, "color": t_color, "style": t_style, "variant": t_style}
                 if t_sell is None:
                     set_session("product_enter_sell", partial_data)
                     return {
@@ -3806,6 +4258,8 @@ def handle_incoming_whatsapp_message(
                     "Option B (Fast Copy & Fill Template):\n"
                     "--------------------------------\n"
                     "Name: \n"
+                    "Color (optional): \n"
+                    "Style (optional): \n"
                     "Selling Price: \n"
                     "Cost Price: \n"
                     "Stock: \n"
@@ -3819,6 +4273,8 @@ def handle_incoming_whatsapp_message(
                     "Uburyo B (Koporora wuzuze vuba):\n"
                     "--------------------------------\n"
                     "Name: \n"
+                    "Color (optional): \n"
+                    "Style (optional): \n"
                     "Selling Price: \n"
                     "Cost Price: \n"
                     "Stock: \n"
@@ -3854,10 +4310,22 @@ def handle_incoming_whatsapp_message(
         set_session("branch_mgmt_menu", {})
         return {"reply": _build_branch_hub_menu(), "action": "branch_mgmt_menu"}
 
+    # --- AI NATURAL-LANGUAGE FALLBACK (Product Piece / Color / Style / Voice Transcripts) ---
+    if clean_text and len(clean_text) >= 3:
+        from app.services.whatsapp_ai import interpret_whatsapp_text
+
+        ws_nl = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        cat_nl = _catalog_items(ws_nl, arch_id)
+        ai_res = interpret_whatsapp_text(clean_text, cat_nl, business_name=business_name, lang=lang)
+        routed = _route_ai_intent(ai_res, prefix_note=voice_prefix)
+        if routed:
+            return routed
+
     # Fallback: friendly, executive prompt without harsh error wording
     return {
         "reply": (
-            _t(
+            voice_prefix
+            + _t(
                 lang,
                 f"I could not match `{clean_text}` to a menu option.\n\n",
                 f"`{clean_text}` ntiyabonetse mu mahitamo.\n\n",

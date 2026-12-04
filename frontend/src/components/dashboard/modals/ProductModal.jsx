@@ -28,6 +28,8 @@ export default function ProductModal({
 
   const [title, setTitle] = useState("");
   const [productSku, setProductSku] = useState("");
+  const [productColor, setProductColor] = useState("");
+  const [productStyle, setProductStyle] = useState("");
   const [productCategory, setProductCategory] = useState("General");
   const [customCategories, setCustomCategories] = useState([]);
   const [showInlineCategoryInput, setShowInlineCategoryInput] = useState(false);
@@ -64,6 +66,8 @@ export default function ProductModal({
     if (editRow) {
       setTitle(editRow.title || editRow.name || "");
       setProductSku(editRow.sku || editRow.barcode || "");
+      setProductColor(editRow.color || "");
+      setProductStyle(editRow.style || editRow.variant || "");
       setProductCategory(resolveCatName(editRow.category));
       setProductUnit(editRow.unit || "piece");
       setProductPurchasePrice(editRow.purchasePriceRWF ? String(editRow.purchasePriceRWF) : "");
@@ -90,6 +94,8 @@ export default function ProductModal({
     } else if (isOpen) {
       setTitle("");
       setProductSku("");
+      setProductColor("");
+      setProductStyle("");
       setProductCategory(resolveCatName(categoryOptions[0]));
       setProductUnit("piece");
       setProductPurchasePrice("");
@@ -193,6 +199,8 @@ export default function ProductModal({
       sku: generatedSku,
       barcode: generatedSku,
       unit: productUnit,
+      color: productColor.trim(),
+      style: productStyle.trim(),
       purchasePriceRWF: cost,
       unitCostRWF: cost,
       sellingPriceRWF: price,
@@ -346,6 +354,34 @@ export default function ProductModal({
                         <Camera className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Optional Color & Style / Piece Variant (helps WhatsApp AI & stock matching) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#9EDCFF] uppercase tracking-wider mb-1.5">
+                      Color <span className="text-slate-400 font-normal normal-case">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={productColor}
+                      onChange={(e) => setProductColor(e.target.value)}
+                      placeholder="e.g. Red, Black, Blue..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-400 text-xs sm:text-sm focus:border-[#218DFF] focus:bg-white/15 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#9EDCFF] uppercase tracking-wider mb-1.5">
+                      Style / Size / Piece <span className="text-slate-400 font-normal normal-case">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={productStyle}
+                      onChange={(e) => setProductStyle(e.target.value)}
+                      placeholder="e.g. Medium, Size 42, 4G, 1kg..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-400 text-xs sm:text-sm focus:border-[#218DFF] focus:bg-white/15 focus:outline-none"
+                    />
                   </div>
                 </div>
 

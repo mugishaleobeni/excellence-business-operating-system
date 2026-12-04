@@ -12,6 +12,7 @@ from app.services.whatsapp_client import (
     build_wa_me_link,
     build_welcome_message,
     download_meta_media_as_data_uri,
+    download_meta_media_bytes,
     get_session_window_status,
     get_whatsapp_delivery_config,
     is_meta_configured,
@@ -221,6 +222,18 @@ def receive_meta_webhook():
                                 "dataUri": (downloaded or {}).get("dataUri") or "",
                                 "tooLarge": bool((downloaded or {}).get("tooLarge")),
                             }
+                    elif msg_type == "audio":
+                        aud_obj = msg.get("audio") or {}
+                        media_id = str(aud_obj.get("id") or "").strip()
+                        downloaded = download_meta_media_bytes(media_id) if media_id else None
+                        media_data = {
+                            "type": "audio",
+                            "mediaId": media_id,
+                            "mimeType": (downloaded or {}).get("mimeType") or aud_obj.get("mime_type") or "audio/ogg",
+                            "bytes": (downloaded or {}).get("bytes") or b"",
+                            "tooLarge": bool((downloaded or {}).get("tooLarge")),
+                            "isVoice": bool(aud_obj.get("voice", True)),
+                        }
 
                     if from_phone and (text_body or media_data):
                         record_inbound_session(worker_db, from_phone)
@@ -228,7 +241,7 @@ def receive_meta_webhook():
                             "direction": "inbound",
                             "msgId": task.get("msg_id") or "",
                             "from": normalize_phone(from_phone),
-                            "message": text_body or "[Image Attachment]",
+                            "message": text_body or ("[Voice Note]" if (media_data or {}).get("type") == "audio" else "[Image Attachment]"),
                             "hasMedia": bool(media_data),
                             "timestamp": datetime.now(timezone.utc).isoformat(),
                         })

@@ -196,6 +196,54 @@ def download_meta_media_as_data_uri(
         return None
 
 
+def download_meta_media_bytes(
+    media_id: str,
+    max_bytes: int = 8 * 1024 * 1024,
+) -> Optional[dict[str, Any]]:
+    """
+    Download raw bytes of an incoming WhatsApp media file (e.g. `.ogg` voice note)
+    from Meta Graph API for Whisper audio transcription.
+    """
+    clean_id = str(media_id or "").strip()
+    token = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
+    if not clean_id or not token:
+        return None
+
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        meta_resp = requests.get(
+            f"https://graph.facebook.com/v20.0/{clean_id}",
+            headers=headers,
+            timeout=12,
+        )
+        if not meta_resp.ok:
+            logger.warning("Meta audio lookup failed for %s: HTTP %s", clean_id, meta_resp.status_code)
+            return None
+        meta_json = meta_resp.json() if meta_resp.content else {}
+        media_url = str(meta_json.get("url") or "").strip()
+        mime_type = str(meta_json.get("mime_type") or "audio/ogg").strip()
+        if not media_url:
+            return None
+
+        bin_resp = requests.get(media_url, headers=headers, timeout=18)
+        if not bin_resp.ok or not bin_resp.content:
+            logger.warning("Meta audio download failed for %s: HTTP %s", clean_id, bin_resp.status_code)
+            return None
+        content = bin_resp.content
+        if len(content) > max_bytes:
+            return {"mediaId": clean_id, "mimeType": mime_type, "sizeBytes": len(content), "tooLarge": True, "bytes": b""}
+        return {
+            "mediaId": clean_id,
+            "mimeType": mime_type,
+            "sizeBytes": len(content),
+            "tooLarge": False,
+            "bytes": content,
+        }
+    except Exception as exc:
+        logger.warning("Failed to download Meta audio %s: %s", clean_id, exc)
+        return None
+
+
 def build_welcome_message(
     business_name: str,
     architecture_id: str = "buy-and-sell",
