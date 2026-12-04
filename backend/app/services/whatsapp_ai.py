@@ -236,6 +236,65 @@ def interpret_whatsapp_image(
     return _extract_json_object(raw or "")
 
 
+def scan_daily_draft_sheet(
+    *,
+    data_uri: str = "",
+    text: str = "",
+    catalog: list[dict[str, Any]] = None,
+    business_name: str = "ExBOS Business",
+    lang: str = "en",
+) -> Optional[dict[str, Any]]:
+    """
+    Scan a handwritten daily sales notebook photo, receipt sheet, voice transcript,
+    or text draft and extract ALL individual sales, expenses, and purchases so the user
+    can verify the full scanned list and save every entry to ExBOS in one YES reply.
+    """
+    if (not data_uri and not text) or not is_whatsapp_ai_configured():
+        return None
+
+    catalog_ctx = _compact_catalog_lines(catalog or [])
+    system_prompt = (
+        "You are ExBOS Daily Draft Sheet Scanner for a business in Rwanda (English & Kinyarwanda). "
+        "Scan the uploaded notebook/draft photo (and/or text/voice transcript) and extract EVERY individual "
+        "sale, purchase/restock, or expense written on the page. Return ONLY valid JSON:\n"
+        '{"summary":"short 1-sentence summary of the page",'
+        '"items":[{"type":"sale|expense|purchase","productName":"","color":"","style":"",'
+        '"qty":1,"unitPriceRWF":0,"amountRWF":0,"customer":"","paymentMethod":"Cash","expenseTitle":""}]}\n'
+        "Rules:\n"
+        "- Extract EVERY line item visible on the page (up to 25 items).\n"
+        "- For each sale: set type='sale', match productName (+ optional color/style) to the Live Catalog if possible, "
+        "and fill qty, unitPriceRWF, and amountRWF (qty * unitPriceRWF).\n"
+        "- For each expense: set type='expense', expenseTitle, and amountRWF.\n"
+        "- For each purchase/restock: set type='purchase', productName, qty, and amountRWF.\n"
+        "- If the photo/text has no individual line items (just a general note), return items: [] and a clear summary.\n"
+        "- Numbers must be plain numbers (no commas or currency text). Output JSON ONLY."
+    )
+    user_prompt = (
+        f"Business: {business_name}\n"
+        f"Language: {lang}\n"
+        f"Additional text/caption: {text or '(none)'}\n"
+        f"Live Catalog:\n{catalog_ctx}"
+    )
+
+    if data_uri:
+        user_content: Any = [
+            {"type": "image_url", "image_url": {"url": data_uri}},
+            {"type": "text", "text": user_prompt},
+        ]
+    else:
+        user_content = user_prompt
+
+    raw = _call_nvidia_chat(
+        [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+        timeout=28,
+        max_tokens=2048,
+    )
+    return _extract_json_object(raw or "")
+
+
 def transcribe_whatsapp_audio(
     audio_bytes: bytes,
     mime_type: str = "audio/ogg",
@@ -307,3 +366,4 @@ def transcribe_whatsapp_audio(
             logger.warning("Whisper ASR (%s) failed: %s", prov_name, exc)
 
     return {"ok": False, "error": "Could not transcribe voice note."}
+

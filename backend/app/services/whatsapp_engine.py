@@ -1885,36 +1885,98 @@ def handle_incoming_whatsapp_message(
                 }
             has_photo = True
             photo_data_uri = str(media_data.get("dataUri") or "")
-            source_kind = "Photo + Caption" if clean_text else "Photo"
-            from app.services.whatsapp_ai import interpret_whatsapp_image
-
-            ws_ds = _get_or_init_workspace(db, scope_key, arch_id, business_name)
-            cat_ds = _catalog_items(ws_ds, arch_id)
-            vis_ds = interpret_whatsapp_image(
-                photo_data_uri,
-                clean_text or "Summarize what happened today in this business photo (sales notebook, receipts, cash, or stock).",
-                cat_ds,
-                business_name=business_name,
-                lang=lang,
-            )
-            ai_desc = str((vis_ds or {}).get("description") or "").strip()
-            if ai_desc and clean_text:
-                summary_text = f"{clean_text} — {ai_desc}"
-            elif ai_desc:
-                summary_text = ai_desc
-            elif not summary_text:
-                summary_text = _t(lang, "Daily business photo uploaded.", "Ifoto y'incamake y'umunsi yoherejwe.")
+            source_kind = "Draft Photo + Caption" if clean_text else "Draft Photo"
         elif voice_prefix:
             source_kind = "Voice Note"
         elif len(clean_text) < 2:
             return {
                 "reply": _t(
                     lang,
-                    "Please upload a *photo*, send a *voice note*, or type a short note about how your day went (or *0* to cancel).",
-                    "Ohereza *ifoto*, *ijwi (voice note)*, cyangwa wandike incamake y'uko umunsi wagenze (cyangwa *0* uhagarike).",
+                    "Please upload a *photo* of your daily draft/notebook, send a *voice note*, or type your day's summary (or *0* to cancel).",
+                    "Ohereza *ifoto* y'ikayi y'igurisha, *ijwi (voice note)*, cyangwa wandike incamake y'umunsi (cyangwa *0* uhagarike).",
                 ),
                 "action": "daily_summary_retry",
             }
+
+        # Scan the draft photo / voice transcript / text for ALL individual sales, expenses & purchases
+        from app.services.whatsapp_ai import scan_daily_draft_sheet
+
+        ws_ds = _get_or_init_workspace(db, scope_key, arch_id, business_name)
+        cat_ds = _catalog_items(ws_ds, arch_id)
+        scanned = scan_daily_draft_sheet(
+            data_uri=photo_data_uri if has_photo else "",
+            text=clean_text,
+            catalog=cat_ds,
+            business_name=business_name,
+            lang=lang,
+        ) or {}
+
+        ai_summary = str(scanned.get("summary") or "").strip()
+        if ai_summary and clean_text and has_photo:
+            summary_text = f"{clean_text} — {ai_summary}"
+        elif ai_summary:
+            summary_text = ai_summary
+        elif not summary_text:
+            summary_text = _t(lang, "Daily business draft uploaded.", "Ifoto y'incamake y'umunsi yoherejwe.")
+
+        # Resolve each scanned entry against live catalog (matching product, color/style, price & cost)
+        resolved_items: list[dict[str, Any]] = []
+        for raw_it in (scanned.get("items") or [])[:25]:
+            if not isinstance(raw_it, dict):
+                continue
+            it_type = str(raw_it.get("type") or "sale").strip().lower()
+            if it_type not in ("sale", "expense", "purchase"):
+                continue
+            qty_v = float(raw_it.get("qty") or 1)
+            if qty_v <= 0:
+                qty_v = 1.0
+            unit_p = float(raw_it.get("unitPriceRWF") or 0)
+            amt_v = float(raw_it.get("amountRWF") or 0)
+            p_name = str(raw_it.get("productName") or "").strip()
+            p_color = str(raw_it.get("color") or "").strip()
+            p_style = str(raw_it.get("style") or "").strip()
+            pay_m = str(raw_it.get("paymentMethod") or "Cash").strip() or "Cash"
+            cust = str(raw_it.get("customer") or "").strip()
+
+            if it_type in ("sale", "purchase"):
+                matches = _match_catalog_products(cat_ds, p_name, color=p_color, style=p_style) if p_name else []
+                matched_prod = matches[0] if matches else None
+                title_disp = _format_product_label(matched_prod) if matched_prod else (
+                    f"{p_name} [{' / '.join(x for x in (p_color, p_style) if x)}]" if (p_color or p_style) else p_name
+                )
+                if not title_disp:
+                    continue
+                if matched_prod and unit_p <= 0 and amt_v <= 0:
+                    unit_p = float(matched_prod.get("sellingPriceRWF") or matched_prod.get("amountRWF") or 0)
+                if amt_v <= 0 and unit_p > 0:
+                    amt_v = unit_p * qty_v
+                if unit_p <= 0 and amt_v > 0:
+                    unit_p = amt_v / qty_v
+                resolved_items.append(
+                    {
+                        "type": it_type,
+                        "productId": matched_prod.get("id") if matched_prod else None,
+                        "productTitle": title_disp,
+                        "qty": int(qty_v) if qty_v.is_integer() else qty_v,
+                        "unitPriceRWF": unit_p,
+                        "costPriceRWF": float((matched_prod or {}).get("purchasePriceRWF") or (matched_prod or {}).get("unitCostRWF") or 0),
+                        "amountRWF": amt_v,
+                        "paymentMethod": pay_m,
+                        "customerName": cust or "Walk-in Client",
+                    }
+                )
+            else:
+                exp_t = str(raw_it.get("expenseTitle") or p_name or "Business Expense").strip()
+                if amt_v <= 0:
+                    continue
+                resolved_items.append(
+                    {
+                        "type": "expense",
+                        "title": exp_t,
+                        "amountRWF": amt_v,
+                        "paymentMethod": pay_m,
+                    }
+                )
 
         draft = {
             "date": today_str,
@@ -1922,8 +1984,57 @@ def handle_incoming_whatsapp_message(
             "summary": summary_text[:800],
             "hasPhoto": has_photo,
             "photoDataUri": photo_data_uri[:400000] if has_photo else "",
+            "items": resolved_items,
         }
         set_session("confirm_daily_summary", draft)
+
+        if resolved_items:
+            total_sales_rwf = sum(float(i.get("amountRWF") or 0) for i in resolved_items if i["type"] == "sale")
+            total_exp_rwf = sum(float(i.get("amountRWF") or 0) for i in resolved_items if i["type"] == "expense")
+            total_pur_rwf = sum(float(i.get("amountRWF") or 0) for i in resolved_items if i["type"] == "purchase")
+            item_lines = [
+                _t(
+                    lang,
+                    f"*VERIFY BEFORE SAVING — SCANNED DAILY DRAFT*\nDate: *{today_str}* ({source_kind})\n--------------------------------\n*Scanned Entries ({len(resolved_items)}):*",
+                    f"*GENZURA MBERE YO KUBIKA — IBYASOMWE KU IFOTO/INCAMAKE*\nItariki: *{today_str}* ({source_kind})\n--------------------------------\n*Ibyabonetse ({len(resolved_items)}):*",
+                )
+            ]
+            for idx, it in enumerate(resolved_items, start=1):
+                if it["type"] == "sale":
+                    item_lines.append(
+                        f"*{idx}.* [SALE] {it['productTitle']} x{it['qty']} — *{_fmt_rwf(it['amountRWF'])}* ({it['paymentMethod']})"
+                    )
+                elif it["type"] == "purchase":
+                    item_lines.append(
+                        f"*{idx}.* [RESTOCK] {it['productTitle']} x{it['qty']} — *{_fmt_rwf(it['amountRWF'])}*"
+                    )
+                else:
+                    item_lines.append(
+                        f"*{idx}.* [EXPENSE] {it['title']} — *{_fmt_rwf(it['amountRWF'])}*"
+                    )
+            totals_parts = []
+            if total_sales_rwf > 0:
+                totals_parts.append(f"Sales: *{_fmt_rwf(total_sales_rwf)}*")
+            if total_exp_rwf > 0:
+                totals_parts.append(f"Expenses: *{_fmt_rwf(total_exp_rwf)}*")
+            if total_pur_rwf > 0:
+                totals_parts.append(f"Restocks: *{_fmt_rwf(total_pur_rwf)}*")
+            item_lines.append("--------------------------------")
+            if totals_parts:
+                item_lines.append(" | ".join(totals_parts))
+            item_lines.append(
+                _t(
+                    lang,
+                    "Reply *YES* to save ALL scanned entries to ExBOS (updates live sales, stock & reports).\nReply *EDIT* to upload a new photo/note.\nReply *NO* (or *0*) to cancel.",
+                    "Subiza *YEGO* ubike IBYABONETSE BYOSE muri ExBOS (bihita bivugurura ububiko na raporo).\nSubiza *HINDURA* wohereze indi foto/inyandiko.\nSubiza *OYA* (cyangwa *0*) uhagarike.",
+                )
+            )
+            return {
+                "reply": voice_prefix + "\n".join(item_lines),
+                "action": "confirm_daily_summary",
+                "scannedCount": len(resolved_items),
+            }
+
         return {
             "reply": voice_prefix + _format_verification_card(
                 "DAILY BUSINESS SUMMARY",
@@ -1958,7 +2069,125 @@ def handle_incoming_whatsapp_message(
                 ),
                 "action": "confirm_daily_summary_retry",
             }
+        if branch_frozen and step_data.get("items"):
+            set_session(None)
+            return {
+                "reply": _t(
+                    lang,
+                    "This branch is currently *FROZEN* by the Business Owner. Saving scanned sales/expenses is temporarily disabled.",
+                    "Iri shami rirafunzwe (*FROZEN*). Kubika ibyasomwe byahagaritswe.",
+                ),
+                "action": "branch_frozen",
+            }
+
         now_iso = datetime.now(timezone.utc).isoformat()
+        saved_sales = 0
+        saved_expenses = 0
+        saved_purchases = 0
+        saved_sales_rwf = 0.0
+        saved_exp_rwf = 0.0
+        saved_pur_rwf = 0.0
+        skipped_notes: list[str] = []
+
+        for it in (step_data.get("items") or []):
+            it_type = str(it.get("type") or "")
+            if it_type == "sale":
+                q = float(it.get("qty") or 1)
+                amt = float(it.get("amountRWF") or 0)
+                unit_p = float(it.get("unitPriceRWF") or (amt / q if q else 0))
+                cost_p = float(it.get("costPriceRWF") or 0)
+                pm = str(it.get("paymentMethod") or "Cash")
+                is_credit = "credit" in pm.lower() or "unpaid" in pm.lower()
+                cust_name = str(it.get("customerName") or "Walk-in Client")
+                _append_record_and_tx(
+                    db,
+                    scope_key,
+                    arch_id,
+                    buckets["sales"],
+                    record={
+                        "title": it["productTitle"],
+                        "productName": it["productTitle"],
+                        "productId": it.get("productId"),
+                        "quantity": int(q) if q.is_integer() else q,
+                        "unitPriceRWF": unit_p,
+                        "unitCostRWF": cost_p,
+                        "amountRWF": amt,
+                        "paidAmountRWF": 0 if is_credit else amt,
+                        "remainingAmountRWF": amt if is_credit else 0,
+                        "paymentMethod": "Customer Credit" if is_credit else pm,
+                        "customer": cust_name,
+                        "status": "Unpaid" if is_credit else "Paid in Full",
+                        "source": "WhatsApp Daily Draft Scan",
+                    },
+                    tx_type=None if is_credit else "INFLOW",
+                    tx_amount=0.0 if is_credit else amt,
+                    tx_title=f"Sale: {it['productTitle']} x{int(q) if q.is_integer() else q}",
+                    tx_category="Sales Revenue",
+                )
+                if it.get("productId"):
+                    _adjust_product_stock(db, scope_key, arch_id, it["productId"], -q)
+                saved_sales += 1
+                saved_sales_rwf += amt
+            elif it_type == "purchase":
+                if is_branch_manager and not bool(branch_perms.get("canAddInventory", True)):
+                    skipped_notes.append(f"Skipped restock '{it.get('productTitle')}' (disabled for branch)")
+                    continue
+                q = float(it.get("qty") or 1)
+                amt = float(it.get("amountRWF") or 0)
+                _append_record_and_tx(
+                    db,
+                    scope_key,
+                    arch_id,
+                    buckets["purchases"],
+                    record={
+                        "title": it["productTitle"],
+                        "productName": it["productTitle"],
+                        "productId": it.get("productId"),
+                        "quantity": int(q) if q.is_integer() else q,
+                        "amountRWF": amt,
+                        "status": "Completed",
+                        "source": "WhatsApp Daily Draft Scan",
+                    },
+                    tx_type="OUTFLOW",
+                    tx_amount=amt,
+                    tx_title=f"Restock: {it['productTitle']} x{int(q) if q.is_integer() else q}",
+                    tx_category="Stock Purchase",
+                )
+                if it.get("productId"):
+                    _adjust_product_stock(db, scope_key, arch_id, it["productId"], q)
+                saved_purchases += 1
+                saved_pur_rwf += amt
+            elif it_type == "expense":
+                amt = float(it.get("amountRWF") or 0)
+                if is_branch_manager and not bool(branch_perms.get("canRecordExpenses", True)):
+                    skipped_notes.append(f"Skipped expense '{it.get('title')}' (disabled for branch)")
+                    continue
+                if is_branch_manager:
+                    max_exp = float(branch_perms.get("maxExpenseLimitRWF") or 0)
+                    if max_exp > 0 and amt > max_exp:
+                        skipped_notes.append(f"Skipped expense '{it.get('title')}' (over branch limit)")
+                        continue
+                _append_record_and_tx(
+                    db,
+                    scope_key,
+                    arch_id,
+                    buckets["expenses"],
+                    record={
+                        "title": it["title"],
+                        "category": "Operating Expense",
+                        "amountRWF": amt,
+                        "paymentMethod": str(it.get("paymentMethod") or "Cash"),
+                        "status": "Paid",
+                        "source": "WhatsApp Daily Draft Scan",
+                    },
+                    tx_type="OUTFLOW",
+                    tx_amount=amt,
+                    tx_title=f"Expense: {it['title']}",
+                    tx_category="Operating Expense",
+                )
+                saved_expenses += 1
+                saved_exp_rwf += amt
+
         log_doc = {
             "id": f"DAY-{int(time.time() * 1000)}",
             "scopeKey": scope_key,
@@ -1972,12 +2201,56 @@ def handle_incoming_whatsapp_message(
             "summary": str(step_data.get("summary") or ""),
             "hasPhoto": bool(step_data.get("hasPhoto")),
             "photoDataUri": str(step_data.get("photoDataUri") or ""),
+            "savedSalesCount": saved_sales,
+            "savedExpensesCount": saved_expenses,
+            "savedPurchasesCount": saved_purchases,
             "createdAt": now_iso,
         }
         daily_col = getattr(db, "daily_business_logs", None)
         if daily_col is not None:
             daily_col.insert_one(log_doc)
         set_session(None)
+
+        if saved_sales or saved_expenses or saved_purchases:
+            parts = []
+            if saved_sales:
+                parts.append(f"- Sales Saved: *{saved_sales}* (*{_fmt_rwf(saved_sales_rwf)}*)")
+            if saved_expenses:
+                parts.append(f"- Expenses Saved: *{saved_expenses}* (*{_fmt_rwf(saved_exp_rwf)}*)")
+            if saved_purchases:
+                parts.append(f"- Restocks Saved: *{saved_purchases}* (*{_fmt_rwf(saved_pur_rwf)}*)")
+            skip_txt = ("\n" + "\n".join(f"- Note: {s}" for s in skipped_notes)) if skipped_notes else ""
+            return {
+                "reply": _t(
+                    lang,
+                    (
+                        "*DAILY DRAFT SAVED TO EXBOS!*\n"
+                        "--------------------------------\n"
+                        f"- Date: *{log_doc['date']}*\n"
+                        + "\n".join(parts)
+                        + skip_txt
+                        + "\n--------------------------------\n"
+                        "Live stock, sales & reports have been updated.\nReply *5* for Live Report or *0* for Main Menu."
+                    ),
+                    (
+                        "*IBYASOMWE BYABITSWE MURI EXBOS!*\n"
+                        "--------------------------------\n"
+                        f"- Itariki: *{log_doc['date']}*\n"
+                        + "\n".join(parts)
+                        + skip_txt
+                        + "\n--------------------------------\n"
+                        "Ububiko, igurisha na raporo byavuguruwe.\nSubiza *5* urebe raporo cyangwa *0* usubire ahabanza."
+                    ),
+                ),
+                "action": "daily_summary_saved",
+                "savedCounts": {
+                    "sales": saved_sales,
+                    "expenses": saved_expenses,
+                    "purchases": saved_purchases,
+                },
+                "record": {k: v for k, v in log_doc.items() if k != "photoDataUri"},
+            }
+
         return {
             "reply": _t(
                 lang,

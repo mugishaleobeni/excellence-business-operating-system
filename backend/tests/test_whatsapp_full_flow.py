@@ -678,7 +678,7 @@ def test_optional_product_color_and_style_and_ai_variant_matching():
 
 
 def test_menu_12_daily_summary_photo_upload_flow():
-    """Menu 12 lets users upload a photo (or voice/text) of how their day went -> YES confirmation -> saved."""
+    """Menu 12 scans a multi-item draft photo (sales + expenses), shows ALL scanned items, and saves them to ExBOS on YES."""
     db = _make_db()
     invalidate_plan_limits_cache()
     db.users.insert_one(
@@ -691,6 +691,29 @@ def test_menu_12_daily_summary_photo_upload_flow():
             "plan": "Gold",
             "planTier": "Gold",
             "subscriptionStatus": "Active",
+        }
+    )
+    db.workspaces.insert_one(
+        {
+            "scopeKey": "day@biz.rw",
+            "architectureId": "buy-and-sell",
+            "businessName": "Day Shop",
+            "records": {
+                "Inventory": [
+                    {
+                        "id": "PRD-SUGAR",
+                        "title": "Isukari",
+                        "sellingPriceRWF": 2000,
+                        "purchasePriceRWF": 1500,
+                        "quantity": 20,
+                        "currentStock": 20,
+                        "branchId": "main",
+                    }
+                ],
+                "Sales": [],
+                "Expenses": [],
+                "Purchases": [],
+            },
         }
     )
 
@@ -707,25 +730,41 @@ def test_menu_12_daily_summary_photo_upload_flow():
     assert "Camera" in r_word["reply"]
 
     with patch(
-        "app.services.whatsapp_ai.interpret_whatsapp_image",
-        return_value={"description": "Handwritten daily sales notebook showing 85,000 RWF total sales."},
+        "app.services.whatsapp_ai.scan_daily_draft_sheet",
+        return_value={
+            "summary": "Handwritten notebook page with 2 sales and 1 transport expense.",
+            "items": [
+                {"type": "sale", "productName": "Isukari", "qty": 3, "unitPriceRWF": 2000, "amountRWF": 6000, "paymentMethod": "Cash"},
+                {"type": "expense", "expenseTitle": "Transport", "amountRWF": 5000, "paymentMethod": "Cash"},
+            ],
+        },
     ):
         r2 = handle_incoming_whatsapp_message(
             db,
             "+250788765432",
-            "Closed strong today",
+            "",
             media_data={"type": "image", "dataUri": "data:image/jpeg;base64,BBBB", "tooLarge": False},
         )
     assert r2["action"] == "confirm_daily_summary"
-    assert "Closed strong today" in r2["reply"]
-    assert "85,000 RWF" in r2["reply"]
+    assert r2["scannedCount"] == 2
+    assert "[SALE] Isukari x3" in r2["reply"]
+    assert "6,000 RWF" in r2["reply"]
+    assert "[EXPENSE] Transport" in r2["reply"]
+    assert "5,000 RWF" in r2["reply"]
 
     r3 = handle_incoming_whatsapp_message(db, "+250788765432", "YES")
     assert r3["action"] == "daily_summary_saved"
+    assert r3["savedCounts"]["sales"] == 1
+    assert r3["savedCounts"]["expenses"] == 1
+    # Verify stock deducted (20 - 3 = 17) and transactions posted!
+    ws_after = db.workspaces.find_one({"scopeKey": "day@biz.rw"})
+    assert ws_after["records"]["Inventory"][0]["currentStock"] == 17
+    assert len(ws_after["records"]["Sales"]) == 1
+    assert len(ws_after["records"]["Expenses"]) == 1
     saved = db.daily_business_logs.find_one({"scopeKey": "day@biz.rw"})
     assert saved is not None
     assert saved["hasPhoto"] is True
-    assert "85,000 RWF" in saved["summary"]
+    assert saved["savedSalesCount"] == 1
 
 
 
