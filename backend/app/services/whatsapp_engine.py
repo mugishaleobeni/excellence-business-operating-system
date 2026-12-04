@@ -1453,6 +1453,19 @@ def handle_incoming_whatsapp_message(
             f"_Heard voice note:_ \"{clean_text}\"\n\n",
             f"_Numvise ijwi:_ \"{clean_text}\"\n\n",
         )
+        # Allow users to send a new multi-word voice command from ANYWHERE without returning to Main Menu first
+        # (while still letting short voice replies like "yes", "no", "1", "5000" answer an active step)
+        if (
+            current_step is not None
+            and upper_text not in CONFIRM_WORDS
+            and upper_text not in CANCEL_WORDS
+            and upper_text not in EDIT_WORDS
+            and not re.fullmatch(r"[\d,.\s]+(?:rwf)?", clean_text, re.IGNORECASE)
+            and len(clean_text.split()) >= 3
+        ):
+            set_session(None)
+            current_step = None
+            step_data = {}
 
     # Instant Language Switch Commands (work from anywhere)
     if upper_text in ("LANG", "LANGUAGE", "URURIMI", "9") and current_step is None:
@@ -1799,8 +1812,12 @@ def handle_incoming_whatsapp_message(
             return {"reply": _t(lang, "Enter the *Expense description* (or *0* to cancel):", "Andika *igisobanuro cy'amafaranga yakoreshejwe* (cyangwa *0* uhagarike):"), "action": "expense_enter_title"}
         return {"reply": _t(lang, "Reply *1* (Add Product), *2* (Record Sale), *3* (Record Expense), or *0* for Menu.", "Subiza *1* (Ongeramo Igicuruzwa), *2* (Igurisha), *3* (Amafaranga Yakoreshejwe), cyangwa *0*."), "action": "image_action_pick_retry"}
 
-    # --- UPLOADED IMAGE VISION ANALYSIS (Product Photo / Receipt / Stock) ---
-    if media_data and media_data.get("type") == "image" and current_step is None:
+    # --- UPLOADED IMAGE VISION ANALYSIS (works from anywhere — no need to send 0 first) ---
+    if media_data and media_data.get("type") == "image":
+        if current_step is not None:
+            set_session(None)
+            current_step = None
+            step_data = {}
         if media_data.get("tooLarge") or not media_data.get("dataUri"):
             return {
                 "reply": _t(
