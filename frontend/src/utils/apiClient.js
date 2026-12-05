@@ -572,6 +572,17 @@ export const exbosApi = {
     apiRequest(`/super-admin/referrals/${encodeURIComponent(email)}/mark-reward-delivered`, {
       method: 'POST'
     }),
+  listBackups: () => apiRequest('/backups'),
+  createBackup: (label = '') =>
+    apiRequest('/backups/create', { method: 'POST', body: { label } }),
+  downloadBackup: (backupId) =>
+    apiRequest(`/backups/${encodeURIComponent(backupId)}/download`),
+  restoreBackup: (backupId) =>
+    apiRequest(`/backups/${encodeURIComponent(backupId)}/restore`, { method: 'POST' }),
+  restoreBackupFile: (payload) =>
+    apiRequest('/backups/restore-file', { method: 'POST', body: { payload } }),
+  deleteBackup: (backupId) =>
+    apiRequest(`/backups/${encodeURIComponent(backupId)}`, { method: 'DELETE' }),
   getTaxProfile: (branchId = 'main') =>
     apiRequest(withScope(`/tax/profile${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`)),
   updateTaxProfile: (payload = {}) =>

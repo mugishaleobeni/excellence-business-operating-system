@@ -86,6 +86,7 @@ import AlertsAndDeadStockView from "./views/AlertsAndDeadStockView"
 import TeamPermissionsView from "./settings/TeamPermissionsView"
 import SubscriptionBillingView from "./settings/SubscriptionBillingView"
 import TaxProfileSettingsView from "./settings/TaxProfileSettingsView"
+import DataBackupCard from "./settings/DataBackupCard"
 import BusinessActivitiesSettingsView from "./settings/BusinessActivitiesSettingsView"
 import ActiveTradeBadge from "./make-and-sell/components/ActiveTradeBadge"
 import { TRADE_PRESETS } from "./make-and-sell/data/tradePresets"
@@ -1589,6 +1590,10 @@ export default function InteractiveModulePanel({
       )
     }
 
+    if (activePage === 'Data Backup') {
+      return <DataBackupCard addToast={addToast} />
+    }
+
     return (
       <div className="space-y-6">
         <div className="exbos-glass-card p-6 sm:p-8 space-y-6">
@@ -1760,6 +1765,9 @@ export default function InteractiveModulePanel({
             </div>
           </form>
         </div>
+
+        {/* Data Backup & 1-Click Restore (100% Free Auto Daily + Download/Upload) */}
+        <DataBackupCard addToast={addToast} />
 
         {/* Security, Active Session & 2-Step Verification on Login */}
         <div className="rounded-2xl p-6 sm:p-8 border bg-white dark:bg-[#0D1528] border-slate-200 dark:border-slate-800/80 shadow-sm space-y-6">
