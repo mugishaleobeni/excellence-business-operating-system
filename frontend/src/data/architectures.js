@@ -463,80 +463,80 @@ export const FAQ_ITEMS = [
 export const SEO_ARTICLES = [
   {
     slug: 'how-to-calculate-business-profit',
-    title: 'How to Calculate True Business Profit (And Stop Confusing Sales with Profit)',
-    category: 'Financial Mastery',
+    title: 'How to Know Your Real Profit (Sales Are Not Profit)',
+    category: 'Profit & Money',
     readTime: '5 min read',
     summary:
-      'Why daily cash in the drawer is not profit—and how to deduct landed cost, transport, spoilage, and fixed overhead to see what your business truly earned.',
+      'Cash in your drawer is not all profit. Learn how to remove buying cost, transport, spoiled items, and monthly bills to see what you really earned.',
     takeaways: [
-      'Always include ticket, moto, loading, and packaging in your product Landed Cost.',
-      'Separate personal/home withdrawals from business operating expenses.',
-      'Deduct monthly fixed costs (rent, salaries, electricity, internet) before declaring net profit.'
+      'Always add transport, moto, loading, and packaging to your product cost.',
+      'Keep personal and home spending separate from business expenses.',
+      'Subtract monthly bills (rent, salaries, power, internet) before counting profit.'
     ]
   },
   {
     slug: 'six-month-business-survival-reserve',
-    title: 'How Much Money a Business Needs to Survive Six Months of Slow Sales',
-    category: 'Survival Planning',
+    title: 'How Much Money Your Business Needs for 6 Slow Months',
+    category: 'Safety Planning',
     readTime: '6 min read',
     summary:
-      'Many businesses fail not because the idea was bad, but because the founder did not know the real cost of survival. Learn the Fixed Monthly Cost × 6 Safety Budget formula.',
+      'Many good businesses close only because they run out of cash during slow months. Use the simple Monthly Bills × 6 rule to stay safe.',
     takeaways: [
-      'Calculate Rent + Salaries + Electricity + Software + Internet = Monthly Fixed Cost.',
-      'Multiply your Monthly Fixed Cost by 6 to establish your Safety Budget.',
-      'Never expand or buy extra equipment if it drops your survival coverage below 3 months.'
+      'Add Rent + Salaries + Power + Internet to get your Monthly Fixed Cost.',
+      'Multiply your Monthly Fixed Cost by 6 to know your Safety Savings goal.',
+      'Do not buy extra equipment if it leaves you with less than 3 months of safety cash.'
     ]
   },
   {
     slug: 'manage-inventory-in-a-small-shop',
-    title: 'How to Manage Inventory in a Small Shop and Eliminate Dead Stock',
-    category: 'Buy & Sell Operations',
+    title: 'How to Manage Shop Stock and Stop Dead Stock',
+    category: 'Shop & Stock',
     readTime: '4 min read',
     summary:
-      'Money sleeping on the shelf is silent business failure. Discover how to spot slow movers, set reorder points, and prevent expiry losses.',
+      'Items sitting unsold on the shelf lock up your cash. Learn how to spot slow items, restock on time, and avoid expired goods.',
     takeaways: [
-      'Tag every item with its buying price, landed cost, and selling margin.',
-      'Review items with zero sales over 30 days ("Dead Stock") and convert them back into cash.',
-      'Track expiry dates for pharmacy, grocery, and cosmetics products 60 days ahead.'
+      'Write down the buying price, transport cost, and selling price for every item.',
+      'Check items with zero sales in 30 days and discount them to turn them back into cash.',
+      'Track expiry dates 60 days early for medicine, food, and beauty items.'
     ]
   },
   {
     slug: 'calculate-business-break-even-point',
-    title: 'How to Calculate Your Business Break-Even Point Before Investing',
-    category: 'Startup Planning',
+    title: 'How Many Sales You Need Every Day to Cover Your Bills',
+    category: 'Starting Out',
     readTime: '5 min read',
     summary:
-      'Before signing a lease or buying stock, know the exact number of customers or units you need every day just to pay the bills.',
+      'Before renting a shop or buying stock, know the exact number of sales you need each day just to pay all your bills without losing money.',
     takeaways: [
-      'Contribution Margin = Selling Price per Unit minus Variable Cost per Unit.',
-      'Break-Even Units = Total Monthly Fixed Costs ÷ Contribution Margin.',
-      'Use the ExBOS Break-Even Calculator to test different pricing strategies before launch.'
+      'Profit per Item = Selling Price minus Buying & Direct Cost.',
+      'Monthly Sales Needed = Monthly Bills ÷ Profit per Item.',
+      'Use the free ExBOS Break-Even Calculator to test your prices before you start.'
     ]
   },
   {
     slug: 'record-business-expenses-accurately',
-    title: 'How to Record Business Expenses Across Cash, Mobile Money (MoMo), and Bank',
+    title: 'How to Track Expenses Across Cash, MoMo, and Bank',
     category: 'Cash Control',
     readTime: '4 min read',
     summary:
-      'When cash, MoMo wallets, and bank accounts get mixed with personal spending, money disappears without a trace. Here is how to reconcile daily movements.',
+      'When business cash, MoMo, and bank money mix with personal spending, money disappears fast. Follow these simple daily habits.',
     takeaways: [
-      'Keep a dedicated business MoMo line separate from personal wallet numbers.',
-      'Compare counted cash in the till against expected cash every evening.',
-      'Log every transaction via Dashboard or EXCELLENCE BOS WhatsApp immediately.'
+      'Use a separate business MoMo line instead of your personal phone number.',
+      'Count your cash box every evening and compare it with your daily sales.',
+      'Record every sale and expense right away on the Dashboard or ExBOS WhatsApp.'
     ]
   },
   {
     slug: 'choose-a-business-management-system',
-    title: 'How to Choose a Business Management System That Fits Your Business Architecture',
-    category: 'Systems & Growth',
+    title: 'How to Pick the Right System for Your Type of Business',
+    category: 'Business Growth',
     readTime: '5 min read',
     summary:
-      'A bakery, a retail pharmacy, a hair salon, and a pig farm do not operate the same way. Learn how architecture-aware software adapts to your workflow.',
+      'A bakery, a shop, a salon, and a farm all work differently. Pick a tool that matches how your business actually works every day.',
     takeaways: [
-      'Choose a platform that matches how you create value: Make & Sell, Buy & Sell, Services, Agriculture, Hospitality, or Hybrid.',
-      'Ensure the system answers three daily questions: Did I make money today? Who owes me? What needs attention?',
-      'Verify that your reports can export cleanly to PDF, Excel, Word, CSV, and Google Drive.'
+      'Choose the setup that fits your work: Make & Sell, Buy & Sell, Services, Farming, Food & Hotel, or Hybrid.',
+      'Make sure it answers 3 daily questions: Did I make money today? Who owes me? What needs action?',
+      'Make sure you can easily share reports as PDF, Excel, Word, or on Google Drive.'
     ]
   }
 ]

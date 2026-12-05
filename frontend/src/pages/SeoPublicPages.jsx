@@ -88,13 +88,13 @@ export function FeaturesPage() {
       <main className="flex-1 pt-28 pb-16 px-4 sm:px-6 lg:px-10 max-w-7xl mx-auto w-full space-y-16">
         <div className="text-center max-w-3xl mx-auto space-y-4" data-aos="fade-up">
           <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#218DFF]/20 border border-[#9EDCFF]/40 text-[#9EDCFF] text-xs font-orbitron uppercase">
-            ExBOS Platform Capabilities
+            What ExBOS Can Do
           </span>
           <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-white">
-            Engineered to Answer Where Your Money Sits Right Now
+            Know Exactly Where Your Money Is Right Now
           </h1>
           <p className="text-base text-white">
-            ExBOS combines cash &amp; MoMo separation, true profit calculation, customer debt tracking, and 6-month survival planning.
+            ExBOS helps you separate cash and MoMo, see your real profit, track who owes you, and plan 6 months ahead.
           </p>
         </div>
 
@@ -154,14 +154,14 @@ export function BusinessModelsIndexPage() {
       <PublicNavbar />
       <main className="flex-1 pt-28 pb-16 px-4 sm:px-6 lg:px-10 max-w-7xl mx-auto w-full space-y-12">
         <div className="text-center max-w-3xl mx-auto space-y-4">
-          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#218DFF]/15 border border-[#218DFF]/35 text-[#1045CA] dark:text-[#9EDCFF] text-xs font-orbitron uppercase">
-            Six Business Architectures · One Platform
+          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#218DFF]/20 border border-[#9EDCFF]/40 text-[#9EDCFF] text-xs font-orbitron uppercase">
+            6 Business Types · One Simple System
           </span>
-          <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-[#071544] dark:text-white">
+          <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-white">
             Built for the Way You Do Business
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300">
-            Select any of the six business models below to explore its workflows, dashboard modules, and how ExBOS solves its operational challenges.
+          <p className="text-base text-slate-200">
+            Pick your business type below to see how ExBOS helps you manage daily work, stock, and profit.
           </p>
         </div>
 
@@ -388,10 +388,10 @@ export function AboutPage() {
             EXCELLENCE BOS — Don&apos;t Just Run Your Business. Understand It.
           </h1>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Many entrepreneurs work tirelessly every day yet still cannot answer where their cash went, which products are sleeping on the shelf, or whether their business could survive six months of slow sales.
+            Many business owners work hard every day but still do not know where their money went, which items are not selling, or if their business can survive six slow months.
           </p>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Built by <strong className="font-pylarix text-[#1045CA] dark:text-[#9EDCFF]">PYLARIX</strong> (<em>We Create Solutions, Not Technology</em>), ExBOS unifies six distinct business architectures, financial survival calculators, and multi-channel document &amp; WhatsApp operations into one commercial platform.
+            Built by <strong className="font-pylarix text-[#1045CA] dark:text-[#9EDCFF]">PYLARIX</strong> (<em>We Create Solutions, Not Technology</em>), ExBOS brings 6 business types, easy money calculators, receipts, and WhatsApp tools together in one simple system.
           </p>
         </div>
       </main>
@@ -412,12 +412,12 @@ export function ResourcesPage() {
       <PublicNavbar />
       <main className="flex-1 pt-28 pb-16 px-4 sm:px-6 lg:px-10 max-w-7xl mx-auto w-full space-y-12">
         <div className="text-center max-w-3xl mx-auto space-y-3">
-          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#218DFF]/15 border border-[#218DFF]/35 text-[#1045CA] dark:text-[#9EDCFF] text-xs font-orbitron uppercase">
-            <BookOpen className="w-3.5 h-3.5 text-[#218DFF]" />
-            <span>Entrepreneur Knowledge Base (Section 11 SEO Content)</span>
+          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#218DFF]/20 border border-[#9EDCFF]/40 text-[#9EDCFF] text-xs font-orbitron uppercase">
+            <BookOpen className="w-3.5 h-3.5 text-[#9EDCFF]" />
+            <span>Business Guides &amp; Tips</span>
           </span>
           <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-white">
-            Practical Guides for Resilient Businesses
+            Simple Guides to Grow Your Business
           </h1>
         </div>
 
@@ -450,7 +450,7 @@ export function ResourcesPage() {
                 to="/business-tools"
                 className="text-xs font-orbitron font-bold text-[#218DFF] hover:underline no-underline flex items-center gap-1"
               >
-                <span>Open Interactive Calculator</span>
+                <span>Open Free Calculator</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </article>
