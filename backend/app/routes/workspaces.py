@@ -1278,27 +1278,15 @@ def update_module_record(
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
 
-    # Exact-once offline-sync idempotency gate for PATCH updates (especially delta stock adjustments)
+    # Check if this exact offline PATCH idempotency key was already applied previously
+    # (claim only AFTER RBAC/Frozen checks pass so a 403 never poisons future retries)
     idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
-    if idem_key:
-        claim = db.idempotency_keys.update_one(
-            {"scopeKey": scope_key, "key": idem_key},
-            {
-                "$setOnInsert": {
-                    "scopeKey": scope_key,
-                    "key": idem_key,
-                    "endpoint": f"PATCH:{arch_id}:{module_name}:{record_id}",
-                    "createdAt": now,
-                }
-            },
-            upsert=True,
+    if idem_key and db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key}):
+        return success_response(
+            data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+            message="Duplicate offline update already applied.",
+            status_code=200,
         )
-        if claim.upserted_id is None:
-            return success_response(
-                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
-                message="Duplicate offline update already applied.",
-                status_code=200,
-            )
 
     ws = _load_or_init_workspace(db, arch_id, scope_key, persist_if_missing=True)
     records_map = ws.get("records", create_empty_record_buckets())
@@ -1340,6 +1328,26 @@ def update_module_record(
                                 "Editing selling prices is disabled for this branch by Main HQ.",
                                 status_code=403,
                             )
+
+    if idem_key:
+        claim = db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"PATCH:{arch_id}:{module_name}:{record_id}",
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
+        if claim.upserted_id is None:
+            return success_response(
+                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+                message="Duplicate offline update already applied.",
+                status_code=200,
+            )
 
     updated_item = None
     previous_item = None
@@ -1635,27 +1643,15 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
 
-    # Exact-once offline-sync idempotency gate for PATCH updates (especially delta stock adjustments)
+    # Check if this exact offline DELETE idempotency key was already applied previously
+    # (claim only AFTER RBAC/Frozen checks pass so a 403 never poisons future retries)
     idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
-    if idem_key:
-        claim = db.idempotency_keys.update_one(
-            {"scopeKey": scope_key, "key": idem_key},
-            {
-                "$setOnInsert": {
-                    "scopeKey": scope_key,
-                    "key": idem_key,
-                    "endpoint": f"PATCH:{arch_id}:{module_name}:{record_id}",
-                    "createdAt": now,
-                }
-            },
-            upsert=True,
+    if idem_key and db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key}):
+        return success_response(
+            data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+            message="Duplicate offline delete already applied.",
+            status_code=200,
         )
-        if claim.upserted_id is None:
-            return success_response(
-                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
-                message="Duplicate offline update already applied.",
-                status_code=200,
-            )
 
     ws = _load_or_init_workspace(db, arch_id, scope_key, persist_if_missing=True)
     records_map = ws.get("records", create_empty_record_buckets())
@@ -1713,6 +1709,26 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
                     "Record deletion is disabled for this branch by Main HQ.",
                     status_code=403,
                 )
+
+    if idem_key:
+        claim = db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"DELETE:{arch_id}:{module_name}:{record_id}",
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
+        if claim.upserted_id is None:
+            return success_response(
+                data={"id": str(record_id), "idempotentReplay": True, "key": idem_key},
+                message="Duplicate offline delete already applied.",
+                status_code=200,
+            )
 
     del_cat_name_lower = ""
     if module_name == "Categories":

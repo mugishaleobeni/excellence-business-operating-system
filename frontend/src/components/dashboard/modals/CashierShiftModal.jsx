@@ -79,7 +79,7 @@ export default function CashierShiftModal({
       }
       setActiveShift(localShift)
       writeOfflineJsonCache(shiftCacheKey, { activeShift: localShift, shifts })
-      enqueueOfflineAction?.({ type: 'shift_open', payload: openPayload })
+      enqueueOfflineAction?.({ type: 'shift_open', shiftId: localShift.id, payload: { ...openPayload, id: localShift.id } })
       addToast?.({
         type: 'warning',
         title: 'Shift Opened Locally (Offline)',

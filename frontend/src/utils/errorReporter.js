@@ -1,4 +1,4 @@
-import { resolveApiBase } from './apiClient'
+import { resolveApiBase } from './apiClient.js'
 
 const recentFingerprints = new Map()
 let installed = false

@@ -143,13 +143,42 @@ def open_shift():
     cashier_name = str(payload.get("cashierName") or user_doc.get("name") or user_doc.get("email") or "Cashier").strip()[:80]
     notes = str(payload.get("notes") or "").strip()[:300]
 
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    raw_client_id = str(payload.get("id") or "").strip()[:64]
+    client_shift_id = raw_client_id if raw_client_id and all(c.isalnum() or c in ("-", "_") for c in raw_client_id) else ""
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+
+    # Idempotent offline replay: if this exact client shift ID or X-Idempotency-Key already opened a shift, return it
+    if client_shift_id:
+        existing_same = db.cashier_shifts.find_one({"scopeKey": scope_key, "id": client_shift_id})
+        if existing_same:
+            clean_existing = serialize_doc(existing_same)
+            clean_existing.pop("_id", None)
+            return success_response(
+                data={"shift": clean_existing, "idempotentReplay": True},
+                message="Cashier shift already synchronized.",
+                status_code=200,
+            )
+    if idem_key:
+        existing_key_doc = db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key})
+        if existing_key_doc:
+            prev_shift_id = existing_key_doc.get("shiftId")
+            prev_shift = db.cashier_shifts.find_one({"scopeKey": scope_key, "id": prev_shift_id}) if prev_shift_id else None
+            if prev_shift:
+                clean_prev = serialize_doc(prev_shift)
+                clean_prev.pop("_id", None)
+                return success_response(
+                    data={"shift": clean_prev, "idempotentReplay": True},
+                    message="Cashier shift already synchronized.",
+                    status_code=200,
+                )
+
     existing_open = db.cashier_shifts.find_one({"scopeKey": scope_key, "branchId": branch_id, "status": "open"})
     if existing_open:
         return error_response("A cashier shift is already open for this branch. Close it before opening a new one.", status_code=409)
 
-    now = datetime.now(timezone.utc)
-    now_iso = now.isoformat()
-    shift_id = f"SHF-{now.strftime('%Y%m%d')}-{int(now.timestamp() * 1000) % 10000:04d}"
+    shift_id = client_shift_id or f"SHF-{now.strftime('%Y%m%d')}-{int(now.timestamp() * 1000) % 10000:04d}"
 
     doc = {
         "id": shift_id,
@@ -165,6 +194,12 @@ def open_shift():
         "closedAt": "",
     }
     db.cashier_shifts.insert_one(doc)
+    if idem_key:
+        db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {"$setOnInsert": {"scopeKey": scope_key, "key": idem_key, "endpoint": "POST:/shifts/open", "shiftId": shift_id, "createdAt": now}},
+            upsert=True,
+        )
     clean = serialize_doc(doc)
     clean.pop("_id", None)
     return success_response(data={"shift": clean}, message="Cashier shift opened.", status_code=201)
@@ -177,10 +212,19 @@ def close_shift(shift_id: str):
     if not scope_key or not user_doc:
         return error_response("Authentication required.", status_code=401)
 
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
     shift = db.cashier_shifts.find_one({"scopeKey": scope_key, "id": shift_id})
     if not shift:
         return error_response("Shift not found.", status_code=404)
     if shift.get("status") != "open":
+        if idem_key and db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key}):
+            clean_closed = serialize_doc(shift)
+            clean_closed.pop("_id", None)
+            return success_response(
+                data={"shift": clean_closed, "idempotentReplay": True},
+                message="Cashier shift close already synchronized.",
+                status_code=200,
+            )
         return error_response("This shift is already closed.", status_code=400)
 
     payload = request.get_json(silent=True) or {}
@@ -210,6 +254,20 @@ def close_shift(shift_id: str):
         **totals,
     }
     db.cashier_shifts.update_one({"scopeKey": scope_key, "id": shift_id}, {"$set": updates})
+    if idem_key:
+        db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"POST:/shifts/{shift_id}/close",
+                    "shiftId": shift_id,
+                    "createdAt": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
     merged = {**shift, **updates}
     clean = serialize_doc(merged)
     clean.pop("_id", None)

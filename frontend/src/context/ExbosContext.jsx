@@ -14,15 +14,25 @@ import { exbosApi, getAuthHeaders, resolveApiBase, resolveStorageUrl, isTokenVal
 import { setAuthTokens, clearAuthTokens, hasActiveSession, getAccessToken, markSessionActive } from '../utils/tokenVault'
 import {
   idbGet,
-  idbSet,
-  generateQueueId,
   readFailedOfflineActions,
-  writeFailedOfflineActions,
   saveOfflineCredentialVerifier,
   verifyOfflineCredential,
   saveOfflineOwnerSecretVerifier,
   verifyOfflineOwnerSecret
 } from '../utils/offlineStorage'
+import {
+  getScopedCacheKey,
+  getOfflineQueueKey as buildOfflineQueueKey,
+  readScopedOfflineCache,
+  writeScopedOfflineCache,
+  getOfflineQueueFromStore,
+  saveOfflineQueueToStore,
+  enqueueOfflineActionToStore,
+  retryFailedOfflineActionInStore,
+  dismissFailedOfflineActionInStore,
+  mergeServerWorkspacesWithLocalState,
+  flushOfflineQueueEngine
+} from '../utils/offlineSyncEngine'
 
 const ExbosContext = createContext(null)
 
@@ -1079,132 +1089,22 @@ export function ExbosProvider({ children }) {
     } catch {}
   }, [user?.email, user?.ownerScopeKey])
 
-  const getScopedCacheKey = (scope) =>
-    scope ? `exbos_offline_cache_${scope}` : ''
-
-  const readScopedOfflineCache = (scope) => {
-    const key = getScopedCacheKey(scope)
-    if (!key) return null
-    try {
-      const raw = localStorage.getItem(key)
-      if (!raw) return null
-      const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object') return parsed
-    } catch {}
-    return null
-  }
-
-  const writeScopedOfflineCache = (scope, wsData, txData) => {
-    const key = getScopedCacheKey(scope)
-    if (!key) return
-    const payload = {
-      workspaces: wsData,
-      transactions: txData,
-      cachedAt: new Date().toISOString()
-    }
-    // Primary large-capacity store: IndexedDB (hundreds of MB, non-blocking)
-    idbSet(key, payload).catch(() => {})
-    // Fast synchronous boot mirror: localStorage (gracefully handles 5MB quota)
-    try {
-      localStorage.setItem(key, JSON.stringify(payload))
-    } catch {
-      // IndexedDB already holds the full snapshot if localStorage exceeds 5MB quota
-    }
-  }
-
   const mergeServerWorkspacesWithLocal = (serverWsMap, localWsMap) => {
-    const cleanBase = createCleanWorkspaces()
-    const mergedOut = { ...cleanBase, ...(localWsMap || {}) }
-    const deletedIds = recentlyDeletedIdsRef.current
-    const pendingMap = pendingLocalRecordIdsRef.current
-    const nowTs = Date.now()
     const queuedAddIds = new Set(
       getOfflineQueue()
         .filter((q) => q && (q.type === 'add' || q.type === 'update'))
         .map((q) => String(q.entry?.id || q.recordId || ''))
         .filter(Boolean)
     )
-
-    Object.keys(serverWsMap || {}).forEach((archKey) => {
-      const sWs = serverWsMap[archKey]
-      if (!sWs || typeof sWs !== 'object') return
-      const lWs = mergedOut[archKey] || cleanBase[archKey] || {}
-      const sRecs = sWs.records || {}
-      const lRecs = lWs.records || {}
-      const allBuckets = new Set([...Object.keys(lRecs), ...Object.keys(sRecs), 'Inventory', 'Products'])
-      const nextRecords = {}
-
-      allBuckets.forEach((bName) => {
-        const serverArr = Array.isArray(sRecs[bName]) ? sRecs[bName] : []
-        const extraProductArr =
-          bName === 'Inventory'
-            ? [
-                ...(Array.isArray(sRecs['Products']) ? sRecs['Products'] : []),
-                ...(Array.isArray(sRecs['FinishedGoods']) ? sRecs['FinishedGoods'] : []),
-                ...(Array.isArray(sRecs['Stock']) ? sRecs['Stock'] : [])
-              ]
-            : []
-        const seen = new Set()
-        const combined = []
-        // Server (MongoDB Atlas) is the source of truth for confirmed records
-        for (const item of [...serverArr, ...extraProductArr]) {
-          if (!item || (typeof item !== 'object' && typeof item !== 'string')) continue
-          if (typeof item === 'string' && bName === 'Categories') {
-            const cLow = item.trim().toLowerCase()
-            if (!cLow || deletedIds.has(`cat-name:${cLow}`) || seen.has(`cat-name:${cLow}`)) continue
-            seen.add(`cat-name:${cLow}`)
-            combined.push({ id: `cat-${cLow.replace(/[^a-z0-9]/g, '-')}`, name: item.trim(), status: 'Active' })
-            continue
-          }
-          if (typeof item !== 'object') continue
-          const idStr = String(item.id || '')
-          const catNameLow =
-            bName === 'Categories'
-              ? String(item.name || item.title || item.category || '').trim().toLowerCase()
-              : ''
-          if (!idStr || seen.has(idStr) || deletedIds.has(idStr)) continue
-          if (catNameLow && (deletedIds.has(`cat-name:${catNameLow}`) || seen.has(`cat-name:${catNameLow}`))) continue
-          seen.add(idStr)
-          if (catNameLow) seen.add(`cat-name:${catNameLow}`)
-          // Server has confirmed this item; clear any pending optimistic hold
-          if (pendingMap.has(idStr) && !queuedAddIds.has(idStr)) {
-            pendingMap.delete(idStr)
-          }
-          combined.push(item)
-        }
-
-        // Preserve any locally added / unsynced / in-flight optimistic records that have not
-        // yet appeared in the server snapshot so newly added products NEVER flash and disappear!
-        const localArr = Array.isArray(lRecs[bName]) ? lRecs[bName] : []
-        const preservedLocal = []
-        for (const lItem of localArr) {
-          if (!lItem || typeof lItem !== 'object') continue
-          const idStr = String(lItem.id || '')
-          const catNameLow =
-            bName === 'Categories'
-              ? String(lItem.name || lItem.title || lItem.category || '').trim().toLowerCase()
-              : ''
-          if (!idStr || seen.has(idStr) || deletedIds.has(idStr)) continue
-          if (catNameLow && (deletedIds.has(`cat-name:${catNameLow}`) || seen.has(`cat-name:${catNameLow}`))) continue
-          const pendingTs = pendingMap.get(idStr)
-          const isRecentOptimistic = Boolean(pendingTs && nowTs - pendingTs < 45000)
-          if (lItem._pendingSync || queuedAddIds.has(idStr) || isRecentOptimistic) {
-            seen.add(idStr)
-            if (catNameLow) seen.add(`cat-name:${catNameLow}`)
-            preservedLocal.push(lItem)
-          }
-        }
-        nextRecords[bName] = [...preservedLocal, ...combined]
-      })
-
-      mergedOut[archKey] = {
-        ...lWs,
-        ...sWs,
-        metrics: { ...(lWs.metrics || {}), ...(sWs.metrics || {}) },
-        records: nextRecords
-      }
+    return mergeServerWorkspacesWithLocalState({
+      serverWsMap,
+      localWsMap,
+      cleanBase: createCleanWorkspaces(),
+      deletedIds: recentlyDeletedIdsRef.current,
+      pendingMap: pendingLocalRecordIdsRef.current,
+      queuedAddIds,
+      nowTs: Date.now()
     })
-    return mergedOut
   }
 
   const [workspaces, setWorkspaces] = useState(() => {
@@ -1619,77 +1519,50 @@ export function ExbosProvider({ children }) {
     }
   })
 
-  const getOfflineQueueKey = (scopeOverride) => {
-    const scope = String(scopeOverride ?? activeScopeRef.current ?? '').trim().toLowerCase()
-    return scope ? `exbos_offline_queue_${scope}` : 'exbos_offline_queue'
-  }
+  const getOfflineQueueKey = (scopeOverride) =>
+    buildOfflineQueueKey(scopeOverride ?? activeScopeRef.current)
 
-  const getOfflineQueue = (scopeOverride) => {
-    try {
-      const key = getOfflineQueueKey(scopeOverride)
-      const q = localStorage.getItem(key)
-      if (q) {
-        const parsed = JSON.parse(q)
-        return Array.isArray(parsed) ? parsed : []
-      }
-      // One-time migration from legacy unscoped queue if present
-      if (key !== 'exbos_offline_queue') {
-        const legacy = localStorage.getItem('exbos_offline_queue')
-        if (legacy) {
-          const parsedLegacy = JSON.parse(legacy)
-          if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
-            localStorage.setItem(key, JSON.stringify(parsedLegacy))
-            localStorage.removeItem('exbos_offline_queue')
-            return parsedLegacy
-          }
-        }
-      }
-      return []
-    } catch {
-      return []
-    }
-  }
+  const getOfflineQueue = (scopeOverride) =>
+    getOfflineQueueFromStore(scopeOverride ?? activeScopeRef.current)
 
   const saveOfflineQueue = (q, scopeOverride) => {
-    const safeList = Array.isArray(q) ? q : []
-    const key = getOfflineQueueKey(scopeOverride)
-    idbSet(key, safeList).catch(() => {})
-    try {
-      localStorage.setItem(key, JSON.stringify(safeList))
-    } catch {
-      addToast({
-        type: 'warning',
-        title: 'Local Storage Nearly Full',
-        message: 'Your offline queue was backed up to IndexedDB. Please connect to sync soon.'
-      })
-    }
+    const safeList = saveOfflineQueueToStore(q, scopeOverride ?? activeScopeRef.current, {
+      onQuotaError: () => {
+        addToast({
+          type: 'warning',
+          title: 'Local Storage Nearly Full',
+          message: 'Your offline queue was backed up to IndexedDB. Please connect to sync soon.'
+        })
+      }
+    })
     setPendingOfflineActions(safeList)
     setOfflineQueueCount(safeList.length)
   }
 
   const enqueueOfflineAction = (action) => {
     const scope = activeScopeRef.current
-    const queue = getOfflineQueue(scope)
-    queue.push({
-      ...action,
-      queueId: action.queueId || generateQueueId(),
-      scopeKey: scope,
-      queuedAt: action.queuedAt || Date.now()
+    const { queue } = enqueueOfflineActionToStore(action, scope, {
+      onQuotaError: () => {
+        addToast({
+          type: 'warning',
+          title: 'Local Storage Nearly Full',
+          message: 'Your offline queue was backed up to IndexedDB. Please connect to sync soon.'
+        })
+      }
     })
-    saveOfflineQueue(queue, scope)
+    setPendingOfflineActions(queue)
+    setOfflineQueueCount(queue.length)
     setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'pending')
   }
 
   const retryFailedOfflineAction = (queueId) => {
     const scope = activeScopeRef.current
-    const currentFailed = readFailedOfflineActions(scope)
-    const target = currentFailed.find((item) => item.queueId === queueId)
-    if (!target) return
-    const nextFailed = currentFailed.filter((item) => item.queueId !== queueId)
-    writeFailedOfflineActions(scope, nextFailed)
-    setFailedOfflineActions(nextFailed)
-    const { failedAt, failureReason, failureStatus, ...cleanAction } = target
-    enqueueOfflineAction({ ...cleanAction, queueId: generateQueueId() })
+    const { retried, failedList, queue } = retryFailedOfflineActionInStore(queueId, scope)
+    if (!retried) return
+    setFailedOfflineActions(failedList)
+    setPendingOfflineActions(queue)
+    setOfflineQueueCount(queue.length)
+    setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'pending')
     if (typeof navigator === 'undefined' || navigator.onLine) {
       setTimeout(() => flushOfflineQueue(scope), 150)
     }
@@ -1697,8 +1570,7 @@ export function ExbosProvider({ children }) {
 
   const dismissFailedOfflineAction = (queueId) => {
     const scope = activeScopeRef.current
-    const nextFailed = readFailedOfflineActions(scope).filter((item) => item.queueId !== queueId)
-    writeFailedOfflineActions(scope, nextFailed)
+    const nextFailed = dismissFailedOfflineActionInStore(queueId, scope)
     setFailedOfflineActions(nextFailed)
   }
 
@@ -1713,138 +1585,49 @@ export function ExbosProvider({ children }) {
       return
     }
 
-    // Ensure every legacy queued item has a stable queueId for safe merge reconciliation
-    const queue = rawQueue.map((item, idx) =>
-      item.queueId ? item : { ...item, queueId: `legacy_${idx}_${item.queuedAt || Date.now()}` }
-    )
-
     isFlushingRef.current = true
     setSyncStatus('syncing')
-    const processedQueueIds = new Set()
-    const failedRecordIds = new Set()
-    const newlyFailed = []
-    let processedCount = 0
-    let authRequired = false
-
+    let result
     try {
-      for (const item of queue) {
-        // Safety guard: never replay another user's queued mutation into the active account
-        if (item.scopeKey && scope && item.scopeKey !== scope) {
-          continue
-        }
-
-        const itemRecordId = String(item.recordId || item.entry?.id || item.txId || item.payload?.id || '')
-        // Preserve strict FIFO dependency order per record: if an earlier action on this record failed,
-        // hold subsequent updates/deletes for the same record in the queue.
-        if (itemRecordId && failedRecordIds.has(itemRecordId)) {
-          continue
-        }
-
-        try {
-          let res
-          if (item.type === 'add') {
-            res = await exbosApi.addModuleRecord(item.archId, item.moduleName, item.entry, item.queueId)
-          } else if (item.type === 'add_tx') {
-            res = await exbosApi.createTransaction(item.payload, item.queueId)
-          } else if (item.type === 'update') {
-            res = await exbosApi.updateModuleRecord(item.archId, item.moduleName, item.recordId, item.updatedFields, item.queueId)
-          } else if (item.type === 'delete') {
-            res = await exbosApi.deleteModuleRecord(item.archId, item.moduleName, item.recordId, item.queueId)
-          } else if (item.type === 'delete_tx') {
-            res = await exbosApi.deleteTransaction(item.txId)
-          } else if (item.type === 'workspace') {
-            res = await exbosApi.patchWorkspace(item.archId, item.payload)
-          } else if (item.type === 'commitment_add') {
-            res = await exbosApi.createCommitment(item.payload)
-          } else if (item.type === 'commitment_update') {
-            res = await exbosApi.updateCommitment(item.commitmentId, item.payload)
-          } else if (item.type === 'commitment_delete') {
-            res = await exbosApi.deleteCommitment(item.commitmentId)
-          } else if (item.type === 'commitment_pay') {
-            res = await exbosApi.payCommitment(item.commitmentId, item.payload)
-          } else if (item.type === 'shift_open') {
-            res = await exbosApi.openShift(item.payload)
-          } else if (item.type === 'shift_close') {
-            res = await exbosApi.closeShift(item.shiftId, item.payload)
-          }
-
-          // Treat 404 on delete/delete_tx as already deleted on server (idempotent success)
-          const isIdempotentDelete =
-            (item.type === 'delete' || item.type === 'delete_tx') && res?.status === 404
-
-          if (res?.ok || isIdempotentDelete) {
-            processedCount++
-            processedQueueIds.add(item.queueId)
-          } else if (res?.status === 401) {
-            // Critical data-safety guard: JWT expired while offline.
-            // Stop flushing immediately and KEEP all remaining items safely in the queue!
-            authRequired = true
-            break
-          } else if (
-            res?.status === 0 ||
-            res?.status >= 500 ||
-            (typeof navigator !== 'undefined' && !navigator.onLine)
-          ) {
-            if (itemRecordId) failedRecordIds.add(itemRecordId)
-          } else {
-            // 400 / 402 / 403 / 422 — never silently drop; move to Failed Sync list with reason
-            processedQueueIds.add(item.queueId)
-            newlyFailed.push({
-              ...item,
-              failedAt: Date.now(),
-              failureStatus: res?.status || 400,
-              failureReason:
-                res?.data?.error ||
-                res?.data?.message ||
-                res?.error ||
-                `Rejected by server (HTTP ${res?.status || 400})`
-            })
-          }
-        } catch {
-          if (itemRecordId) failedRecordIds.add(itemRecordId)
-        }
-      }
+      result = await flushOfflineQueueEngine({
+        scope,
+        api: exbosApi,
+        isOnline: () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false),
+        getQueue: (s) => getOfflineQueue(s),
+        saveQueue: (q, s) => saveOfflineQueue(q, s)
+      })
     } finally {
       isFlushingRef.current = false
     }
 
-    if (newlyFailed.length > 0) {
-      const mergedFailed = [...readFailedOfflineActions(scope), ...newlyFailed]
-      writeFailedOfflineActions(scope, mergedFailed)
-      setFailedOfflineActions(mergedFailed)
+    if (result.newlyFailed.length > 0) {
+      setFailedOfflineActions(result.failedList)
       addToast({
         type: 'warning',
         title: 'Some Offline Changes Need Attention',
-        message: `${newlyFailed.length} change${newlyFailed.length === 1 ? '' : 's'} could not sync automatically. Open Sync Status to review or retry.`
+        message: `${result.newlyFailed.length} change${result.newlyFailed.length === 1 ? '' : 's'} could not sync automatically. Open Sync Status to review or retry.`
       })
     }
 
-    // Re-read latest queue and remove ONLY items confirmed processed or moved to failed list
-    const latestQueue = getOfflineQueue(scope).map((item, idx) =>
-      item.queueId ? item : { ...item, queueId: `legacy_${idx}_${item.queuedAt || Date.now()}` }
-    )
-    const finalQueue = latestQueue.filter((item) => !processedQueueIds.has(item.queueId))
-    saveOfflineQueue(finalQueue, scope)
-
-    if (authRequired) {
+    if (result.authRequired) {
       setSyncStatus('auth_required')
       addToast({
         type: 'warning',
         title: 'Sign In Required to Finish Sync',
-        message: `Your session expired while offline. ${finalQueue.length} local change${finalQueue.length === 1 ? ' is' : 's are'} safely saved and will sync as soon as you sign in.`
+        message: `Your session expired while offline. ${result.remainingQueue.length} local change${result.remainingQueue.length === 1 ? ' is' : 's are'} safely saved and will sync as soon as you sign in.`
       })
       return
     }
 
-    if (finalQueue.length === 0) {
+    if (result.remainingQueue.length === 0) {
       setDbConnected(true)
       setSyncStatus('synced')
       setLastSyncedAt(new Date().toISOString())
-      if (processedCount > 0) {
+      if (result.processedCount > 0) {
         addToast({
           type: 'success',
           title: 'Database Synchronized',
-          message: `${processedCount} offline update${processedCount === 1 ? ' was' : 's were'} synchronized with MongoDB.`
+          message: `${result.processedCount} offline update${result.processedCount === 1 ? ' was' : 's were'} synchronized with MongoDB.`
         })
         // Reconcile server-computed stock/KPI totals cleanly after flush completes
         if (typeof window !== 'undefined') {

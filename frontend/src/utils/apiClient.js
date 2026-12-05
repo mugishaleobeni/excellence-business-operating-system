@@ -1,4 +1,4 @@
-import { reportSystemError } from './errorReporter'
+import { reportSystemError } from './errorReporter.js'
 import {
   getAccessToken,
   getRefreshToken,
@@ -6,7 +6,7 @@ import {
   shouldSendBearerHeader,
   enableBearerFallback,
   isCookieAuthPreferred
-} from './tokenVault'
+} from './tokenVault.js'
 
 export function isTokenValid(token) {
   if (!token || typeof token !== 'string') return false
@@ -358,8 +358,8 @@ export const exbosApi = {
     apiRequest(withScope('/transactions'), { method: 'POST', body: payload, idempotencyKey }),
   editTransaction: (txId, payload) =>
     apiRequest(withScope(`/transactions/${txId}`), { method: 'PATCH', body: payload }),
-  deleteTransaction: (txId) =>
-    apiRequest(withScope(`/transactions/${txId}`), { method: 'DELETE' }),
+  deleteTransaction: (txId, idempotencyKey = null) =>
+    apiRequest(withScope(`/transactions/${txId}`), { method: 'DELETE', idempotencyKey }),
   saveAnalysis: (payload) =>
     apiRequest('/tools/analyses', { method: 'POST', body: payload }),
   getIntegrationsStatus: () => apiRequest(withScope('/integrations/status')),
@@ -676,10 +676,10 @@ export const exbosApi = {
     }),
   getShifts: (branchId = '') =>
     apiRequest(`/shifts${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`),
-  openShift: (payload = {}) =>
-    apiRequest('/shifts/open', { method: 'POST', body: payload }),
-  closeShift: (shiftId, payload = {}) =>
-    apiRequest(`/shifts/${encodeURIComponent(shiftId)}/close`, { method: 'POST', body: payload }),
+  openShift: (payload = {}, idempotencyKey = null) =>
+    apiRequest('/shifts/open', { method: 'POST', body: payload, idempotencyKey }),
+  closeShift: (shiftId, payload = {}, idempotencyKey = null) =>
+    apiRequest(`/shifts/${encodeURIComponent(shiftId)}/close`, { method: 'POST', body: payload, idempotencyKey }),
   getDigestSettings: () => apiRequest('/shifts/digest/settings'),
   updateDigestSettings: (payload = {}) =>
     apiRequest('/shifts/digest/settings', { method: 'PUT', body: payload }),
@@ -694,14 +694,14 @@ export const exbosApi = {
     if (month) qs.set('month', month)
     return apiRequest(`/commitments?${qs.toString()}`)
   },
-  createCommitment: (payload = {}) =>
-    apiRequest('/commitments', { method: 'POST', body: payload }),
-  updateCommitment: (id, payload = {}) =>
-    apiRequest(`/commitments/${encodeURIComponent(id)}`, { method: 'PUT', body: payload }),
-  deleteCommitment: (id) =>
-    apiRequest(`/commitments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  payCommitment: (id, payload = {}) =>
-    apiRequest(`/commitments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: payload })
+  createCommitment: (payload = {}, idempotencyKey = null) =>
+    apiRequest('/commitments', { method: 'POST', body: payload, idempotencyKey }),
+  updateCommitment: (id, payload = {}, idempotencyKey = null) =>
+    apiRequest(`/commitments/${encodeURIComponent(id)}`, { method: 'PUT', body: payload, idempotencyKey }),
+  deleteCommitment: (id, idempotencyKey = null) =>
+    apiRequest(`/commitments/${encodeURIComponent(id)}`, { method: 'DELETE', idempotencyKey }),
+  payCommitment: (id, payload = {}, idempotencyKey = null) =>
+    apiRequest(`/commitments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: payload, idempotencyKey })
 }
 
 export const apiClient = exbosApi

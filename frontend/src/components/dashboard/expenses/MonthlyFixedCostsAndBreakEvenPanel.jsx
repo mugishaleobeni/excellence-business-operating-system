@@ -249,7 +249,7 @@ export default function MonthlyFixedCostsAndBreakEvenPanel({
       setEmployees(nextEmps)
       setFixedBills(nextBills)
       writeOfflineJsonCache(cacheKey, { employees: nextEmps, fixedBills: nextBills, breakEven })
-      enqueueOfflineAction?.({ type: 'commitment_add', payload })
+      enqueueOfflineAction?.({ type: 'commitment_add', commitmentId: localItem.id, payload: { ...payload, id: localItem.id } })
       addToast?.({
         type: 'warning',
         title: 'Saved Locally (Offline)',

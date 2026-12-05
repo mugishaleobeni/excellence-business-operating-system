@@ -275,7 +275,35 @@ def create_commitment():
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     prefix = "EMP" if kind == "employee" else "BILL"
-    cid = f"{prefix}-{int(now.timestamp() * 1000)}"
+    raw_client_id = str(payload.get("id") or "").strip()[:64]
+    client_cid = raw_client_id if raw_client_id and all(c.isalnum() or c in ("-", "_") for c in raw_client_id) else ""
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+
+    # Idempotent offline replay: if this client commitment ID or X-Idempotency-Key was already saved, return it
+    if client_cid:
+        existing_same = db.monthly_commitments.find_one({"scopeKey": scope_key, "id": client_cid})
+        if existing_same:
+            clean_existing = serialize_doc(existing_same)
+            clean_existing.pop("_id", None)
+            return success_response(
+                data={"commitment": clean_existing, "idempotentReplay": True},
+                message="Monthly commitment already synchronized.",
+                status_code=200,
+            )
+    if idem_key:
+        existing_key = db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key})
+        if existing_key and existing_key.get("commitmentId"):
+            prev_c = db.monthly_commitments.find_one({"scopeKey": scope_key, "id": existing_key["commitmentId"]})
+            if prev_c:
+                clean_prev = serialize_doc(prev_c)
+                clean_prev.pop("_id", None)
+                return success_response(
+                    data={"commitment": clean_prev, "idempotentReplay": True},
+                    message="Monthly commitment already synchronized.",
+                    status_code=200,
+                )
+
+    cid = client_cid or f"{prefix}-{int(now.timestamp() * 1000)}"
 
     doc = {
         "id": cid,
@@ -293,6 +321,12 @@ def create_commitment():
         "updatedAt": now_iso,
     }
     db.monthly_commitments.insert_one(doc)
+    if idem_key:
+        db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {"$setOnInsert": {"scopeKey": scope_key, "key": idem_key, "endpoint": "POST:/commitments", "commitmentId": cid, "createdAt": now}},
+            upsert=True,
+        )
     clean = serialize_doc(doc)
     clean.pop("_id", None)
     return success_response(data={"commitment": clean}, message="Monthly commitment saved.", status_code=201)
@@ -381,6 +415,20 @@ def pay_commitment(cid: str):
     if not item:
         return error_response("Employee or fixed bill not found.", status_code=404)
 
+    idem_key = str(request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+    if idem_key:
+        existing_pay_key = db.idempotency_keys.find_one({"scopeKey": scope_key, "key": idem_key})
+        if existing_pay_key:
+            return success_response(
+                data={
+                    "expense": existing_pay_key.get("expense"),
+                    "transactionId": existing_pay_key.get("transactionId"),
+                    "idempotentReplay": True,
+                },
+                message="Duplicate offline commitment payment already applied.",
+                status_code=200,
+            )
+
     payload = request.get_json(silent=True) or {}
     amount = max(0.0, float(payload.get("amountRWF") or 0))
     if amount <= 0:
@@ -458,6 +506,23 @@ def pay_commitment(cid: str):
             "updated_at": now_iso,
         }
     )
+
+    if idem_key:
+        db.idempotency_keys.update_one(
+            {"scopeKey": scope_key, "key": idem_key},
+            {
+                "$setOnInsert": {
+                    "scopeKey": scope_key,
+                    "key": idem_key,
+                    "endpoint": f"POST:/commitments/{cid}/pay",
+                    "commitmentId": cid,
+                    "transactionId": tx_id,
+                    "expense": exp_record,
+                    "createdAt": now,
+                }
+            },
+            upsert=True,
+        )
 
     return success_response(
         data={"expense": exp_record, "transactionId": tx_id},
