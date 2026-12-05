@@ -19,6 +19,7 @@ import {
 import { useExbos } from '../../../context/ExbosContext'
 import { exbosApi } from '../../../utils/apiClient'
 import { formatRWF } from '../../../utils/currencyWords'
+import UserGuideDownloadsCard from '../../common/UserGuideDownloadsCard'
 
 export default function TrainingAcademyView({ activeArchId = 'buy-and-sell' }) {
   const { user, language = 'en', addToast } = useExbos()
@@ -334,6 +335,7 @@ export default function TrainingAcademyView({ activeArchId = 'buy-and-sell' }) {
           {/* TAB 1: FREE BILINGUAL QUICK-START GUIDES */}
           {activeTab === 'guides' && (
             <div className="grid grid-cols-1 gap-3">
+              <UserGuideDownloadsCard compact />
               {coursesData.courses.map((course) => {
                 const isDone = coursesData.completedLessonIds.includes(course.id)
                 const isOpen = expandedLessonId === course.id

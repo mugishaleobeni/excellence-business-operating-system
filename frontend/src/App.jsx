@@ -6,24 +6,23 @@ import { getAccessToken, hasActiveSession } from './utils/tokenVault'
 import { lazyWithRetry } from './utils/lazyWithRetry'
 import { installGlobalErrorReporter } from './utils/errorReporter'
 import GlobalErrorBoundary from './components/common/GlobalErrorBoundary'
-import LandingPage from './pages/LandingPage'
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
 import GlobalToastContainer from './components/common/GlobalToastContainer'
 import GlobalKinyarwandaTranslator from './components/common/GlobalKinyarwandaTranslator'
 import PwaInstallBanner from './components/common/PwaInstallBanner'
 import UpgradePromptModal from './components/common/UpgradePromptModal'
 import PreloaderScreen from './components/common/PreloaderScreen'
 import ExbosLoader from './components/common/ExbosLoader'
-import {
-  FeaturesPage,
-  BusinessModelsIndexPage,
-  SingleArchitectureSeoPage,
-  BusinessToolsPage,
-  PricingPage,
-  AboutPage,
-  ResourcesPage
-} from './pages/SeoPublicPages'
+
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'))
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'))
+const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'))
+const FeaturesPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.FeaturesPage })))
+const BusinessModelsIndexPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.BusinessModelsIndexPage })))
+const SingleArchitectureSeoPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.SingleArchitectureSeoPage })))
+const BusinessToolsPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.BusinessToolsPage })))
+const PricingPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.PricingPage })))
+const AboutPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.AboutPage })))
+const ResourcesPage = lazyWithRetry(() => import('./pages/SeoPublicPages').then((m) => ({ default: m.ResourcesPage })))
 
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'))
 const SuperAdminPage = lazyWithRetry(() => import('./pages/SuperAdminPage'))
@@ -94,6 +93,7 @@ export default function App() {
     if (typeof navigator === 'undefined' || navigator.onLine) {
       const warm = () => {
         import('./pages/DashboardPage').catch(() => {})
+        import('./pages/LoginPage').catch(() => {})
       }
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
         window.requestIdleCallback(warm, { timeout: 4000 })

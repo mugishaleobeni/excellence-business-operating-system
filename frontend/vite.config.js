@@ -708,6 +708,23 @@ export default defineConfig({
   plugins: [react(), liquidSapphireTailwindPlugin(), serverStoragePlugin()],
   build: {
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('react-router-dom') || id.includes('@remix-run') || id.includes('react-dom') || /node_modules\/react\//.test(id)) {
+              return 'vendor-react'
+            }
+            if (id.includes('gsap')) {
+              return 'vendor-gsap'
+            }
+            if (id.includes('lucide-react')) {
+              return 'vendor-icons'
+            }
+          }
+        }
+      }
+    }
   },
   server: {
     port: 5173,

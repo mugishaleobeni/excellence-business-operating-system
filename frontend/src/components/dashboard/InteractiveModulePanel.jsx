@@ -6,10 +6,11 @@ import apiClient from '../../utils/apiClient'
 import ProductQrCode from '../../utils/qrCodeGenerator'
 import LanguageDropdown from '../common/LanguageDropdown'
 import UniversalModuleTable from './UniversalModuleTable'
-import UnpaidCustomersReminderPanel from './views/UnpaidCustomersReminderPanel'
-import BranchSettingsCard from './settings/BranchSettingsCard'
-import AnimalRegistryWorkspace from './animal/AnimalRegistryWorkspace'
 import DeleteConfirmModal from '../common/DeleteConfirmModal'
+import { lazyWithRetry } from '../../utils/lazyWithRetry'
+const UnpaidCustomersReminderPanel = lazyWithRetry(() => import('./views/UnpaidCustomersReminderPanel'))
+const BranchSettingsCard = lazyWithRetry(() => import('./settings/BranchSettingsCard'))
+const AnimalRegistryWorkspace = lazyWithRetry(() => import('./animal/AnimalRegistryWorkspace'))
 import {
   Plus,
   Trash2,
@@ -61,15 +62,15 @@ import {
 
 import { renderBarcodeSvg, generateBarcodeSvgMarkup } from "../../utils/barcodeUtils"
 import { printBusinessDocument, executePrintHtml } from "../../utils/printDocument"
-import SalesTrendsView from "./views/SalesTrendsView"
-import UnpaidPurchasesView from "./views/UnpaidPurchasesView"
-import PurchaseReturnsView from "./views/PurchaseReturnsView"
-import StockLinesView from "./views/StockLinesView"
+const SalesTrendsView = lazyWithRetry(() => import("./views/SalesTrendsView"))
+const UnpaidPurchasesView = lazyWithRetry(() => import("./views/UnpaidPurchasesView"))
+const PurchaseReturnsView = lazyWithRetry(() => import("./views/PurchaseReturnsView"))
+const StockLinesView = lazyWithRetry(() => import("./views/StockLinesView"))
 import ProductModal from "./modals/ProductModal"
 import SaleModal from "./modals/SaleModal"
-import BulkProductImportModal from "./modals/BulkProductImportModal"
-import CashierShiftModal from "./modals/CashierShiftModal"
-import MonthlyFixedCostsAndBreakEvenPanel from "./expenses/MonthlyFixedCostsAndBreakEvenPanel"
+const BulkProductImportModal = lazyWithRetry(() => import("./modals/BulkProductImportModal"))
+const CashierShiftModal = lazyWithRetry(() => import("./modals/CashierShiftModal"))
+const MonthlyFixedCostsAndBreakEvenPanel = lazyWithRetry(() => import("./expenses/MonthlyFixedCostsAndBreakEvenPanel"))
 import PurchaseModal from "./modals/PurchaseModal"
 import CustomerModal from "./modals/CustomerModal"
 import SupplierModal from "./modals/SupplierModal"
@@ -82,12 +83,12 @@ const ServicesWorkspace = lazy(() => import("./services/ServicesWorkspace"))
 const AgricultureWorkspace = lazy(() => import("./agriculture/AgricultureWorkspace"))
 const FoodHospitalityWorkspace = lazy(() => import("./food-hospitality/FoodHospitalityWorkspace"))
 const HybridWorkspace = lazy(() => import("./hybrid/HybridWorkspace"))
-import AlertsAndDeadStockView from "./views/AlertsAndDeadStockView"
-import TeamPermissionsView from "./settings/TeamPermissionsView"
-import SubscriptionBillingView from "./settings/SubscriptionBillingView"
-import TaxProfileSettingsView from "./settings/TaxProfileSettingsView"
-import DataBackupCard from "./settings/DataBackupCard"
-import BusinessActivitiesSettingsView from "./settings/BusinessActivitiesSettingsView"
+const AlertsAndDeadStockView = lazyWithRetry(() => import("./views/AlertsAndDeadStockView"))
+const TeamPermissionsView = lazyWithRetry(() => import("./settings/TeamPermissionsView"))
+const SubscriptionBillingView = lazyWithRetry(() => import("./settings/SubscriptionBillingView"))
+const TaxProfileSettingsView = lazyWithRetry(() => import("./settings/TaxProfileSettingsView"))
+const DataBackupCard = lazyWithRetry(() => import("./settings/DataBackupCard"))
+const BusinessActivitiesSettingsView = lazyWithRetry(() => import("./settings/BusinessActivitiesSettingsView"))
 import ActiveTradeBadge from "./make-and-sell/components/ActiveTradeBadge"
 import { TRADE_PRESETS } from "./make-and-sell/data/tradePresets"
 const KpiCards = ModuleKpiCards || NamedModuleKpiCards

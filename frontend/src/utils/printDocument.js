@@ -3,7 +3,7 @@
  * Prints ONLY the clean, official business document or audited report,
  * completely isolating print output from the web application page, sidebars, and modals.
  */
-import { formatRWF } from './currencyWords'
+import { formatRWF } from './currencyWords.js'
 
 /**
  * Universal print executor.

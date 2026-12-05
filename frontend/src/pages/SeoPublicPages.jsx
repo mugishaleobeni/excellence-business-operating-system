@@ -6,6 +6,7 @@ import PublicNavbar from '../components/layout/PublicNavbar'
 import PublicFooter from '../components/layout/PublicFooter'
 import FinancialToolsSection from '../components/landing/FinancialToolsSection'
 import PricingSection from '../components/landing/PricingSection'
+import UserGuideDownloadsCard from '../components/common/UserGuideDownloadsCard'
 import { SIX_ARCHITECTURES, SEO_ARTICLES } from '../data/architectures'
 import {
   Sparkles,
@@ -420,6 +421,8 @@ export function ResourcesPage() {
             Simple Guides to Grow Your Business
           </h1>
         </div>
+
+        <UserGuideDownloadsCard />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {SEO_ARTICLES.map((art) => (
