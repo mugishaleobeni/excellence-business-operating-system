@@ -16,7 +16,7 @@ const BASE_URL = 'https://exbos.pages.dev'
 const SEO_ROUTES = [
   {
     route: '/',
-    title: 'ExBOS — #1 Business Operations, POS & Inventory Software in Rwanda | By PYLARIX',
+    title: 'ExBOS — Excellence Business Operations System | Rwanda',
     description:
       "ExBOS (Excellence Business Operations System) by PYLARIX is Rwanda's all-in-one business management, POS, stock inventory, MTN MoMo cash-flow, WhatsApp POS, RRA tax-ready, and multi-branch profit software for SMEs.",
     h1: 'ExBOS — Build a Business That Survives and Grows in Rwanda',
@@ -353,6 +353,16 @@ for (const meta of SEO_ROUTES) {
 }
 
 console.log(`SEO static pre-generator: built ${generatedCount} crawlable route HTML files in dist/.`)
+
+// Refresh <lastmod> dates in dist/sitemap.xml to today's build date so crawlers pick up updates
+const distSitemapPath = path.join(DIST_DIR, 'sitemap.xml')
+if (fs.existsSync(distSitemapPath)) {
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const smSrc = fs.readFileSync(distSitemapPath, 'utf8')
+  const stampedSm = smSrc.replace(/<lastmod>[^<]+<\/lastmod>/g, `<lastmod>${todayIso}</lastmod>`)
+  fs.writeFileSync(distSitemapPath, stampedSm, 'utf8')
+  console.log(`SEO sitemap stamper: updated dist/sitemap.xml lastmod to ${todayIso}.`)
+}
 
 // Automatically stamp dist/sw.js with a unique build cache version on every deploy
 // so installed mobile & desktop PWAs always purge stale caches and load the latest bundle.

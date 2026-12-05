@@ -157,7 +157,7 @@ export default function LandingPage() {
                 style={{ '--canva-block-delay': '0.42s' }}
               >
                 <p className="canva-block-inner text-sm sm:text-base lg:text-lg text-white/95 font-medium leading-relaxed max-w-2xl hero-text-shadow">
-                  Great businesses need more than great ideas. Understand your costs, manage your operations, track performance, and make smarter decisions with EXCELLENCE BOS.
+                  Great businesses need more than great ideas. Understand your costs, manage your operations, track performance, and make smarter decisions with ExBOS (Excellence Business Operations System).
                 </p>
               </div>
 
