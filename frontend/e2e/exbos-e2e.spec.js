@@ -1,6 +1,32 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
+  // Keep Playwright 100% fast & deterministic by stubbing external third-party hosts
+  // (e.g. Google Fonts or sleeping remote Render APIs). Test-specific installMockExbosApi()
+  // routes registered after beforeEach automatically take precedence (LIFO).
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/*', (route) => {
+      const reqUrl = route.request().url()
+      if (
+        reqUrl.startsWith('http://127.0.0.1') ||
+        reqUrl.startsWith('http://localhost') ||
+        reqUrl.startsWith('data:') ||
+        reqUrl.startsWith('blob:')
+      ) {
+        return route.continue()
+      }
+      if (reqUrl.includes('/api/')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({ success: true, data: [] })
+        })
+      }
+      return route.fulfill({ status: 200, contentType: 'text/css', body: '' })
+    })
+  })
+
   test('E2E-01: Landing page loads cleanly with zero uncaught page errors', async ({ page }) => {
     const pageErrors = []
     page.on('pageerror', (err) => pageErrors.push(err.message))
@@ -12,13 +38,13 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
   })
 
   test('E2E-02: Login and Register pages render interactive auth forms', async ({ page }) => {
-    await page.goto('/login')
-    await expect(page.locator('input[type="email"]')).toBeVisible()
-    await expect(page.locator('input[type="password"]')).toBeVisible()
+    await page.goto('/login', { waitUntil: 'networkidle' })
+    await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 12000 })
+    await expect(page.locator('input[type="password"]')).toBeVisible({ timeout: 12000 })
 
-    await page.goto('/register')
-    await expect(page.locator('input[type="email"]')).toBeVisible()
-    await expect(page.locator('input[type="tel"]')).toBeVisible()
+    await page.goto('/register', { waitUntil: 'networkidle' })
+    await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 12000 })
+    await expect(page.locator('input[type="tel"]')).toBeVisible({ timeout: 12000 })
   })
 
   test('E2E-03: Unauthenticated visit to /dashboard redirects cleanly to /login', async ({ page }) => {
@@ -46,7 +72,6 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     const swText = await swRes.text()
     expect(swText).toContain("url.pathname.startsWith('/api')")
 
-    // Verify serviceWorker API is available in live browser context
     await page.goto('/', { waitUntil: 'networkidle' })
     const hasSwApi = await page.evaluate(() => 'serviceWorker' in navigator)
     expect(hasSwApi).toBe(true)
@@ -77,23 +102,25 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     expect(pageErrors).toEqual([])
   })
 
-  async function installMockExbosApi(page) {
+  async function installMockExbosApi(page, { isSuperAdmin = false, architectureId = 'buy-and-sell' } = {}) {
     const syncedSales = []
     const syncedTxs = []
-    const ownerEmail = 'e2e.owner@kigali.rw'
+    const createdProducts = []
+    const completedInvites = []
+    const ownerEmail = isSuperAdmin ? 'mugishaleobeni0@gmail.com' : 'e2e.owner@kigali.rw'
 
-    // Create a valid-format unsigned JWT with far-future exp so client-side isTokenValid() passes
     const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
     const fakeJwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: ownerEmail, exp: Math.floor(Date.now() / 1000) + 86400 })}.e2esig`
 
     const mockUser = {
-      id: 'USR-E2E-1',
+      id: isSuperAdmin ? 'USR-E2E-ADMIN' : 'USR-E2E-1',
       email: ownerEmail,
-      name: 'E2E Merchant',
-      fullName: 'E2E Merchant',
+      name: isSuperAdmin ? 'Platform Super Admin' : 'E2E Merchant',
+      fullName: isSuperAdmin ? 'Platform Super Admin' : 'E2E Merchant',
       businessName: 'Kigali E2E Shop',
-      architectureId: 'buy-and-sell',
-      role: 'Owner',
+      architectureId,
+      role: isSuperAdmin ? 'Super Admin' : 'Owner',
+      isSuperAdmin,
       plan: 'Gold',
       planTier: 'Gold',
       accountStatus: 'Active',
@@ -101,7 +128,43 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       currency: 'RWF'
     }
 
-    const baseWorkspace = {
+    const emptyBuckets = () => ({
+      Products: [],
+      Inventory: [],
+      Sales: [],
+      Purchases: [],
+      Expenses: [],
+      Customers: [],
+      Suppliers: [],
+      Categories: [{ id: 'cat-1', name: 'Groceries', status: 'Active' }],
+      RawMaterials: [],
+      Recipes: [],
+      Production: [],
+      Services: [],
+      Consumables: [],
+      Staff: [],
+      Jobs: [],
+      ServiceJobs: [],
+      Animals: [],
+      Batches: [],
+      Feeds: [],
+      FeedingLogs: [],
+      Gestations: [],
+      HealthRecords: [],
+      MenuItems: [],
+      KitchenOrders: [],
+      Ingredients: [],
+      Rooms: [],
+      GuestFolios: [],
+      WasteLogs: [],
+      HybridItems: [],
+      MixedSales: [],
+      Documents: [],
+      SentHistory: [],
+      TeamMembers: []
+    })
+
+    const baseBuyAndSell = {
       architectureId: 'buy-and-sell',
       businessName: 'Kigali E2E Shop',
       spendableRWF: 150000,
@@ -109,6 +172,7 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       netProfitRWF: 95000,
       metrics: { openingCashRWF: 50000, openingMomoRWF: 0, openingBankRWF: 0 },
       records: {
+        ...emptyBuckets(),
         Products: [
           {
             id: 'PRD-E2E-1',
@@ -132,15 +196,20 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
             sellingPriceRWF: 65000,
             status: 'Active'
           }
-        ],
-        Sales: [],
-        Purchases: [],
-        Expenses: [],
-        Customers: [],
-        Suppliers: [],
-        Categories: [{ id: 'cat-1', name: 'Groceries', status: 'Active' }]
+        ]
       }
     }
+
+    const makeEmptyWs = (arch, name, extra = {}) => ({
+      architectureId: arch,
+      businessName: name,
+      spendableRWF: 100000,
+      monthlyRevenueRWF: 0,
+      netProfitRWF: 0,
+      metrics: { openingCashRWF: 0, openingMomoRWF: 0, openingBankRWF: 0 },
+      records: emptyBuckets(),
+      ...extra
+    })
 
     await page.route('**/api/**', async (route) => {
       const req = route.request()
@@ -183,16 +252,86 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       if (p.endsWith('/api/v1/auth/me')) {
         return json({ success: true, data: { user: mockUser } })
       }
-      if (p.endsWith('/api/storage') && method === 'GET') {
-        const wsCopy = JSON.parse(JSON.stringify(baseWorkspace))
-        wsCopy.records.Sales = syncedSales.map((s) => s.body)
+      if (p.includes('/api/v1/workspaces/public-document/')) {
         return json({
-          workspaces: { 'buy-and-sell': wsCopy },
+          success: true,
+          data: {
+            document: {
+              id: 'DOC-E2E-1',
+              docNumber: 'INV-2026-0099',
+              type: 'Invoice',
+              title: 'Wholesale Rice Delivery',
+              customerName: 'Jean Claude',
+              amount: 130000,
+              paidAmount: 130000,
+              outstandingAmount: 0,
+              status: 'Paid',
+              date: '2026-12-05',
+              items: [{ name: 'Sugar 50kg E2E', quantity: 2, unitPrice: 65000, total: 130000 }]
+            },
+            business: {
+              businessName: 'Kigali E2E Shop',
+              phone: '+250 788 000 111',
+              location: 'Kigali, Rwanda'
+            }
+          }
+        })
+      }
+      if (p.endsWith('/api/v1/branches/invite/INV-E2E-TOK') && method === 'GET') {
+        return json({
+          success: true,
+          data: {
+            branchId: 'br-remera',
+            branchName: 'Remera Flagship Branch',
+            businessName: 'Kigali E2E Shop',
+            branchLocation: 'Remera, Kigali',
+            suggestedName: 'Alice Manager',
+            suggestedEmail: 'alice.mgr@kigali.rw',
+            suggestedPhone: '+250788123456'
+          }
+        })
+      }
+      if (p.endsWith('/api/v1/branches/invite/INV-E2E-TOK/complete') && method === 'POST') {
+        const body = req.postDataJSON() || {}
+        completedInvites.push(body)
+        return json({
+          success: true,
+          data: {
+            access_token: fakeJwt,
+            user: { ...mockUser, email: body.email || 'alice.mgr@kigali.rw', name: body.fullName || 'Alice Manager', role: 'Branch Manager' }
+          }
+        })
+      }
+      if (p.endsWith('/api/storage') && method === 'GET') {
+        const wsCopy = JSON.parse(JSON.stringify(baseBuyAndSell))
+        wsCopy.records.Sales = syncedSales.map((s) => s.body)
+        wsCopy.records.Products = [...createdProducts, ...wsCopy.records.Products]
+        wsCopy.records.Inventory = [...createdProducts, ...wsCopy.records.Inventory]
+        return json({
+          workspaces: {
+            'buy-and-sell': wsCopy,
+            'make-and-sell': makeEmptyWs('make-and-sell', 'Kigali Bakery Works', { activeTradePresetId: 'bakery' }),
+            services: makeEmptyWs('services', 'Kigali Salon Studio', { activeServicePresetId: 'salon' }),
+            agriculture: makeEmptyWs('agriculture', 'Aguka Livestock Farm', { activeAgriPresetId: 'pigs' }),
+            'food-and-hospitality': makeEmptyWs('food-and-hospitality', 'Mille Collines Bistro', { activeFoodPresetId: 'combined' }),
+            hybrid: makeEmptyWs('hybrid', 'TechPulse Hybrid Hub', { activeHybridPresetId: 'techRepair' })
+          },
           transactions: syncedTxs.map((t) => t.body),
           user: mockUser,
           businesses: [],
           savedAt: Date.now()
         })
+      }
+      if (
+        (p.includes('/api/v1/workspaces/buy-and-sell/records/Products') ||
+          p.includes('/api/v1/workspaces/buy-and-sell/records/Inventory')) &&
+        method === 'POST'
+      ) {
+        const body = req.postDataJSON() || {}
+        if (!createdProducts.some((pr) => pr.id === body.id)) {
+          createdProducts.push(body)
+        }
+        return json({ success: true, data: { record: body } }, 201)
       }
       if (p.includes('/api/v1/workspaces/buy-and-sell/records/Sales') && method === 'POST') {
         const body = req.postDataJSON() || {}
@@ -210,7 +349,7 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
         }
         return json({ success: true, data: { transaction: body } }, 201)
       }
-      if (p.includes('/api/v1/workspaces/buy-and-sell/financial-intelligence')) {
+      if (p.includes('/financial-intelligence')) {
         return json({
           success: true,
           data: {
@@ -235,11 +374,40 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       if (p.includes('/api/v1/branches/notifications')) {
         return json({ success: true, data: { notifications: [] } })
       }
+      if (p.includes('/api/v1/super-admin/analytics')) {
+        return json({
+          success: true,
+          data: {
+            summary: { totalUsers: 12, activeUsers: 10, paidUsers: 4, paidMrrRWF: 180000, totalTransactions: 45 },
+            architectureBreakdown: [],
+            planBreakdown: [],
+            topWorkingUsers: []
+          }
+        })
+      }
+      if (p.includes('/api/v1/super-admin/users')) {
+        return json({ success: true, data: [mockUser] })
+      }
+      if (p.includes('/api/v1/super-admin/audit-logs')) {
+        return json({ success: true, data: [] })
+      }
+      if (p.includes('/api/v1/super-admin/system-health')) {
+        return json({ success: true, data: { dbOk: true, dbLatencyMs: 8, openErrors: 0, errorReports: [] } })
+      }
+      if (p.includes('/api/v1/super-admin/upgrade-requests')) {
+        return json({ success: true, data: [], meta: { pendingCount: 0 } })
+      }
+      if (p.includes('/api/v1/super-admin/referrals/leaderboard')) {
+        return json({ success: true, data: { leaderboard: [], program: {} } })
+      }
       if (p.includes('/api/v1/super-admin/plan-limits')) {
         return json({ success: true, data: { limits: {} } })
       }
       if (p.includes('/api/v1/super-admin/pricing-plans')) {
         return json({ success: true, data: [] })
+      }
+      if (p.includes('/api/v1/super-admin/platinum-program')) {
+        return json({ success: true, data: { active: true, requiredReferrals: 10 } })
       }
       if (p.includes('/api/v1/super-admin/broadcast')) {
         return json({ success: true, data: null })
@@ -254,12 +422,20 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
         return json({ success: true, data: { items: [] } })
       }
       if (p.includes('/api/v1/training')) {
-        return json({ success: true, data: { packages: [], courses: [], bookings: [] } })
+        return json({ success: true, data: { packages: [], courses: [], bookings: [], completedLessonIds: [] } })
       }
       return json({ success: true, data: {} })
     })
 
-    return { ownerEmail, syncedSales, syncedTxs }
+    return { ownerEmail, syncedSales, syncedTxs, createdProducts, completedInvites }
+  }
+
+  async function loginViaUi(page, email) {
+    await page.goto('/login', { waitUntil: 'networkidle' })
+    await page.fill('input[type="email"]', email)
+    await page.fill('input[type="password"]', 'StrongE2EPass!2026')
+    await page.click('button[type="submit"]')
+    await page.waitForURL(/\/dashboard|\/super-admin/i, { timeout: 15000 })
   }
 
   test('E2E-07: Authenticated Buy & Sell login hydrates Dashboard & Inventory cleanly', async ({ page }) => {
@@ -267,15 +443,9 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message))
     const { ownerEmail } = await installMockExbosApi(page)
 
-    await page.goto('/login', { waitUntil: 'networkidle' })
-    await page.fill('input[type="email"]', ownerEmail)
-    await page.fill('input[type="password"]', 'StrongE2EPass!2026')
-    await page.click('button[type="submit"]')
-
-    await page.waitForURL(/\/dashboard/i, { timeout: 15000 })
+    await loginViaUi(page, ownerEmail)
     await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
 
-    // Navigate directly to Buy & Sell Products module and confirm seeded product renders
     await page.goto('/dashboard?arch=buy-and-sell&module=Products', { waitUntil: 'networkidle' })
     await expect(page.locator('body')).toContainText(/Sugar 50kg E2E/i, { timeout: 10000 })
     expect(pageErrors).toEqual([])
@@ -286,22 +456,15 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message))
     const { ownerEmail, syncedSales } = await installMockExbosApi(page)
 
-    // 1. Online login populates salted SHA-256 offline verifier + local/IndexedDB cache + SW registration
-    await page.goto('/login', { waitUntil: 'networkidle' })
-    await page.fill('input[type="email"]', ownerEmail)
-    await page.fill('input[type="password"]', 'StrongE2EPass!2026')
-    await page.click('button[type="submit"]')
-    await page.waitForURL(/\/dashboard/i, { timeout: 15000 })
+    await loginViaUi(page, ownerEmail)
     await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
 
-    // Give offline cache & verifier a beat to persist
     await page.waitForTimeout(500)
     const hasOfflineVerifier = await page.evaluate(() =>
       Boolean(localStorage.getItem('exbos_offline_auth_verifiers_v1'))
     )
     expect(hasOfflineVerifier).toBe(true)
 
-    // 2. Toggle real Chromium network offline -> enqueue an offline Buy & Sell sale -> verify queue persists
     await context.setOffline(true)
     await page.evaluate((scope) => {
       window.dispatchEvent(new Event('offline'))
@@ -330,12 +493,10 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       localStorage.setItem(qKey, JSON.stringify(queued))
     }, ownerEmail)
 
-    // Verify browser truly reports navigator.onLine === false and cached data stays visible
     const isOfflineNow = await page.evaluate(() => navigator.onLine === false)
     expect(isOfflineNow).toBe(true)
     await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i)
 
-    // 3. Reconnect real Chromium network -> ExBOS auto-flushes queued sale with X-Idempotency-Key!
     await context.setOffline(false)
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
 
@@ -352,7 +513,6 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       )
       .toBe(0)
 
-    // 4. Returning-User Offline Login: clear active session, go offline on /login, sign in with cached password -> /dashboard opens!
     await page.evaluate(() => {
       sessionStorage.clear()
       localStorage.removeItem('exbos_user')
@@ -390,6 +550,181 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       const resp = await request.head(guidePath)
       expect(resp.status(), `Guide download missing: ${guidePath}`).toBe(200)
     }
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-10: All public SEO marketing & forgot-password routes load cleanly with zero JS errors', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+
+    const publicRoutes = [
+      '/features',
+      '/business-models',
+      '/business-models/buy-and-sell',
+      '/business-models/make-and-sell',
+      '/business-tools',
+      '/pricing',
+      '/about',
+      '/forgot-password'
+    ]
+    for (const routePath of publicRoutes) {
+      await page.goto(routePath, { waitUntil: 'networkidle' })
+      await expect(page.locator('body')).toBeVisible()
+      const textLen = await page.evaluate(() => document.body.innerText.trim().length)
+      expect(textLen, `Route ${routePath} rendered blank body`).toBeGreaterThan(80)
+    }
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-11: Public Shared Document Viewer (/d/:docId) renders verified invoice & totals without login', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    await installMockExbosApi(page)
+
+    await page.goto('/d/DOC-E2E-1', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
+    await expect(page.locator('body')).toContainText(/Sugar 50kg E2E/i)
+    await expect(page.locator('body')).toContainText(/130,000/i)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-12: Branch Manager Self-Setup Invite (/branch-invite/:token) loads invite & validates/submits setup form', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    const { completedInvites } = await installMockExbosApi(page)
+
+    await page.goto('/branch-invite/INV-E2E-TOK', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Remera Flagship Branch/i, { timeout: 10000 })
+
+    const pwInputs = page.locator('input[type="password"]')
+    await pwInputs.nth(0).fill('BranchStrong!2026')
+    await pwInputs.nth(1).fill('BranchStrong!2026')
+    await page.click('button[type="submit"]')
+
+    await expect
+      .poll(() => completedInvites.length, { timeout: 10000, message: 'Expected invite completion POST' })
+      .toBe(1)
+    expect(completedInvites[0].email).toBe('alice.mgr@kigali.rw')
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-13: Interactive Buy & Sell UI product creation modal submits live POST and updates table', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    const { ownerEmail, createdProducts } = await installMockExbosApi(page)
+
+    await loginViaUi(page, ownerEmail)
+    await page.goto('/dashboard?arch=buy-and-sell&module=Products', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Sugar 50kg E2E/i, { timeout: 10000 })
+
+    await page.getByRole('button', { name: /Add Product/i }).first().click()
+    const modalForm = page.locator('form').last()
+    await expect(modalForm).toBeVisible({ timeout: 8000 })
+
+    // Fill Product Name (first text input inside form) & Purchase/Selling numeric inputs
+    await modalForm.locator('input[type="text"]').first().fill('Cooking Oil 20L E2E')
+    const numInputs = modalForm.locator('input[inputmode="numeric"]')
+    await numInputs.nth(0).fill('28000')
+    await numInputs.nth(1).fill('35000')
+
+    await modalForm.locator('button[type="submit"]').click()
+
+    await expect
+      .poll(() => createdProducts.length, { timeout: 10000, message: 'Expected live product creation POST' })
+      .toBe(1)
+    expect(createdProducts[0].title).toContain('Cooking Oil 20L E2E')
+    await expect(page.locator('body')).toContainText(/Cooking Oil 20L E2E/i, { timeout: 10000 })
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-14: All 5 remaining business architectures render cleanly with zero JS runtime errors', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    const { ownerEmail } = await installMockExbosApi(page)
+
+    await loginViaUi(page, ownerEmail)
+
+    const otherArchitectures = [
+      { id: 'make-and-sell', expected: /Make & Sell|Bakery|Production|Stock/i },
+      { id: 'services', expected: /Service|Salon|Jobs|Bookings/i },
+      { id: 'agriculture', expected: /Livestock|Agriculture|Aguka|Farm/i },
+      { id: 'food-and-hospitality', expected: /Restaurant|Hospitality|Mille Collines|Rooms/i },
+      { id: 'hybrid', expected: /Hybrid|TechPulse|Mixed|Activities/i }
+    ]
+
+    for (const arch of otherArchitectures) {
+      await page.goto(`/dashboard?arch=${arch.id}&module=Overview`, { waitUntil: 'networkidle' })
+      await expect(page.locator('body')).toContainText(arch.expected, { timeout: 12000 })
+    }
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-15: Authenticated Reports, Settings & Training Academy (with embedded User Guide Downloads) render cleanly', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    const { ownerEmail } = await installMockExbosApi(page)
+
+    await loginViaUi(page, ownerEmail)
+
+    await page.goto('/dashboard?arch=buy-and-sell&module=Reports', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Report|Profit|Sales|Stock/i, { timeout: 10000 })
+
+    await page.goto('/dashboard?arch=buy-and-sell&module=Settings', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Settings|Profile|Branch|Tax|Plan/i, { timeout: 10000 })
+
+    await page.goto('/dashboard?arch=buy-and-sell&module=Training', { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('user-guide-downloads')).toBeVisible({ timeout: 10000 })
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-16: Super Admin route enforces non-admin redirect and loads Super Admin console for admin account', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+
+    // 1. Standard merchant blocked from /super-admin -> redirected back to /dashboard
+    const regular = await installMockExbosApi(page, { isSuperAdmin: false })
+    await loginViaUi(page, regular.ownerEmail)
+    await page.goto('/super-admin', { waitUntil: 'networkidle' })
+    await page.waitForURL(/\/dashboard/i, { timeout: 10000 })
+
+    // 2. Super Admin logs in and opens /super-admin cleanly
+    await page.unroute('**/api/**')
+    await page.evaluate(() => {
+      sessionStorage.clear()
+      localStorage.clear()
+    })
+    const admin = await installMockExbosApi(page, { isSuperAdmin: true })
+    await loginViaUi(page, admin.ownerEmail)
+    await page.goto('/super-admin', { waitUntil: 'networkidle' })
+    await expect(page.locator('body')).toContainText(/Super Admin|Platform|Users|Overview/i, { timeout: 12000 })
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-17: Authenticated Mobile Dashboard (390x844) renders without horizontal overflow', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    await page.setViewportSize({ width: 390, height: 844 })
+    const { ownerEmail } = await installMockExbosApi(page)
+
+    await loginViaUi(page, ownerEmail)
+    await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(8)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('E2E-18: Authenticated Kinyarwanda Dashboard translates live merchant UI cleanly with zero errors', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    await page.addInitScript(() => {
+      window.localStorage.setItem('exbos_lang', 'rw')
+    })
+    const { ownerEmail } = await installMockExbosApi(page)
+
+    await loginViaUi(page, ownerEmail)
+    await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
+    const bodyText = await page.locator('body').innerText()
+    expect(bodyText).toMatch(/Ibicuruzwa|Ibyagurishijwe|Raporo|Igenamiterere|Incamake|Ububiko/i)
     expect(pageErrors).toEqual([])
   })
 })

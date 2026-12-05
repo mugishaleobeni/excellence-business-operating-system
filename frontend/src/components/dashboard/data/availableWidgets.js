@@ -12,7 +12,7 @@ import {
   UtensilsCrossed,
   ShieldCheck
 } from 'lucide-react'
-import { formatRWF } from '../../../utils/currencyWords'
+import { formatRWF } from '../../../utils/currencyWords.js'
 
 export function getAvailableWidgets({
   liveDashboardData = {},
