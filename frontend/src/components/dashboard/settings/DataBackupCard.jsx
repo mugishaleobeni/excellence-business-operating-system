@@ -1,175 +1,81 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import {
-  Database,
-  Download,
-  Upload,
-  RotateCcw,
-  Trash2,
-  ShieldCheck,
-  RefreshCw,
-  HardDrive
-} from 'lucide-react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { Trash2, RotateCcw, RefreshCw, ShieldCheck } from 'lucide-react'
 import { apiClient } from '../../../utils/apiClient'
 import { useExbos } from '../../../context/ExbosContext'
 
-function formatBytes(bytes) {
-  const n = Number(bytes || 0)
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`
-}
-
 export default function DataBackupCard({ addToast }) {
   const { isBranchManager } = useExbos()
-  const [backups, setBackups] = useState([])
+  const [items, setItems] = useState([])
+  const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [restoringId, setRestoringId] = useState('')
-  const [confirmRestore, setConfirmRestore] = useState(null)
-  const fileInputRef = useRef(null)
+  const [busyId, setBusyId] = useState('')
+  const [confirmEmpty, setConfirmEmpty] = useState(false)
 
-  const loadBackups = useCallback(async () => {
+  const loadTrash = useCallback(async () => {
     if (isBranchManager) return
     setLoading(true)
-    const res = await apiClient.listBackups()
-    if (res?.ok && Array.isArray(res.data?.data?.backups)) {
-      setBackups(res.data.data.backups)
+    const res = await apiClient.listTrashItems(filter === 'all' ? '' : filter)
+    if (res?.ok && Array.isArray(res.data?.data?.items)) {
+      setItems(res.data.data.items)
     }
     setLoading(false)
-  }, [isBranchManager])
+  }, [isBranchManager, filter])
 
   useEffect(() => {
-    loadBackups()
-  }, [loadBackups])
+    loadTrash()
+  }, [loadTrash])
 
   if (isBranchManager) return null
 
-  const triggerJsonDownload = (filename, payloadObj) => {
-    const blob = new Blob([JSON.stringify(payloadObj, null, 2)], {
-      type: 'application/json;charset=utf-8'
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename || `exbos-backup-${new Date().toISOString().slice(0, 10)}.json`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1500)
-  }
-
-  const handleCreateBackup = async (andDownload = false) => {
-    setCreating(true)
-    const res = await apiClient.createBackup('')
-    setCreating(false)
+  const handleUndoRestore = async (item) => {
+    setBusyId(item.id)
+    const res = await apiClient.restoreTrashItem(item.id)
+    setBusyId('')
     if (!res?.ok) {
       addToast?.({
         type: 'error',
-        title: 'Backup Failed',
-        message: res?.error || 'Could not save backup right now.'
+        title: 'Could Not Undo',
+        message: res?.error || 'Please try again.'
       })
       return
     }
-    const created = res.data?.data
+    setItems((prev) => prev.filter((x) => x.id !== item.id))
     addToast?.({
       type: 'success',
-      title: 'Backup Saved',
-      message: 'A full copy of your business data was saved safely.'
-    })
-    await loadBackups()
-    if (andDownload && created?.id) {
-      await handleDownloadBackup(created.id)
-    }
-  }
-
-  const handleDownloadBackup = async (backupId) => {
-    const res = await apiClient.downloadBackup(backupId)
-    if (!res?.ok || !res.data?.data?.payload) {
-      addToast?.({
-        type: 'error',
-        title: 'Download Failed',
-        message: res?.error || 'Could not download backup file.'
-      })
-      return
-    }
-    triggerJsonDownload(res.data.data.filename, res.data.data.payload)
-    addToast?.({
-      type: 'success',
-      title: 'Backup Downloaded',
-      message: 'Keep this .json file safe on your phone, computer, or Google Drive.'
-    })
-  }
-
-  const handleConfirmRestore = async () => {
-    if (!confirmRestore) return
-    const target = confirmRestore
-    setConfirmRestore(null)
-    setRestoringId(target.type === 'cloud' ? target.id : 'file')
-
-    const res =
-      target.type === 'cloud'
-        ? await apiClient.restoreBackup(target.id)
-        : await apiClient.restoreBackupFile(target.payload)
-
-    setRestoringId('')
-    if (!res?.ok) {
-      addToast?.({
-        type: 'error',
-        title: 'Restore Failed',
-        message: res?.error || 'Could not restore your business data.'
-      })
-      return
-    }
-
-    addToast?.({
-      type: 'success',
-      title: 'Data Restored Successfully',
-      message:
-        res.data?.message ||
-        'Your business records were restored. Reloading workspace with your recovered data...'
+      title: item.actionType === 'deleted' ? 'Item Brought Back' : 'Change Undone',
+      message: res.data?.message || `'${item.title}' is back in your business.`
     })
     setTimeout(() => {
       if (typeof window !== 'undefined') window.location.reload()
-    }, 1200)
+    }, 900)
   }
 
-  const handleFileChosen = (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || '{}'))
-        if (!parsed?.data?.workspaces) {
-          addToast?.({
-            type: 'error',
-            title: 'Invalid Backup File',
-            message: 'Please choose a valid ExBOS .json backup file.'
-          })
-          return
-        }
-        setConfirmRestore({
-          type: 'file',
-          label: file.name,
-          payload: parsed
-        })
-      } catch {
-        addToast?.({
-          type: 'error',
-          title: 'Could Not Read File',
-          message: 'That file is not a valid JSON backup.'
-        })
-      }
-    }
-    reader.readAsText(file)
-  }
-
-  const handleDeleteBackup = async (backupId) => {
-    const res = await apiClient.deleteBackup(backupId)
+  const handleRemoveForever = async (itemId) => {
+    setBusyId(itemId)
+    const res = await apiClient.deleteTrashItemForever(itemId)
+    setBusyId('')
     if (res?.ok) {
-      setBackups((prev) => prev.filter((b) => b.id !== backupId))
-      addToast?.({ type: 'info', title: 'Backup Removed', message: 'Old backup deleted.' })
+      setItems((prev) => prev.filter((x) => x.id !== itemId))
+      addToast?.({
+        type: 'info',
+        title: 'Removed Forever',
+        message: 'Item removed from Trash.'
+      })
+    }
+  }
+
+  const handleEmptyTrash = async () => {
+    setConfirmEmpty(false)
+    setBusyId('empty')
+    const res = await apiClient.emptyTrash()
+    setBusyId('')
+    if (res?.ok) {
+      setItems([])
+      addToast?.({
+        type: 'info',
+        title: 'Trash Emptied',
+        message: 'All items in Trash were removed.'
+      })
     }
   }
 
@@ -179,182 +85,165 @@ export default function DataBackupCard({ addToast }) {
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-orbitron uppercase font-bold text-emerald-300">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Free Data Protection · Auto Daily Backups</span>
+            <span>Safe Data Protection · 1-Click Undo</span>
           </span>
           <h3 className="font-orbitron text-lg sm:text-xl font-extrabold text-white mt-1">
-            Data Backup &amp; 1-Click Restore
+            Trash &amp; Undo (Bring Back Deleted Items)
           </h3>
           <p className="text-xs text-slate-300 mt-0.5 max-w-2xl">
-            ExBOS automatically saves a daily copy of your products, sales, expenses, branches, and bills. You can also download a backup file anytime to keep on your phone, computer, or Google Drive.
+            Deleted a product, sale, expense, or bill by mistake? Changed something you want back? Everything you delete or edit stays here so you can undo it in one click.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={creating}
-            onClick={() => handleCreateBackup(false)}
-            className="btn-sapphire-clean px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            onClick={loadTrash}
+            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
-            <Database className="w-3.5 h-3.5" />
-            <span>{creating ? 'Saving...' : 'Back Up Now'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={creating}
-            onClick={() => handleCreateBackup(true)}
-            className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download Backup (.json)</span>
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(restoringId)}
-            onClick={() => fileInputRef.current?.click()}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Restore From File</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileChosen}
-            className="hidden"
-          />
-        </div>
-      </div>
-
-      {/* Saved Cloud Backups List */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-orbitron uppercase tracking-wider text-[#9EDCFF] font-bold flex items-center gap-1.5">
-            <HardDrive className="w-3.5 h-3.5" />
-            <span>Saved Cloud Backups ({backups.length} / 15)</span>
-          </span>
-          <button
-            type="button"
-            onClick={loadBackups}
-            className="text-[11px] text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer bg-transparent border-0"
-          >
-            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
+          {items.length > 0 && (
+            <button
+              type="button"
+              disabled={busyId === 'empty'}
+              onClick={() => setConfirmEmpty(true)}
+              className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Empty Trash</span>
+            </button>
+          )}
         </div>
-
-        {loading && backups.length === 0 ? (
-          <div className="text-xs text-slate-400 py-4">Loading your saved backups...</div>
-        ) : backups.length === 0 ? (
-          <div className="text-xs text-slate-400 py-4">
-            No backups yet. Click &ldquo;Back Up Now&rdquo; to save your first backup.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {backups.map((b) => {
-              const counts = b.recordCounts || {}
-              return (
-                <div
-                  key={b.id}
-                  className="p-3.5 rounded-xl bg-[#03091F]/70 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-white">{b.label}</strong>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          b.source === 'auto_daily'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : b.source === 'pre_restore_safety'
-                            ? 'bg-amber-500/20 text-amber-200'
-                            : 'bg-[#218DFF]/20 text-[#9EDCFF]'
-                        }`}
-                      >
-                        {b.source === 'auto_daily'
-                          ? 'Auto Daily'
-                          : b.source === 'pre_restore_safety'
-                          ? 'Safety Copy'
-                          : 'Manual'}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-mono">
-                        {formatBytes(b.sizeBytes)}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {String(b.createdAt || '').slice(0, 16).replace('T', ' ')} ·{' '}
-                      {counts.products ?? 0} Products · {counts.sales ?? 0} Sales ·{' '}
-                      {counts.branches ?? 0} Branches
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadBackup(b.id)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>Download</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={restoringId === b.id}
-                      onClick={() =>
-                        setConfirmRestore({ type: 'cloud', id: b.id, label: b.label })
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{restoringId === b.id ? 'Restoring...' : 'Restore'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBackup(b.id)}
-                      className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
-                      title="Delete Backup"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
       </div>
 
-      {/* Restore Confirmation Dialog */}
-      {confirmRestore && (
+      {/* Simple Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {[
+          { id: 'all', label: 'All Saved Actions' },
+          { id: 'deleted', label: 'Deleted Items' },
+          { id: 'edited', label: 'Recent Changes (Undo Edit)' }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id)}
+            className={`px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer ${
+              filter === tab.id
+                ? 'bg-[#218DFF] text-white'
+                : 'bg-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Trash Items List */}
+      {loading && items.length === 0 ? (
+        <div className="text-xs text-slate-400 py-6">Loading Trash...</div>
+      ) : items.length === 0 ? (
+        <div className="p-6 rounded-2xl bg-[#03091F]/60 border border-white/10 text-center space-y-1">
+          <p className="text-sm font-bold text-white">Your Trash is empty</p>
+          <p className="text-xs text-slate-400">
+            Whenever you delete or edit a product, sale, expense, or monthly bill, it will appear here so you can undo it anytime.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="p-3.5 rounded-xl bg-[#03091F]/75 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-white text-sm">{item.title}</strong>
+                  <span className="px-2 py-0.5 rounded-full bg-[#218DFF]/20 text-[#9EDCFF] text-[10px] font-bold">
+                    {item.moduleLabel || item.moduleName}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item.actionType === 'deleted'
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'bg-amber-500/20 text-amber-200'
+                    }`}
+                  >
+                    {item.actionType === 'deleted' ? 'Deleted' : 'Changed'}
+                  </span>
+                  {Number(item.amountRWF || 0) > 0 && (
+                    <span className="font-orbitron text-[11px] text-emerald-300 font-bold">
+                      {Number(item.amountRWF).toLocaleString()} RWF
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {String(item.createdAt || '').slice(0, 16).replace('T', ' ')}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyId === item.id}
+                  onClick={() => handleUndoRestore(item)}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    {busyId === item.id
+                      ? 'Working...'
+                      : item.actionType === 'deleted'
+                      ? 'Restore Item'
+                      : 'Undo Change'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === item.id}
+                  onClick={() => handleRemoveForever(item.id)}
+                  className="p-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 cursor-pointer"
+                  title="Remove Forever"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Simple Empty Trash Confirmation */}
+      {confirmEmpty && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
-          onClick={() => setConfirmRestore(null)}
+          onClick={() => setConfirmEmpty(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-[#071544] border border-amber-400/40 p-6 text-white space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-[#071544] border border-rose-400/40 p-6 text-white space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h4 className="font-orbitron text-base font-extrabold text-amber-200">
-              Restore Business Data?
+            <h4 className="font-orbitron text-base font-extrabold text-rose-200">
+              Empty Trash Forever?
             </h4>
             <p className="text-xs text-slate-200 leading-relaxed">
-              You are about to restore your business from{' '}
-              <strong className="text-white">{confirmRestore.label}</strong>. Before changing anything, ExBOS will automatically save a safety copy of your current data so nothing is ever lost.
+              This will permanently remove all {items.length} item(s) in Trash. You will not be able to undo them after this.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setConfirmRestore(null)}
+                onClick={() => setConfirmEmpty(false)}
                 className="px-4 py-2 rounded-xl bg-white/10 text-slate-200 text-xs font-bold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmRestore}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
+                onClick={handleEmptyTrash}
+                className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold cursor-pointer"
               >
-                Yes, Restore Now
+                Yes, Empty Trash
               </button>
             </div>
           </div>

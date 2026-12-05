@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timezone
 from io import BytesIO
-from flask import Blueprint, request, Response
+from flask import Blueprint, g, request, Response
 import qrcode
 import qrcode.image.svg
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
@@ -1373,6 +1373,19 @@ def update_module_record(
                     merged_patch["status"] = "Out of Stock" if next_qty_clean <= 0 else ("Low Stock" if next_qty_clean <= low_lvl else "Active")
             bucket_list[idx] = {**item, **merged_patch, "updatedAt": now_iso}
             updated_item = bucket_list[idx]
+            try:
+                from app.routes.backups import record_trash_item
+                record_trash_item(
+                    db=db,
+                    scope_key=scope_key,
+                    arch_id=arch_id,
+                    module_name=module_name,
+                    item=previous_item,
+                    actor_email=str(getattr(g, "authenticated_email", "") or scope_key),
+                    action_type="edited",
+                )
+            except Exception:
+                pass
             break
 
     if updated_item is None:
@@ -1715,6 +1728,21 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
             continue
         new_list.append(item)
     records_map[module_name] = new_list
+
+    if isinstance(deleted_item, dict):
+        try:
+            from app.routes.backups import record_trash_item
+            record_trash_item(
+                db=db,
+                scope_key=scope_key,
+                arch_id=arch_id,
+                module_name=module_name,
+                item=deleted_item,
+                actor_email=str(getattr(g, "authenticated_email", "") or scope_key),
+                action_type="deleted",
+            )
+        except Exception:
+            pass
 
     ws_updates: dict = {f"records.{module_name}": new_list, "updated_at": now_iso}
 

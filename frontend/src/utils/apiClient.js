@@ -572,17 +572,13 @@ export const exbosApi = {
     apiRequest(`/super-admin/referrals/${encodeURIComponent(email)}/mark-reward-delivered`, {
       method: 'POST'
     }),
-  listBackups: () => apiRequest('/backups'),
-  createBackup: (label = '') =>
-    apiRequest('/backups/create', { method: 'POST', body: { label } }),
-  downloadBackup: (backupId) =>
-    apiRequest(`/backups/${encodeURIComponent(backupId)}/download`),
-  restoreBackup: (backupId) =>
-    apiRequest(`/backups/${encodeURIComponent(backupId)}/restore`, { method: 'POST' }),
-  restoreBackupFile: (payload) =>
-    apiRequest('/backups/restore-file', { method: 'POST', body: { payload } }),
-  deleteBackup: (backupId) =>
-    apiRequest(`/backups/${encodeURIComponent(backupId)}`, { method: 'DELETE' }),
+  listTrashItems: (action = '') =>
+    apiRequest(action ? `/trash?action=${encodeURIComponent(action)}` : '/trash'),
+  restoreTrashItem: (trashId) =>
+    apiRequest(`/trash/${encodeURIComponent(trashId)}/restore`, { method: 'POST' }),
+  deleteTrashItemForever: (trashId) =>
+    apiRequest(`/trash/${encodeURIComponent(trashId)}`, { method: 'DELETE' }),
+  emptyTrash: () => apiRequest('/trash/empty', { method: 'DELETE' }),
   getTaxProfile: (branchId = 'main') =>
     apiRequest(withScope(`/tax/profile${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`)),
   updateTaxProfile: (payload = {}) =>

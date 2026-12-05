@@ -343,8 +343,23 @@ def delete_commitment(cid: str):
     if denied:
         return denied
 
+    existing_c = db.monthly_commitments.find_one({"scopeKey": scope_key, "id": cid})
+    if isinstance(existing_c, dict):
+        try:
+            from app.routes.backups import record_trash_item
+            record_trash_item(
+                db=db,
+                scope_key=scope_key,
+                arch_id="all",
+                module_name="Commitments",
+                item=existing_c,
+                actor_email=str((user_doc or {}).get("email") or scope_key),
+                action_type="deleted",
+            )
+        except Exception:
+            pass
     db.monthly_commitments.delete_one({"scopeKey": scope_key, "id": cid})
-    return success_response(data={"deletedId": cid}, message="Monthly commitment removed.")
+    return success_response(data={"deletedId": cid}, message="Monthly bill moved to Trash.")
 
 
 @commitments_bp.route("/<string:cid>/pay", methods=["POST"])
