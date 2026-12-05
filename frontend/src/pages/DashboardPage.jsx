@@ -205,8 +205,7 @@ export default function DashboardPage() {
 
   const handleModuleClick = (mod) => {
     if (mod === 'Branches') {
-      setActiveModule('Branches')
-      setActivePage('All Branches')
+      navigateToModulePage('Branches', 'All Branches')
       setMobileSidebarOpen(false)
       return
     }
@@ -313,8 +312,7 @@ export default function DashboardPage() {
         bg: 'bg-emerald-500/15 border-emerald-400/40',
         actionLabel: 'View Branches',
         onAction: () => {
-          handleModuleClick('Settings')
-          setActivePage('Branch Management')
+          navigateToModulePage('Branches', 'All Branches')
           if (markOwnerNotificationRead) markOwnerNotificationRead(n.id)
         }
       }))

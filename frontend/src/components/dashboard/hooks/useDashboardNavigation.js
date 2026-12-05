@@ -31,7 +31,23 @@ export function useDashboardNavigation({ architectures = [], user = null }) {
     )
   }, [architectures, activeArchId])
 
-  const navMap = useMemo(() => currentArch.navigation || {}, [currentArch])
+  const navMap = useMemo(() => {
+    const base = currentArch.navigation || {}
+    return {
+      ...base,
+      ...(base.Branches
+        ? {}
+        : {
+            Branches: [
+              'All Branches',
+              'Stock Transfers',
+              'Branch Permissions',
+              'Branch Intelligence',
+            ],
+          }),
+      ...(base.Training ? {} : { Training: ['Training Academy'] }),
+    }
+  }, [currentArch])
 
   // 2. Resolve Module from URL > localStorage > 'Overview'
   const activeModule = useMemo(() => {
