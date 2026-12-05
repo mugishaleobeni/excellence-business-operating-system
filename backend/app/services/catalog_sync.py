@@ -151,15 +151,19 @@ def sync_catalog_product_update(
     if primary_bucket and primary_bucket not in buckets_to_check:
         buckets_to_check.insert(0, primary_bucket)
 
-    # First pass: locate the target product's original title and branchId so sibling entries
-    # in Inventory/Products with the same id OR same (title, branchId) stay 100% synchronized.
+    # First pass: locate the target product's original title, variant (color/style), and branchId
+    # so sibling entries in Inventory/Products stay 100% synchronized without colliding across variants.
     orig_title_low = ""
     orig_branch_id = str(branch_id or "").strip()
+    orig_color_low = ""
+    orig_style_low = ""
     for b in buckets_to_check:
         for item in records.get(b) or []:
             if isinstance(item, dict) and str(item.get("id") or "") == str(product_id) and _matches_branch(item, branch_id):
                 orig_title_low = str(item.get("title") or item.get("name") or "").strip().lower()
                 orig_branch_id = str(item.get("branchId") or "main").strip()
+                orig_color_low = str(item.get("color") or "").strip().lower()
+                orig_style_low = str(item.get("style") or item.get("variant") or "").strip().lower()
                 break
         if orig_title_low:
             break
@@ -176,12 +180,16 @@ def sync_catalog_product_update(
             item_id = str(item.get("id") or "")
             item_title_low = str(item.get("title") or item.get("name") or "").strip().lower()
             item_branch = str(item.get("branchId") or "main").strip()
+            item_color_low = str(item.get("color") or "").strip().lower()
+            item_style_low = str(item.get("style") or item.get("variant") or "").strip().lower()
 
             is_id_match = item_id == str(product_id) and _matches_branch(item, branch_id)
             is_sibling_match = bool(
                 orig_title_low
                 and item_title_low == orig_title_low
                 and item_branch == (orig_branch_id or "main")
+                and item_color_low == orig_color_low
+                and item_style_low == orig_style_low
             )
             if not (is_id_match or is_sibling_match):
                 continue
@@ -260,11 +268,15 @@ def sync_catalog_product_delete(
 
     orig_title_low = ""
     orig_branch_id = str(branch_id or "").strip()
+    orig_color_low = ""
+    orig_style_low = ""
     for b in buckets_to_check:
         for item in records.get(b) or []:
             if isinstance(item, dict) and str(item.get("id") or "") == str(product_id) and _matches_branch(item, branch_id):
                 orig_title_low = str(item.get("title") or item.get("name") or "").strip().lower()
                 orig_branch_id = str(item.get("branchId") or "main").strip()
+                orig_color_low = str(item.get("color") or "").strip().lower()
+                orig_style_low = str(item.get("style") or item.get("variant") or "").strip().lower()
                 break
         if orig_title_low:
             break
@@ -282,10 +294,14 @@ def sync_catalog_product_delete(
             item_id = str(item.get("id") or "")
             item_title_low = str(item.get("title") or item.get("name") or "").strip().lower()
             item_branch = str(item.get("branchId") or "main").strip()
+            item_color_low = str(item.get("color") or "").strip().lower()
+            item_style_low = str(item.get("style") or item.get("variant") or "").strip().lower()
             is_match = (item_id == str(product_id) and _matches_branch(item, branch_id)) or bool(
                 orig_title_low
                 and item_title_low == orig_title_low
                 and item_branch == (orig_branch_id or "main")
+                and item_color_low == orig_color_low
+                and item_style_low == orig_style_low
             )
             if is_match:
                 removed = True
