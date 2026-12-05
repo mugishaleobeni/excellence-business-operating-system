@@ -638,16 +638,16 @@ def create_module_record(
         raw_dump["branchId"] = effective_branch_id
 
     if branch_doc and (is_manager or effective_branch_id != "main"):
-        if str(branch_doc.get("status") or "Active") == "Frozen":
+        if str(branch_doc.get("status") or "Active").strip().lower() == "frozen":
             return error_response(
                 f"Branch '{branch_doc.get('name', effective_branch_id)}' is currently Frozen (Read-Only) by Main HQ.",
                 status_code=403,
             )
         b_perms = branch_doc.get("permissions") if isinstance(branch_doc.get("permissions"), dict) else {}
-        if is_manager and module_name in PRODUCT_BUCKETS:
+        if is_manager and (module_name in PRODUCT_BUCKETS or module_name == "Purchases"):
             if b_perms.get("canAddInventory", True) is False:
                 return error_response(
-                    "Adding new products or inventory is disabled for this branch. Stock is issued by Main HQ.",
+                    "Adding new products, inventory, or restock purchases is disabled for this branch. Stock is issued by Main HQ.",
                     status_code=403,
                 )
         if is_manager and module_name == "Sales" and b_perms.get("canEditPrices", False) is False:
@@ -1318,7 +1318,7 @@ def update_module_record(
             status_code=403,
         )
     if upd_is_manager and upd_branch_doc:
-        if str(upd_branch_doc.get("status") or "Active") == "Frozen":
+        if str(upd_branch_doc.get("status") or "Active").strip().lower() == "frozen":
             return error_response(
                 f"Branch '{upd_branch_doc.get('name', upd_eff_branch_id)}' is Frozen (Read-Only) by Main HQ.",
                 status_code=403,
@@ -1683,7 +1683,7 @@ def delete_module_record(arch_id: str, module_name: str, record_id: str):
                 status_code=403,
             )
         if del_is_manager and del_branch_doc:
-            if str(del_branch_doc.get("status") or "Active") == "Frozen":
+            if str(del_branch_doc.get("status") or "Active").strip().lower() == "frozen":
                 return error_response(
                     f"Branch '{del_branch_doc.get('name', item_branch_id)}' is Frozen (Read-Only) by Main HQ.",
                     status_code=403,
@@ -2360,7 +2360,7 @@ def bulk_import_inventory_records(arch_id: str):
     req_branch_id = str(payload.get("branchId") or "main").strip()
     _, is_manager, effective_branch_id, branch_doc = _resolve_actor_and_branch(db, scope_key, req_branch_id)
     if branch_doc and (is_manager or effective_branch_id != "main"):
-        if str(branch_doc.get("status") or "Active") == "Frozen":
+        if str(branch_doc.get("status") or "Active").strip().lower() == "frozen":
             return error_response(
                 f"Branch '{branch_doc.get('name', effective_branch_id)}' is Frozen (Read-Only) by Main HQ.",
                 status_code=403,
