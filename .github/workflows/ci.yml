@@ -2,9 +2,9 @@ name: ExBOS CI — Full Test Suite, Audits, Build & E2E
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 concurrency:
   group: exbos-ci-${{ github.ref }}
