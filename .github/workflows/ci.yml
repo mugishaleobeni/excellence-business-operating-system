@@ -19,10 +19,10 @@ jobs:
         working-directory: backend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -39,7 +39,7 @@ jobs:
           FLASK_ENV: development
           SECRET_KEY: ci-test-secret-key-at-least-32-characters-long
           JWT_SECRET_KEY: ci-test-jwt-secret-key-at-least-32-characters
-        run: pytest -v
+        run: pytest tests -v
 
   frontend-quality-build-e2e:
     name: Frontend Lint, Unit Tests, QA/RW Audits, Build & Playwright E2E
@@ -49,12 +49,12 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
