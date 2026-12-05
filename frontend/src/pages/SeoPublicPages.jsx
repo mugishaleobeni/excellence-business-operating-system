@@ -416,7 +416,7 @@ export function ResourcesPage() {
             <BookOpen className="w-3.5 h-3.5 text-[#218DFF]" />
             <span>Entrepreneur Knowledge Base (Section 11 SEO Content)</span>
           </span>
-          <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-[#071544] dark:text-white">
+          <h1 className="font-orbitron text-3xl sm:text-5xl font-black text-white">
             Practical Guides for Resilient Businesses
           </h1>
         </div>
