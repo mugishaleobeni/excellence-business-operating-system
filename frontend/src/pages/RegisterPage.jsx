@@ -29,7 +29,7 @@ import {
 const STEPS = [
   { num: 1, title: 'Create Account', icon: UserPlus },
   { num: 2, title: 'Verify WhatsApp', icon: MessageSquare },
-  { num: 3, title: 'Business Architecture', icon: Layers },
+  { num: 3, title: 'Business Type', icon: Layers },
   { num: 4, title: 'Register Business', icon: Building2 },
   { num: 5, title: 'Configure Workspace', icon: Sliders },
   { num: 6, title: 'Choose Subscription', icon: CreditCard },
@@ -1575,7 +1575,7 @@ export default function RegisterPage() {
                   {form.businessName || `${selectedArchObj.shortName} Enterprise`} Is Ready!
                 </h2>
                 <p className="text-sm text-white opacity-90">
-                  Architecture: <strong>{selectedArchObj.name}</strong> · Plan:{' '}
+                  Business Type: <strong>{selectedArchObj.name}</strong> · Plan:{' '}
                   <strong>{form.planTier}</strong> · Currency: <strong>{form.currency}</strong>
                 </p>
               </div>

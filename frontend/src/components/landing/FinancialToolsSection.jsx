@@ -113,22 +113,22 @@ export default function FinancialToolsSection() {
       const revenue = units * price
       setCalculatedResult({
         toolId,
-        toolName: 'Break-Even Analysis Calculator',
+        toolName: 'Break-Even Calculator',
         headline:
           margin <= 0
-            ? 'Warning: Selling price must exceed variable unit cost'
-            : `Sell ${units.toLocaleString()} units/month to break even`,
+            ? 'Warning: Selling price must be higher than your item cost'
+            : `Sell ${units.toLocaleString()} items/month to cover all bills`,
         primaryAmount: revenue,
-        primaryLabel: 'Break-Even Monthly Revenue',
+        primaryLabel: 'Monthly Sales Needed to Cover Bills',
         metrics: [
-          { label: 'Break-Even Sales Quantity', value: `${units.toLocaleString()} units` },
-          { label: 'Contribution Margin per Unit', value: formatRWF(margin) },
-          { label: 'Contribution Margin Ratio', value: price > 0 ? `${((margin / price) * 100).toFixed(1)}%` : '0%' }
+          { label: 'Items to Sell per Month', value: `${units.toLocaleString()} items` },
+          { label: 'Profit per Item', value: formatRWF(margin) },
+          { label: 'Profit Percentage', value: price > 0 ? `${((margin / price) * 100).toFixed(1)}%` : '0%' }
         ],
         insight:
           margin > 0
-            ? `Every unit sold contributes ${formatRWF(margin)} toward your ${formatRWF(fixed)} fixed costs. Sales beyond ${units.toLocaleString()} units generate net profit.`
-            : 'Your variable cost per unit is equal to or higher than your selling price. Increase price or reduce unit cost.'
+            ? `Every item sold adds ${formatRWF(margin)} toward your ${formatRWF(fixed)} monthly bills. Any sales after ${units.toLocaleString()} items are pure profit.`
+            : 'Your item cost is equal to or higher than your selling price. Raise your selling price or lower your cost.'
       })
     } else if (toolId === 'survival-budget') {
       const totalMonthly =
@@ -141,13 +141,13 @@ export default function FinancialToolsSection() {
       const safetyBudget6Months = totalMonthly * 6
       setCalculatedResult({
         toolId,
-        toolName: 'Survival Budget Planner (6-Month Safety Reserve)',
-        headline: `Safety Budget = ${formatRWF(safetyBudget6Months)}`,
+        toolName: '6-Month Safety Money Planner',
+        headline: `Safety Money Needed = ${formatRWF(safetyBudget6Months)}`,
         primaryAmount: safetyBudget6Months,
-        primaryLabel: 'Six-Month Fixed-Cost Reserve (Fixed Monthly Cost × 6)',
+        primaryLabel: '6-Month Safety Money (Monthly Bills × 6)',
         metrics: [
-          { label: 'Total Monthly Fixed Costs', value: formatRWF(totalMonthly) },
-          { label: '3-Month Minimum Buffer', value: formatRWF(totalMonthly * 3) },
+          { label: 'Total Monthly Bills', value: formatRWF(totalMonthly) },
+          { label: '3-Month Minimum Savings', value: formatRWF(totalMonthly * 3) },
           { label: '6-Month Survival Safety Budget', value: formatRWF(safetyBudget6Months) }
         ],
         insight: `Formula: Rent + Salary + Electricity + Internet + Software = ${formatRWF(totalMonthly)}/month × 6 = ${formatRWF(safetyBudget6Months)}. Holding this reserve ensures your business survives 6 full months even if sales are slow.`

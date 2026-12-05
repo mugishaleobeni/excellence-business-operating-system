@@ -30,7 +30,7 @@ export default function PublicFooter() {
               </div>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-md">
-              ExBOS (Excellence Business Operations System) is an intelligent business operations platform designed to help entrepreneurs understand their costs, manage daily operations, track real profit, and build businesses that survive and grow.
+              ExBOS helps business owners know their costs, manage daily work, see real profit, and grow a strong business.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#218DFF]/15 text-[#1045CA] dark:text-[#9EDCFF] border border-[#218DFF]/30">
@@ -43,7 +43,7 @@ export default function PublicFooter() {
           {/* 6 Business Architectures SEO Links */}
           <div className="space-y-3">
             <h3 className="font-orbitron text-xs font-bold uppercase tracking-wider text-[#071544] dark:text-[#9EDCFF]">
-              Business Architectures
+              Business Types
             </h3>
             <ul className="space-y-2 text-sm list-none p-0 m-0">
               {SIX_ARCHITECTURES.map((arch) => (
@@ -68,7 +68,7 @@ export default function PublicFooter() {
             <ul className="space-y-2 text-sm list-none p-0 m-0">
               <li>
                 <Link to="/features" className="text-slate-600 dark:text-slate-300 hover:text-[#218DFF] no-underline">
-                  Core BOS Features
+                  Main Features
                 </Link>
               </li>
               <li>
@@ -88,7 +88,7 @@ export default function PublicFooter() {
               </li>
               <li>
                 <Link to="/resources" className="text-slate-600 dark:text-slate-300 hover:text-[#218DFF] no-underline">
-                  Entrepreneur Guides & SEO Resources
+                  Business Guides &amp; Tips
                 </Link>
               </li>
               <li>

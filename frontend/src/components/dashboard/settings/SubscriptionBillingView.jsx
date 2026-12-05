@@ -207,7 +207,7 @@ export default function SubscriptionBillingView({
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-orbitron font-bold text-[10px] border border-emerald-500/30 uppercase">
                 Active · {user?.billingType || 'Standard'}
               </span>
-              <span className="text-xs text-slate-400">Architecture: {currentArch.name}</span>
+              <span className="text-xs text-slate-400">Business Type: {currentArch.name}</span>
               {user?.subscriptionExpiry && (
                 <span className="text-xs text-[#9EDCFF]">
                   · Valid until {user.subscriptionExpiry}

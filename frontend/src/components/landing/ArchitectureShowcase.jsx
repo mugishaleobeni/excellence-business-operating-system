@@ -289,7 +289,7 @@ export default function ArchitectureShowcase() {
             >
               <span className="canva-block-inner inline-flex items-center gap-2 text-[#9EDCFF] text-xs sm:text-sm font-orbitron font-extrabold uppercase tracking-widest">
                 <Layers className="w-3.5 h-3.5 text-[#218DFF]" />
-                <span>Six Business Architectures · One Intelligent Platform</span>
+                <span>6 Business Types · One Simple System</span>
               </span>
             </div>
             <h2 className="font-orbitron text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
@@ -350,7 +350,7 @@ export default function ArchitectureShowcase() {
             <div className="p-4 sm:p-5 lg:p-6 rounded-2xl sm:rounded-3xl bg-[#071544]/75 backdrop-blur-2xl border border-[#9EDCFF]/30 shadow-sapphire-dark space-y-3 sm:space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#218DFF]/20 border border-[#218DFF]/50 text-[#9EDCFF] font-orbitron text-[11px] font-bold uppercase tracking-wider">
-                  {`Architecture ${currentArch.number} — ${currentArch.name}`}
+                  {`Business Type ${currentArch.number} — ${currentArch.name}`}
                 </span>
                 <Link
                   to={`/business-models/${currentArch.slug}`}
@@ -601,7 +601,7 @@ export default function ArchitectureShowcase() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#218DFF]/25 border border-[#9EDCFF]/40 text-xs font-orbitron text-[#9EDCFF]">
-                    {`${modalArch.number} · ${modalArch.name} Architecture`}
+                    {`${modalArch.number} · ${modalArch.name}`}
                   </span>
                   <h3 id="arch-modal-title" className="font-orbitron text-2xl sm:text-3xl font-extrabold mt-2">
                     {modalArch.headline}
@@ -630,7 +630,7 @@ export default function ArchitectureShowcase() {
                 <div className="p-4 rounded-2xl bg-[#03091F]/65 border border-[#9EDCFF]/20 space-y-3">
                   <h4 className="font-orbitron text-xs uppercase tracking-wider text-[#9EDCFF] flex items-center gap-2">
                     <Workflow className="w-4 h-4 text-[#218DFF]" />
-                    <span>Core Operational Workflows</span>
+                    <span>Daily Work Tools</span>
                   </h4>
                   <ul className="space-y-2 text-xs sm:text-sm text-slate-200 list-none p-0 m-0">
                     {modalArch.workflows.map((wf) => (

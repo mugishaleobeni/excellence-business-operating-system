@@ -28,38 +28,38 @@ import OptimizedImage from '../common/OptimizedImage'
 const SIX_EXBOS_FEATURES = [
   {
     id: 'whatsapp-entry',
-    title: 'WhatsApp-Assisted Entry',
-    description: 'Turn everyday WhatsApp messages into organized business records.',
+    title: 'Easy WhatsApp Entry',
+    description: 'Turn everyday WhatsApp messages into neat business records.',
     icon: MessageCircle
   },
   {
     id: 'smart-inventory',
-    title: 'Smart Inventory',
-    description: 'Track products, stock levels, purchases, and sales.',
+    title: 'Smart Stock Tracking',
+    description: 'Track products, stock counts, purchases, and sales in one place.',
     icon: Package
   },
   {
     id: 'sales-profit-insights',
-    title: 'Sales & Profit Insights',
-    description: 'Understand your sales, expenses, and business performance.',
+    title: 'Sales & Profit View',
+    description: 'See your daily sales, expenses, and real profit clearly.',
     icon: ChartNoAxesCombined
   },
   {
     id: 'cash-flow-forecasting',
-    title: 'Cash Flow Forecasting',
-    description: 'Plan ahead and understand your future cash needs.',
+    title: 'Money Planning',
+    description: 'Plan ahead so your business always has enough cash ready.',
     icon: TrendingUp
   },
   {
     id: 'customer-management',
-    title: 'Customer Management',
-    description: 'Keep customer information and transaction histories organized.',
+    title: 'Customer Records',
+    description: 'Keep customer details, orders, and unpaid balances in one place.',
     icon: Users
   },
   {
     id: 'financial-reporting',
-    title: 'Financial Reporting',
-    description: 'Visualize business performance through clear financial reports.',
+    title: 'Clear Money Reports',
+    description: 'See how your business is doing with simple, easy-to-read reports.',
     icon: FileBarChart
   }
 ]
