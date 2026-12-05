@@ -302,3 +302,48 @@ def test_catalog_sync_recompute_sibling_update_branch_isolation_and_delete():
     assert ws_after["records"]["Inventory"] == []
     assert db.products.find_one({"scopeKey": scope, "id": "PRD-1"}) is None
     assert db.module_records.find_one({"scopeKey": scope, "id": "PRD-1"}) is None
+
+
+def test_catalog_sync_isolates_variants_and_same_ms_whatsapp_ids_never_collide():
+    from app.services.whatsapp_engine import _append_record_and_tx
+
+    db = FakeDB()
+    scope = "variants.owner@kigali.rw"
+
+    # Freeze time.time() so two products created in the exact same millisecond MUST get distinct IDs
+    with patch("app.services.whatsapp_engine.time.time", return_value=1733420000.123):
+        p_red = _append_record_and_tx(
+            db,
+            scope,
+            "buy-and-sell",
+            "Products",
+            {"title": "Nike Sneakers", "name": "Nike Sneakers", "color": "Red", "style": "Size 42", "sellingPriceRWF": 35000, "purchasePriceRWF": 25000, "quantity": 5, "currentStock": 5},
+        )
+        p_blk = _append_record_and_tx(
+            db,
+            scope,
+            "buy-and-sell",
+            "Products",
+            {"title": "Nike Sneakers", "name": "Nike Sneakers", "color": "Black", "style": "Size 44", "sellingPriceRWF": 36000, "purchasePriceRWF": 25000, "quantity": 3, "currentStock": 3},
+        )
+
+    assert p_red["id"] != p_blk["id"]
+    ws = db.workspaces.find_one({"scopeKey": scope, "architectureId": "buy-and-sell"})
+    assert len(ws["records"]["Products"]) == 2
+    assert len(ws["records"]["Inventory"]) == 2
+
+    # Updating Red's stock MUST update Red in Products + Inventory without touching Black
+    sync_catalog_product_update(db, scope, "buy-and-sell", p_red["id"], {"deltaQty": -2}, branch_id="main")
+    ws_upd = db.workspaces.find_one({"scopeKey": scope, "architectureId": "buy-and-sell"})
+    red_prod = next(p for p in ws_upd["records"]["Products"] if p["id"] == p_red["id"])
+    blk_prod = next(p for p in ws_upd["records"]["Products"] if p["id"] == p_blk["id"])
+    red_inv = next(p for p in ws_upd["records"]["Inventory"] if p["id"] == p_red["id"])
+    blk_inv = next(p for p in ws_upd["records"]["Inventory"] if p["id"] == p_blk["id"])
+    assert red_prod["quantity"] == 3 and red_inv["quantity"] == 3
+    assert blk_prod["quantity"] == 3 and blk_inv["quantity"] == 3  # Black untouched (still 3, not 1!)
+
+    # Deleting Red MUST preserve Black across Products + Inventory
+    assert sync_catalog_product_delete(db, scope, "buy-and-sell", p_red["id"], branch_id="main") is True
+    ws_del = db.workspaces.find_one({"scopeKey": scope, "architectureId": "buy-and-sell"})
+    assert [p["id"] for p in ws_del["records"]["Products"]] == [p_blk["id"]]
+    assert [p["id"] for p in ws_del["records"]["Inventory"]] == [p_blk["id"]]

@@ -3,6 +3,7 @@ from functools import partial
 import logging
 import re
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -146,7 +147,7 @@ def _append_record_and_tx(
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     today_str = now.strftime("%Y-%m-%d")
-    rec_id = str(record.get("id") or f"{module_name[:3].upper()}-{int(time.time() * 1000) % 1000000}")
+    rec_id = str(record.get("id") or f"{module_name[:3].upper()}-{int(time.time() * 1000) % 1000000}-{uuid.uuid4().hex[:6]}")
     effective_branch = str(branch_id or record.get("branchId") or "main").strip()
     entry = {
         "id": rec_id,
@@ -198,7 +199,7 @@ def _append_record_and_tx(
             mirror_record_to_module_records(db, scope_key, arch_id, "Inventory", entry, now_iso)
 
     if tx_type and tx_amount > 0:
-        tx_id = f"TX-{int(time.time() * 1000) % 10000000}"
+        tx_id = f"TX-{int(time.time() * 1000) % 10000000}-{uuid.uuid4().hex[:6]}"
         tx_doc = {
             "id": tx_id,
             "scopeKey": scope_key,
@@ -478,7 +479,7 @@ def verify_customer_payment(
     )
 
     # Post INFLOW payment verification transaction
-    tx_id = f"TX-{int(time.time() * 1000) % 10000000}"
+    tx_id = f"TX-{int(time.time() * 1000) % 10000000}-{uuid.uuid4().hex[:6]}"
     db.transactions.insert_one({
         "id": tx_id,
         "scopeKey": scope_key,
@@ -866,7 +867,7 @@ def _save_customer_phone_on_record(
                 break
         if not matched_cust:
             cust_list.insert(0, {
-                "id": f"CUS-{int(time.time() * 1000) % 1000000}",
+                "id": f"CUS-{int(time.time() * 1000) % 1000000}-{uuid.uuid4().hex[:6]}",
                 "title": customer_name,
                 "name": customer_name,
                 "phone": normalized,
@@ -2189,7 +2190,7 @@ def handle_incoming_whatsapp_message(
                 saved_exp_rwf += amt
 
         log_doc = {
-            "id": f"DAY-{int(time.time() * 1000)}",
+            "id": f"DAY-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}",
             "scopeKey": scope_key,
             "architectureId": arch_id,
             "branchId": effective_branch_id or "main",
