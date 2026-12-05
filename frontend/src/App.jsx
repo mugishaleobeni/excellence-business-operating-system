@@ -69,8 +69,9 @@ function SuperAdminRoute({ children }) {
   const location = useLocation()
   const token = getAccessToken()
   const sessionOk = hasActiveSession() && (!token || isTokenValid(token))
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine
 
-  if (!user || !sessionOk) {
+  if (!user || (!isOffline && !sessionOk)) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 

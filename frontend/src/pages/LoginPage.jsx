@@ -192,11 +192,13 @@ export default function LoginPage({ isForgotPassword = false }) {
         localStorage.setItem('exbos_active_arch', targetArch)
       } catch {}
 
-      addToast({
-        type: 'success',
-        title: 'Signed In',
-        message: `Welcome back, ${authenticatedUser.name || authenticatedUser.businessName}!`
-      })
+      if (!authenticatedUser._offlineLogin) {
+        addToast({
+          type: 'success',
+          title: 'Signed In',
+          message: `Welcome back, ${authenticatedUser.name || authenticatedUser.businessName}!`
+        })
+      }
       if (
         authenticatedUser.role === 'SUPER_ADMIN' ||
         authenticatedUser.role === 'Platform Super Administrator'

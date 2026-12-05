@@ -11,7 +11,7 @@ import { AGRICULTURE_PRESETS } from '../components/dashboard/agriculture/data/ag
 import { FOOD_HOSPITALITY_PRESETS } from '../components/dashboard/food-hospitality/data/foodHospitalityPresets'
 import { HYBRID_PRESETS } from '../components/dashboard/hybrid/data/hybridPresets'
 import { exbosApi, getAuthHeaders, resolveApiBase, resolveStorageUrl, isTokenValid, tryRefreshAccessToken } from '../utils/apiClient'
-import { setAuthTokens, clearAuthTokens, hasActiveSession, getAccessToken } from '../utils/tokenVault'
+import { setAuthTokens, clearAuthTokens, hasActiveSession, getAccessToken, markSessionActive } from '../utils/tokenVault'
 import {
   idbGet,
   idbSet,
@@ -3198,6 +3198,8 @@ export function ExbosProvider({ children }) {
         )
       }
       const loginScope = String(cachedUser?.ownerScopeKey || cachedUser?.email || cleanEmail).trim().toLowerCase()
+      // Mark browser session active so ProtectedRoute / SuperAdminRoute never bounce offline logins back to /login
+      markSessionActive()
       try {
         localStorage.setItem('exbos_user', JSON.stringify(cachedUser))
         const loginArch = cachedUser?.architectureId || 'buy-and-sell'
@@ -3207,6 +3209,17 @@ export function ExbosProvider({ children }) {
       if (cachedSnap?.workspaces) {
         isHydratedRef.current = true
         setWorkspaces(sanitizeUserWorkspaces(cachedSnap.workspaces))
+      } else {
+        try {
+          const idbSnap = await readIdbSnapshot(loginScope)
+          if (idbSnap?.workspaces) {
+            isHydratedRef.current = true
+            setWorkspaces(sanitizeUserWorkspaces(idbSnap.workspaces))
+          }
+          if (Array.isArray(idbSnap?.transactions)) {
+            setTransactions(sanitizeUserTransactions(idbSnap.transactions))
+          }
+        } catch {}
       }
       if (Array.isArray(cachedSnap?.transactions)) {
         setTransactions(sanitizeUserTransactions(cachedSnap.transactions))
@@ -3215,9 +3228,9 @@ export function ExbosProvider({ children }) {
       addToast({
         type: 'warning',
         title: 'Signed In (Offline Mode)',
-        message: 'Using your cached business workspace on this device. All changes will sync automatically when you reconnect.'
+        message: 'You are working offline using your saved business data on this device. All changes will sync automatically when internet returns.'
       })
-      return cachedUser
+      return { ...cachedUser, _offlineLogin: true }
     }
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
