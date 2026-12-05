@@ -21,36 +21,36 @@ import {
 
 const INITIAL_INPUTS = {
   'break-even': {
-    fixedCosts: 600000,
-    sellingPrice: 15000,
-    variableCost: 9000
+    fixedCosts: '',
+    sellingPrice: '',
+    variableCost: ''
   },
   'survival-budget': {
-    rent: 250000,
-    salaries: 350000,
-    electricity: 45000,
-    internet: 35000,
-    software: 20000,
-    otherFixed: 50000
+    rent: '',
+    salaries: '',
+    electricity: '',
+    internet: '',
+    software: '',
+    otherFixed: ''
   },
   'startup-cost': {
-    equipment: 1500000,
-    premises: 600000,
-    inventory: 2000000,
-    registration: 60000,
-    marketing: 240000,
-    otherStartup: 300000
+    equipment: '',
+    premises: '',
+    inventory: '',
+    registration: '',
+    marketing: '',
+    otherStartup: ''
   },
   'pricing-profit': {
-    sellingPrice: 25000,
-    unitCost: 14000,
-    expectedSales: 200,
-    operatingExpenses: 850000
+    sellingPrice: '',
+    unitCost: '',
+    expectedSales: '',
+    operatingExpenses: ''
   },
   'emergency-fund': {
-    monthlyExpenses: 750000,
+    monthlyExpenses: '',
     reserveMonths: 6,
-    existingSavings: 1200000
+    existingSavings: ''
   }
 }
 
@@ -272,9 +272,9 @@ export default function FinancialToolsSection() {
   const getToolCardData = (toolId) => {
     switch (toolId) {
       case 'break-even': {
-        const fixed = Number(inputs['break-even']?.fixedCosts) || 600000
-        const price = Number(inputs['break-even']?.sellingPrice) || 15000
-        const variable = Number(inputs['break-even']?.variableCost) || 9000
+        const fixed = Number(inputs['break-even']?.fixedCosts) || 0
+        const price = Number(inputs['break-even']?.sellingPrice) || 0
+        const variable = Number(inputs['break-even']?.variableCost) || 0
         const margin = price - variable
         const units = margin > 0 ? Math.ceil(fixed / margin) : 0
         const revenue = units * price
@@ -282,8 +282,11 @@ export default function FinancialToolsSection() {
           badge: 'Break-Even Target',
           title: 'BREAK-EVEN SALES TARGET',
           amount: revenue,
-          subtitle: `Sell ${units.toLocaleString()} units to cover ${formatRWF(fixed)} fixed costs`,
-          problemSolved: 'Solves: Selling at a loss without knowing break-even units'
+          subtitle:
+            revenue > 0
+              ? `Sell ${units.toLocaleString()} items to cover ${formatRWF(fixed)} monthly bills`
+              : 'Find out how many sales you need each month to cover your bills',
+          problemSolved: 'Solves: Selling at a loss without knowing how many sales you need'
         }
       }
       case 'survival-budget': {
@@ -300,7 +303,10 @@ export default function FinancialToolsSection() {
           badge: '6-Month Reserve',
           title: '6-MONTH SURVIVAL BUDGET',
           amount: safetyBudget,
-          subtitle: `Fixed monthly costs (${formatRWF(totalMonthly)}) × 6 months safety shield`,
+          subtitle:
+            safetyBudget > 0
+              ? `Monthly bills (${formatRWF(totalMonthly)}) × 6 months safety money`
+              : 'Know how much money your business needs for 6 slow months',
           problemSolved: 'Solves: Business running out of cash in slow months'
         }
       }
@@ -317,36 +323,39 @@ export default function FinancialToolsSection() {
           badge: 'Initial Capital',
           title: 'STARTUP CAPITAL REQUIRED',
           amount: total,
-          subtitle: 'Equipment, premises, opening stock & business licensing',
+          subtitle: 'Equipment, shop rent, first stock, and business papers',
           problemSolved: 'Solves: Underestimating cash needed before opening'
         }
       }
       case 'pricing-profit': {
         const d = inputs['pricing-profit'] || {}
-        const price = Number(d.sellingPrice) || 25000
-        const cost = Number(d.unitCost) || 14000
-        const sales = Number(d.expectedSales) || 200
-        const opex = Number(d.operatingExpenses) || 850000
+        const price = Number(d.sellingPrice) || 0
+        const cost = Number(d.unitCost) || 0
+        const sales = Number(d.expectedSales) || 0
+        const opex = Number(d.operatingExpenses) || 0
         const profit = Math.max(0, (price - cost) * sales - opex)
         return {
           badge: 'Monthly Margin',
           title: 'PRICING & PROFIT TARGET',
           amount: profit,
-          subtitle: `Estimated monthly net profit after ${formatRWF(opex)} overhead`,
-          problemSolved: 'Solves: Pricing goods too low to cover true overhead'
+          subtitle:
+            profit > 0
+              ? `Expected monthly profit after ${formatRWF(opex)} monthly bills`
+              : 'Check if your selling price brings real profit after paying bills',
+          problemSolved: 'Solves: Setting prices too low to cover monthly bills'
         }
       }
       case 'emergency-fund': {
         const d = inputs['emergency-fund'] || {}
-        const monthly = Number(d.monthlyExpenses) || 750000
+        const monthly = Number(d.monthlyExpenses) || 0
         const months = Number(d.reserveMonths) || 6
         const target = monthly * months
         return {
           badge: 'Buffer Shield',
           title: 'EMERGENCY RESERVE FUND',
           amount: target,
-          subtitle: `${months} months of operations protected against unexpected shocks`,
-          problemSolved: 'Solves: Equipment failure or emergency halts business'
+          subtitle: `${months} months of business bills protected for emergencies`,
+          problemSolved: 'Solves: Broken tools or emergencies stopping your business'
         }
       }
       default:
@@ -466,9 +475,11 @@ export default function FinancialToolsSection() {
                 <h3 className="font-orbitron text-xs font-bold text-[#9EDCFF]/90 uppercase tracking-wider mt-5">
                   {cardData.title}
                 </h3>
-                <div className="font-orbitron text-xl sm:text-2xl xl:text-3xl font-extrabold text-white tracking-tight mt-2.5 break-words leading-tight">
-                  {formatRWF(cardData.amount)}
-                </div>
+                {cardData.amount > 0 && (
+                  <div className="font-orbitron text-xl sm:text-2xl xl:text-3xl font-extrabold text-white tracking-tight mt-2.5 break-words leading-tight">
+                    {formatRWF(cardData.amount)}
+                  </div>
+                )}
                 <p className="text-xs sm:text-sm text-slate-300/85 mt-2 leading-relaxed font-normal line-clamp-2">
                   {cardData.subtitle}
                 </p>
