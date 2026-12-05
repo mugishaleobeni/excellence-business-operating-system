@@ -1664,12 +1664,42 @@ def branch_analytics():
             "location": b.get("location", ""),
             "isMain": bool(b.get("isMain") or bid == "main"),
             "revenueRWF": 0.0,
+            "cogsRWF": 0.0,
+            "grossProfitRWF": 0.0,
             "purchasesRWF": 0.0,
             "expensesRWF": 0.0,
             "netProfitRWF": 0.0,
             "salesCount": 0,
             "productsCount": 0,
+            "totalStockUnits": 0.0,
+            "stockValueRWF": 0.0,
         }
+
+    # Build deduplicated product cost lookup for accurate COGS & stock valuation
+    prod_cost_by_id: dict[str, float] = {}
+    prod_cost_by_title: dict[str, float] = {}
+    seen_prod_ids: set[str] = set()
+    dedup_products: list[dict] = []
+    for prod in products_list:
+        if not isinstance(prod, dict):
+            continue
+        pid = str(prod.get("id") or "").strip()
+        ptitle = str(prod.get("title") or prod.get("name") or "").strip().lower()
+        ucost = float(
+            prod.get("purchasePriceRWF")
+            or prod.get("unitCostRWF")
+            or prod.get("costPerUnitRWF")
+            or prod.get("unitCost")
+            or 0
+        )
+        if pid and ucost > 0:
+            prod_cost_by_id[pid] = ucost
+        if ptitle and ucost > 0:
+            prod_cost_by_title[ptitle] = ucost
+        dedup_key = f"{str(prod.get('branchId') or 'main').strip()}::{pid or ptitle}"
+        if dedup_key not in seen_prod_ids:
+            seen_prod_ids.add(dedup_key)
+            dedup_products.append(prod)
 
     # Daily heatmap aggregator (date -> {count, revenueRWF}) globally and per-branch
     daily_map: dict[str, dict] = defaultdict(lambda: {"count": 0, "revenueRWF": 0.0})
@@ -1690,6 +1720,25 @@ def branch_analytics():
         amt = float(s.get("amountRWF") or s.get("totalAmount") or 0)
         branch_stats[bid]["revenueRWF"] += amt
         branch_stats[bid]["salesCount"] += 1
+
+        # Compute exact COGS per sale (explicit cogs -> qty * unitCost -> catalog lookup)
+        explicit_cogs = s.get("costOfGoodsRWF") if s.get("costOfGoodsRWF") is not None else s.get("cogsRWF")
+        if explicit_cogs is not None:
+            sale_cogs = max(0.0, float(explicit_cogs or 0))
+        else:
+            s_qty = float(s.get("quantity") if s.get("quantity") is not None else 1)
+            s_pid = str(s.get("productId") or "").strip()
+            s_title = str(s.get("productTitle") or s.get("productName") or s.get("title") or "").strip().lower()
+            unit_c = float(
+                s.get("unitCostRWF")
+                or s.get("purchasePriceRWF")
+                or prod_cost_by_id.get(s_pid, 0.0)
+                or prod_cost_by_title.get(s_title, 0.0)
+                or 0.0
+            )
+            sale_cogs = max(0.0, s_qty * unit_c)
+        branch_stats[bid]["cogsRWF"] += sale_cogs
+
         d_str = str(s.get("date") or "")[:10]
         if len(d_str) == 10:
             daily_map[d_str]["count"] += 1
@@ -1719,15 +1768,31 @@ def branch_analytics():
             daily_map[d_str]["count"] += 1
             daily_by_branch[bid][d_str]["count"] += 1
 
-    for prod in products_list:
+    for prod in dedup_products:
         bid = _b_id(prod)
         if not bid:
             continue
         branch_stats[bid]["productsCount"] += 1
+        qty_p = float(
+            prod.get("currentStock")
+            if prod.get("currentStock") is not None
+            else (prod.get("quantity") if prod.get("quantity") is not None else prod.get("stock") or 0)
+        )
+        cost_p = float(
+            prod.get("purchasePriceRWF")
+            or prod.get("unitCostRWF")
+            or prod.get("sellingPriceRWF")
+            or 0
+        )
+        if qty_p > 0:
+            branch_stats[bid]["totalStockUnits"] += qty_p
+            branch_stats[bid]["stockValueRWF"] += qty_p * cost_p
 
     perf_list = []
     for bid, st in branch_stats.items():
-        st["netProfitRWF"] = st["revenueRWF"] - st["purchasesRWF"] - st["expensesRWF"]
+        st["grossProfitRWF"] = round(st["revenueRWF"] - st["cogsRWF"], 2)
+        st["netProfitRWF"] = round(st["grossProfitRWF"] - st["expensesRWF"], 2)
+        st["profitMarginPct"] = round((st["netProfitRWF"] / st["revenueRWF"]) * 100, 1) if st["revenueRWF"] > 0 else 0.0
         perf_list.append(st)
 
     perf_sorted = sorted(perf_list, key=lambda x: (x["revenueRWF"], x["netProfitRWF"], x["salesCount"]), reverse=True)
@@ -1786,7 +1851,11 @@ def branch_analytics():
             },
             "businessRegisteredAt": business_registered_at,
             "totalRevenueRWF": sum(b["revenueRWF"] for b in perf_sorted),
+            "totalCogsRWF": sum(b["cogsRWF"] for b in perf_sorted),
+            "totalGrossProfitRWF": sum(b["grossProfitRWF"] for b in perf_sorted),
+            "totalExpensesRWF": sum(b["expensesRWF"] for b in perf_sorted),
             "totalNetProfitRWF": sum(b["netProfitRWF"] for b in perf_sorted),
+            "totalStockValueRWF": sum(b["stockValueRWF"] for b in perf_sorted),
         },
         message="Branch analytics calculated.",
     )

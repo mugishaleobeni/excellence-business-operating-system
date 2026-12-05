@@ -322,7 +322,7 @@ export function calculateFinancialIntelligence({
       const sQty = toNum(sale.quantity, 1)
       const unitC = productCostById[sPid] || productCostByTitle[sTitle] || toNum(sale.unitCostRWF, 0)
       if (unitC > 0 && sQty > 0) {
-        cogsRWF += Math.min(total, sQty * unitC)
+        cogsRWF += sQty * unitC
       }
     }
   }
@@ -509,7 +509,11 @@ export function calculateFinancialIntelligence({
   let mobileMoneyBalance = 0
   let bankBalance = 0
 
-  if (positiveChannelsSum > 0 && reconciledTotalLiquid > 0) {
+  if (reconciledTotalLiquid <= 0) {
+    cashInHand = 0
+    mobileMoneyBalance = 0
+    bankBalance = 0
+  } else if (positiveChannelsSum > 0) {
     const scale = reconciledTotalLiquid / positiveChannelsSum
     cashInHand = Math.round(Math.max(0, rawCash) * scale)
     mobileMoneyBalance = Math.round(Math.max(0, rawMomo) * scale)
@@ -587,7 +591,7 @@ export function assessPurchaseDecision({
   const prodTitleLower = prodTitle.toLowerCase()
 
   const qty = Math.max(0, toNum(draftPurchase.quantity, 0))
-  const unitPrice = Math.max(0, toNum(draftPurchase.unitPriceRWF ?? draftPurchase.purchasePriceRWF, 0))
+  const unitPrice = Math.max(0, toNum(draftPurchase.unitPriceRWF ?? draftPurchase.purchasePriceRWF ?? draftPurchase.unitCostRWF, 0))
   const taxRWF = Math.max(0, toNum(draftPurchase.taxAmountRWF, 0))
   const extraChargesRWF = Math.max(0, toNum(draftPurchase.additionalChargesRWF, 0))
   const sideMoneyAddedRWF = Math.max(0, toNum(draftPurchase.sideMoneyAddedRWF, 0))

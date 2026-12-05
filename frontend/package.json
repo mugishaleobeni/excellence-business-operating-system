@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "lint:undef": "node scripts/check-undef.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
     "test:qa": "node scripts/qa-financial-and-pwa-audit.mjs",
     "test:rw": "node scripts/qa-kinyarwanda-audit.mjs",
     "test:e2e": "playwright test",
