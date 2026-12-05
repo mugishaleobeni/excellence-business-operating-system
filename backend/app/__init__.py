@@ -6,7 +6,10 @@ from pymongo.errors import PyMongoError
 from werkzeug.exceptions import HTTPException
 
 from app.config import BaseConfig, get_config
+import app.database as _db_mod
 from app.database import get_db, init_db
+
+_ORIG_GET_DB = get_db
 from app.routes import register_blueprints
 from app.utils.responses import error_response
 
@@ -177,7 +180,7 @@ def create_app(config_class: type[BaseConfig] | None = None) -> Flask:
             )
 
         try:
-            db = get_db()
+            db = _db_mod.get_db() if get_db is _ORIG_GET_DB else get_db()
             user_doc = db.users.find_one(
                 {"email": email_to_check},
                 {"accountStatus": 1, "suspensionReason": 1, "ownerScopeKey": 1, "isSuperAdmin": 1},

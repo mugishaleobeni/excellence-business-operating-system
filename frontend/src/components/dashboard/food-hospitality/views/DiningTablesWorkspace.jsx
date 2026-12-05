@@ -25,7 +25,7 @@ const DEFAULT_TABLES = [
 ]
 
 export default function DiningTablesWorkspace() {
-  const { demoWorkspaces, updateDemoRecord, addTransaction } = useExbos()
+  const { demoWorkspaces, addDemoRecord, updateDemoRecord, addTransaction } = useExbos()
   const archData = demoWorkspaces['food-and-hospitality'] || {}
   const ordersList = archData.records?.KitchenOrders || []
   const menuList = archData.records?.MenuItems || []

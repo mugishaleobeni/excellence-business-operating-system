@@ -95,7 +95,12 @@ class WhatsAppSuperAdminTestCase(unittest.TestCase):
             self.assertEqual(r_sa["action"], "menu")
             self.assertIn("*10.* Super Admin Command Center", r_sa["reply"])
 
-            # Regular owner does NOT see option 10 and cannot open Super Admin via '10' or 'ADMIN'
+            # Free-plan regular owner is gated from interactive WhatsApp POS
+            r_reg_free = handle_incoming_whatsapp_message(db, self.regular_phone, "Hi")
+            self.assertEqual(r_reg_free["action"], "subscription_required")
+
+            # Paid Bronze regular owner sees Main Menu WITHOUT option 10 and cannot open Super Admin via '10'
+            db.users.update_one({"email": self.regular_email}, {"$set": {"plan": "Bronze", "planTier": "Bronze"}})
             r_reg = handle_incoming_whatsapp_message(db, self.regular_phone, "Hi")
             self.assertEqual(r_reg["action"], "menu")
             self.assertNotIn("Super Admin", r_reg["reply"])

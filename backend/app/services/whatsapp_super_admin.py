@@ -820,7 +820,7 @@ def handle_super_admin_whatsapp_message(
 
         if op == "approve_payment":
             from app.utils.entitlements import get_plan_limits
-            from app.services.whatsapp_client import build_welcome_message, send_whatsapp_message
+            from app.services.whatsapp_client import send_whatsapp_message
 
             req_id = str(step_data.get("reqId") or "")
             new_plan = str(step_data.get("newPlan") or "Silver")

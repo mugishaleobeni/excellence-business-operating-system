@@ -173,6 +173,8 @@ def receive_meta_webhook():
                 tasks_to_run.append({"msg": msg, "from_phone": from_phone, "msg_type": msg_type, "msg_id": msg_id})
                 queued.append({"from": normalize_phone(from_phone), "msgId": msg_id})
 
+    processed: list[dict[str, Any]] = []
+
     def _process_whatsapp_tasks(task_list: list[dict]):
         with app_obj.app_context():
             worker_db = get_db()
@@ -251,6 +253,7 @@ def receive_meta_webhook():
                             text_body,
                             media_data=media_data,
                         )
+                        processed.append({"from": normalize_phone(from_phone), **engine_res})
                         send_whatsapp_message(
                             from_phone,
                             engine_res["reply"],
@@ -262,15 +265,21 @@ def receive_meta_webhook():
                     logger.exception("Async WhatsApp webhook task failed for %s: %s", task.get("from_phone"), exc)
 
     if tasks_to_run:
-        threading.Thread(
-            target=_process_whatsapp_tasks,
-            args=(tasks_to_run,),
-            daemon=True,
-        ).start()
+        if app_obj.config.get("TESTING"):
+            _process_whatsapp_tasks(tasks_to_run)
+        else:
+            threading.Thread(
+                target=_process_whatsapp_tasks,
+                args=(tasks_to_run,),
+                daemon=True,
+            ).start()
 
     # Return 200 OK immediately (<50ms) so Meta never times out or retries duplicate deliveries
+    resp_data: dict[str, Any] = {"queued": queued, "skippedDuplicates": skipped_duplicates}
+    if app_obj.config.get("TESTING"):
+        resp_data["processed"] = processed
     return success_response(
-        data={"queued": queued, "skippedDuplicates": skipped_duplicates},
+        data=resp_data,
         message="Webhook accepted.",
     )
 

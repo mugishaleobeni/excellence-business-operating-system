@@ -77,15 +77,16 @@ class BranchManagerInviteTestCase(unittest.TestCase):
         token = create_data["token"]
         self.assertTrue(create_data["inviteLink"].endswith(f"/branch-invite/{token}"))
 
-        # 2. Manager opens the public link (no auth header) -> receives branch details
-        res_get = self.client.get(f"/api/v1/branches/invite/{token}")
+        # 2. Manager opens the public link on their own browser (no auth header) -> receives branch details
+        mgr_client = self.app.test_client()
+        res_get = mgr_client.get(f"/api/v1/branches/invite/{token}")
         self.assertEqual(res_get.status_code, 200)
         info = res_get.get_json()["data"]
         self.assertEqual(info["branchName"], "Nyamirambo Branch")
         self.assertEqual(info["businessName"], "Test Kigali Store")
 
         # 3. Manager submits their own email & chosen password
-        res_complete = self.client.post(
+        res_complete = mgr_client.post(
             f"/api/v1/branches/invite/{token}/complete",
             json={
                 "fullName": "Alice Uwimana",
@@ -105,7 +106,7 @@ class BranchManagerInviteTestCase(unittest.TestCase):
         self.assertTrue(comp_data["ownerNotified"])
 
         # 4. Reusing the same invite link must be rejected (410 Gone)
-        res_reuse = self.client.get(f"/api/v1/branches/invite/{token}")
+        res_reuse = mgr_client.get(f"/api/v1/branches/invite/{token}")
         self.assertEqual(res_reuse.status_code, 410)
 
         # 5. Business Owner receives in-app notification & branded email confirmation
@@ -129,7 +130,7 @@ class BranchManagerInviteTestCase(unittest.TestCase):
 
         # 7. Manager's JWT only sees their assigned branch (Main HQ blocked)
         mgr_headers = {"Authorization": f"Bearer {comp_data['access_token']}"}
-        res_mgr_branches = self.client.get("/api/v1/branches", headers=mgr_headers)
+        res_mgr_branches = mgr_client.get("/api/v1/branches", headers=mgr_headers)
         self.assertEqual(res_mgr_branches.status_code, 200)
         mgr_branches = res_mgr_branches.get_json()["data"]["branches"]
         self.assertEqual(len(mgr_branches), 1)

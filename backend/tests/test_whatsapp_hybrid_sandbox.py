@@ -25,16 +25,29 @@ class WhatsAppHybridSandboxTestCase(unittest.TestCase):
         with self.app.app_context():
             db = get_db()
             self._saved_cfg = db.platform_config.find_one({"key": "whatsapp_delivery_config"})
-            db.users.delete_many({"email": self.owner_email})
+            db.users.delete_many({"email": {"$in": [self.owner_email, "regular_owner_wa_test@exbos.test"]}})
             db.whatsapp_window_sessions.delete_many({"phone": {"$in": [self.registered_phone, self.unregistered_phone]}})
             db.platform_config.delete_many({"key": "whatsapp_delivery_config"})
             db.users.insert_one({
-                "name": "WA Test Owner",
+                "name": "WA Test Super Admin",
                 "email": self.owner_email,
                 "phone": self.registered_phone,
                 "businessName": "Kigali WA Test Shop",
                 "architectureId": "buy-and-sell",
+                "role": "SUPER_ADMIN",
+                "isSuperAdmin": True,
+                "plan": "Platinum",
+                "accountStatus": "Active",
+                "emailVerified": True,
+            })
+            db.users.insert_one({
+                "name": "Regular Owner",
+                "email": "regular_owner_wa_test@exbos.test",
+                "phone": "+250788222333",
+                "businessName": "Regular Shop",
+                "architectureId": "buy-and-sell",
                 "role": "Owner",
+                "isSuperAdmin": False,
                 "plan": "Gold",
                 "accountStatus": "Active",
                 "emailVerified": True,
@@ -43,7 +56,7 @@ class WhatsAppHybridSandboxTestCase(unittest.TestCase):
     def tearDown(self):
         with self.app.app_context():
             db = get_db()
-            db.users.delete_many({"email": self.owner_email})
+            db.users.delete_many({"email": {"$in": [self.owner_email, "regular_owner_wa_test@exbos.test"]}})
             db.whatsapp_window_sessions.delete_many({"phone": {"$in": [self.registered_phone, self.unregistered_phone]}})
             db.platform_config.delete_many({"key": "whatsapp_delivery_config"})
             if self._saved_cfg:
@@ -56,9 +69,19 @@ class WhatsAppHybridSandboxTestCase(unittest.TestCase):
 
         with self.app.app_context():
             token = create_access_token(identity=self.owner_email)
+            reg_token = create_access_token(identity="regular_owner_wa_test@exbos.test")
         headers = {"Authorization": f"Bearer {token}"}
+        reg_headers = {"Authorization": f"Bearer {reg_token}"}
 
-        # 1. Register a Meta verified recipient
+        # 0. Non-admin owner is strictly blocked from platform-wide Meta Sandbox recipients (403)
+        res_forbidden = self.client.post(
+            "/api/v1/whatsapp/recipients",
+            json={"phone": "0788111222", "label": "Unauthorized", "role": "owner"},
+            headers=reg_headers,
+        )
+        self.assertEqual(res_forbidden.status_code, 403)
+
+        # 1. Super Admin registers a Meta verified recipient
         res_add = self.client.post(
             "/api/v1/whatsapp/recipients",
             json={"phone": "0788111222", "label": "Owner Phone", "role": "owner"},

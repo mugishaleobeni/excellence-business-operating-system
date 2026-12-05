@@ -10,13 +10,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from app import create_app
 from app.database import get_db
 from app.services.whatsapp_engine import handle_incoming_whatsapp_message
-from app.utils.security import verify_password
+from app.utils.security import hash_password, verify_password
 
 
 class WhatsAppOnboardingTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = create_app()
+        cls.app.config["TESTING"] = True
         cls.client = cls.app.test_client()
         cls.free_phone = "+250788991101"
         cls.free_email = "test_wa_reg_free@exbos.test"
@@ -63,22 +64,11 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             r2 = handle_incoming_whatsapp_message(db, self.free_phone, "Alice Uwimana")
             self.assertEqual(r2["action"], "reg_email")
 
-            # 3. Email -> 6-digit OTP stored in password_resets
+            # 3. Email -> directly advances to Password (WhatsApp identity already verified!)
             r3 = handle_incoming_whatsapp_message(db, self.free_phone, self.free_email)
-            self.assertEqual(r3["action"], "reg_email_otp")
-            otp_doc = db.password_resets.find_one(
-                {"email": self.free_email, "purpose": "email_verification"},
-                sort=[("created_at", -1)],
-            )
-            self.assertIsNotNone(otp_doc)
-            otp_code = otp_doc["code"]
-            self.assertNotIn(otp_code, r3["reply"])  # Never expose OTP in WhatsApp chat!
+            self.assertEqual(r3["action"], "reg_password")
 
-            # 4. Verify OTP -> Password
-            r4 = handle_incoming_whatsapp_message(db, self.free_phone, otp_code)
-            self.assertEqual(r4["action"], "reg_password")
-
-            # 5. Password -> immediately Argon2id hashed (no plaintext in session!)
+            # 4. Password -> immediately Argon2id hashed (no plaintext in session!)
             r5 = handle_incoming_whatsapp_message(db, self.free_phone, "SecurePass2026!")
             self.assertEqual(r5["action"], "reg_architecture")
             sess = db.whatsapp_sessions.find_one({"phone": self.free_phone})
@@ -119,7 +109,7 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             r14 = handle_incoming_whatsapp_message(db, self.free_phone, "YES")
             self.assertEqual(r14["action"], "registration_completed")
             self.assertIn("EXBOS ACCOUNT CREATED SUCCESSFULLY", r14["reply"])
-            self.assertIn("Official Business Console", r14["reply"])
+            self.assertIn("WHATSAPP BUSINESS POS ACCESS", r14["reply"])
 
             user = db.users.find_one({"email": self.free_email})
             self.assertIsNotNone(user)
@@ -139,7 +129,10 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             integ = db.integrations.find_one({"userEmail": self.free_email})
             self.assertTrue(integ["whatsapp"]["connected"])
 
-            # 10. Immediately usable as registered business console!
+            # 10. Free plan is gated from interactive WhatsApp POS; once upgraded to Bronze, Option 5 returns Report
+            r15_free = handle_incoming_whatsapp_message(db, self.free_phone, "5")
+            self.assertEqual(r15_free["action"], "subscription_required")
+            db.users.update_one({"email": self.free_email}, {"$set": {"plan": "Bronze", "planTier": "Bronze"}})
             r15 = handle_incoming_whatsapp_message(db, self.free_phone, "5")
             self.assertEqual(r15["action"], "report")
             self.assertIn("Kigali Prime Electronics", r15["reply"])
@@ -171,12 +164,6 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             handle_incoming_whatsapp_message(db, self.paid_phone, "1")
             handle_incoming_whatsapp_message(db, self.paid_phone, "Jean Paul Niyonkuru")
             handle_incoming_whatsapp_message(db, self.paid_phone, self.paid_email)
-
-            otp_doc = db.password_resets.find_one(
-                {"email": self.paid_email, "purpose": "email_verification"},
-                sort=[("created_at", -1)],
-            )
-            handle_incoming_whatsapp_message(db, self.paid_phone, otp_doc["code"])
             handle_incoming_whatsapp_message(db, self.paid_phone, "BakeryPass99")
             # Architecture 1 = Make & Sell
             handle_incoming_whatsapp_message(db, self.paid_phone, "1")
@@ -222,12 +209,15 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             # Confirm with Kinyarwanda "YEGO"
             r_yes = handle_incoming_whatsapp_message(db, self.paid_phone, "YEGO")
             self.assertEqual(r_yes["action"], "registration_completed")
-            self.assertIn("KONTI YA EXBOS YAFUNGUWE NEZA", r_yes["reply"])
+            self.assertIn("KONTI YA EXBOS YAFUNGUWE", r_yes["reply"])
+            self.assertIn("UBWISHYU BUTEGEREJE KWEMEZWA", r_yes["reply"])
 
-            # Verify payment screenshot & SMS copy persisted on both users and subscription_requests
+            # Verify anti-self-approval: account starts on Free with PendingApproval for Silver
+            # while payment screenshot & SMS copy are persisted on both users and subscription_requests
             user = db.users.find_one({"email": self.paid_email})
-            self.assertEqual(user["planTier"], "Silver")
-            self.assertEqual(user["billingType"], "Paid")
+            self.assertEqual(user["planTier"], "Free")
+            self.assertEqual(user["pendingPlanTier"], "Silver")
+            self.assertEqual(user["subscriptionStatus"], "PendingApproval")
             self.assertEqual(user["whatsappLanguage"], "rw")
             self.assertEqual(user["paymentScreenshot"], "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==")
             self.assertIn("TXN 88991122", user["paymentMessageCopy"])
@@ -240,7 +230,7 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             self.assertEqual(mock_notify.call_args.kwargs.get("alert_type"), "paymentProofSubmitted")
 
     @patch("app.services.whatsapp_onboarding.send_gmail_email", return_value=True)
-    def test_3_link_existing_account_via_email_otp(self, mock_mail):
+    def test_3_link_existing_account_via_password(self, mock_mail):
         with self.app.app_context():
             db = get_db()
             db.users.insert_one(
@@ -249,6 +239,7 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
                     "name": "Existing Owner",
                     "email": self.link_email,
                     "phone": "",
+                    "password_hash": hash_password("ExistingPass2026!"),
                     "businessName": "Existing Kigali Depot",
                     "architectureId": "buy-and-sell",
                     "role": "BUSINESS_OWNER",
@@ -263,15 +254,14 @@ class WhatsAppOnboardingTestCase(unittest.TestCase):
             self.assertEqual(r1["action"], "link_enter_email")
 
             r2 = handle_incoming_whatsapp_message(db, self.link_phone, self.link_email)
-            self.assertEqual(r2["action"], "link_otp_sent")
+            self.assertEqual(r2["action"], "link_enter_password")
 
-            otp_doc = db.password_resets.find_one(
-                {"email": self.link_email, "purpose": "whatsapp_link"},
-                sort=[("created_at", -1)],
-            )
-            self.assertIsNotNone(otp_doc)
+            # Wrong password must be rejected
+            r_bad = handle_incoming_whatsapp_message(db, self.link_phone, "WrongPass999")
+            self.assertEqual(r_bad["action"], "link_password_invalid")
 
-            r3 = handle_incoming_whatsapp_message(db, self.link_phone, otp_doc["code"])
+            # Valid password links WhatsApp cleanly
+            r3 = handle_incoming_whatsapp_message(db, self.link_phone, "ExistingPass2026!")
             self.assertEqual(r3["action"], "account_linked")
             self.assertIn("Existing Kigali Depot", r3["reply"])
 

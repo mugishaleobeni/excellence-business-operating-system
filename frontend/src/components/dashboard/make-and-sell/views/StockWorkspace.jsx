@@ -961,20 +961,7 @@ export default function StockWorkspace({
                         {finishedGoods.length === 0 && (
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditingProd(null)
-                              setProdName('')
-                              setProdCategory('')
-                              setProdBatchCode(`LOT-${Date.now().toString().slice(-4)}`)
-                              setProdStock(0)
-                              setProdUnit(tradePresets?.units?.[0] || 'pcs')
-                              setProdPrice(0)
-                              setProdCost(0)
-                              setProdExpiry('')
-                              setProdReorderLevel(10)
-                              setDrawerType('product')
-                              setDrawerOpen(true)
-                            }}
+                            onClick={handleOpenNewProduct}
                             className="px-4 py-2 rounded-xl bg-[#218DFF] hover:bg-[#1a73e8] text-white text-xs font-bold transition-all shadow-md inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Plus className="w-4 h-4" />

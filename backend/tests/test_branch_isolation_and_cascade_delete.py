@@ -127,10 +127,22 @@ class BranchIsolationAndCascadeDeleteTestCase(unittest.TestCase):
             self.assertNotIn("HQ Laptop Pro", r1["reply"])
             self.assertNotIn("Remera Phone", r1["reply"])
 
-            # 2. Branch Manager CAN edit selling price & cost price of own branch product,
-            #    and Business Owner silently receives audit report WITHOUT Branch Manager knowing
+            # 2. When canEditPrices=False, Branch Manager is blocked from editing prices
             r_pick = handle_incoming_whatsapp_message(db, self.mgr_phone, "1")
             self.assertEqual(r_pick["action"], "catalog_product_action")
+            r_blocked_sell = handle_incoming_whatsapp_message(db, self.mgr_phone, "2")
+            self.assertEqual(r_blocked_sell["action"], "permission_denied_edit_price")
+
+            # Once Owner enables canEditPrices=True & canEditProducts=True on Branch B, Branch Manager CAN edit selling & cost price
+            # and Business Owner silently receives audit report WITHOUT Branch Manager knowing
+            db.branches.update_one(
+                {"id": self.branch_b_id, "scopeKey": self.owner_email},
+                {"$set": {"permissions.canEditPrices": True, "permissions.canEditProducts": True}},
+            )
+            handle_incoming_whatsapp_message(db, self.mgr_phone, "0")
+            handle_incoming_whatsapp_message(db, self.mgr_phone, "1")
+            r_pick2 = handle_incoming_whatsapp_message(db, self.mgr_phone, "1")
+            self.assertEqual(r_pick2["action"], "catalog_product_action")
             r_ask_sell = handle_incoming_whatsapp_message(db, self.mgr_phone, "2")
             self.assertEqual(r_ask_sell["action"], "catalog_edit_sell_price")
             r_ver_sell = handle_incoming_whatsapp_message(db, self.mgr_phone, "18000")

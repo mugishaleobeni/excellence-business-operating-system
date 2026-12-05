@@ -3211,7 +3211,7 @@ export function ExbosProvider({ children }) {
         setWorkspaces(sanitizeUserWorkspaces(cachedSnap.workspaces))
       } else {
         try {
-          const idbSnap = await readIdbSnapshot(loginScope)
+          const idbSnap = await idbGet(getScopedCacheKey(loginScope))
           if (idbSnap?.workspaces) {
             isHydratedRef.current = true
             setWorkspaces(sanitizeUserWorkspaces(idbSnap.workspaces))

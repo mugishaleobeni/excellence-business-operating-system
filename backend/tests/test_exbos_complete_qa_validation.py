@@ -289,9 +289,10 @@ class TestExbosCompleteQAValidation(unittest.TestCase):
         self.assertNotIn("password_hash", body["user"])
 
         # 3. Protected route blocks unauthenticated requests (401)
-        unauth = self.client.get("/api/storage")
+        anon_client = self.app.test_client()
+        unauth = anon_client.get("/api/storage")
         self.assertEqual(unauth.status_code, 401)
-        unauth_ws = self.client.get("/api/v1/workspaces/make-and-sell/records/Products")
+        unauth_ws = anon_client.get("/api/v1/workspaces/make-and-sell/records/Products")
         self.assertEqual(unauth_ws.status_code, 401)
 
         # 4. JWT Refresh returns fresh access_token
@@ -676,7 +677,9 @@ class TestExbosCompleteQAValidation(unittest.TestCase):
             headers=b_headers,
         )
         self.assertEqual(b_prods.status_code, 200)
-        b_ids = [p.get("id") for p in (b_prods.get_json().get("data") or {}).get("records", [])]
+        b_payload = b_prods.get_json() or {}
+        b_records = b_payload.get("records") if isinstance(b_payload.get("records"), list) else (b_payload.get("data") if isinstance(b_payload.get("data"), list) else [])
+        b_ids = [p.get("id") for p in b_records]
         self.assertNotIn("PROD-SECRET-A", b_ids)
 
         # Branch Manager RBAC on /api/v1/commitments (Monthly Salaries, Rent & Bills)

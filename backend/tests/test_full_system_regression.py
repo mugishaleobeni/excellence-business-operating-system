@@ -455,7 +455,14 @@ class FullSystemRegressionTestCase(unittest.TestCase):
         self.db.branches.insert_many(
             [
                 {"scopeKey": owner_email, "id": "main", "name": "Kigali HQ", "isMain": True, "status": "Active"},
-                {"scopeKey": owner_email, "id": branch_id, "name": "Musanze Branch", "isMain": False, "status": "Active"},
+                {
+                    "scopeKey": owner_email,
+                    "id": branch_id,
+                    "name": "Musanze Branch",
+                    "isMain": False,
+                    "status": "Active",
+                    "permissions": {"canEditPrices": True, "canAddInventory": True, "canRecordExpenses": True},
+                },
             ]
         )
         self.db.workspaces.insert_one(

@@ -12,7 +12,7 @@ const SECRET_PATTERNS = [
   /(access_token|refresh_token|password|authorization)["'\s:=]+[^\s,"'}]+/gi
 ]
 
-function sanitizeArg(arg) {
+export function sanitizeArg(arg) {
   if (typeof arg === 'string') {
     let clean = arg
     for (const pat of SECRET_PATTERNS) {
@@ -32,7 +32,7 @@ function sanitizeArg(arg) {
 }
 
 export function initBrowserSecurity() {
-  if (typeof window === 'undefined' || !import.meta.env.PROD) return
+  if (typeof window === 'undefined' || !import.meta.env?.PROD) return
   if (window.__EXBOS_SEC_INIT__) return
   window.__EXBOS_SEC_INIT__ = true
 
