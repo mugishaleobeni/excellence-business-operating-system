@@ -1,11 +1,14 @@
 /**
  * ExBOS Architecture 03: Service-Based Business Acceptance Tests
+ * Verifies all 8 zero-demo service trade presets, commission defaults, trade categories,
+ * WhatsApp support routing, and strict <= 500-line file modularity.
  */
 
 import assert from 'assert'
 import { SERVICE_PRESETS, SERVICE_TRADE_LIST } from '../data/servicePresets.js'
 import fs from 'fs'
 import path from 'path'
+import { fileURLToPath } from 'url'
 
 console.log('--- Running Architecture 03 (Services) Acceptance Tests ---')
 
@@ -28,67 +31,50 @@ expectedServiceTrades.forEach((key) => {
 assert.strictEqual(SERVICE_TRADE_LIST.length, 8, 'Must export 8 service trades')
 console.log('[PASS] Test 1: All 8 service trade presets exist')
 
-// Test 2: Salons, Spas & Beauty Care specifications
+// Test 2: Salons, Spas & Beauty Care specifications (clean zero-demo arrays + real metadata)
 const salon = SERVICE_PRESETS.salon
 assert.strictEqual(salon.category, 'Beauty, Hair & Personal Grooming')
-assert(salon.services.length >= 4, 'Salon must include at least 4 services')
-const braid = salon.services.find((s) => s.name.includes('Braiding'))
-assert(braid, 'Salon must include braiding service')
-assert.strictEqual(braid.priceRWF, 25000)
-assert.strictEqual(braid.durationMins, 90)
-assert.strictEqual(braid.commissionPct, 35)
-assert(braid.linkedConsumables.length > 0, 'Braiding must have linked consumables')
-assert(salon.consumables.length >= 4, 'Salon must have consumable supplies')
-assert(salon.staff.length >= 3, 'Salon must have stylists/barbers')
-assert(salon.jobs.length >= 3, 'Salon must have sample jobs')
-console.log('[PASS] Test 2: Salon preset has hair styling, barbering, consumables, and commission rates')
+assert.strictEqual(salon.defaultCommission, 30)
+assert(salon.categories.includes('Hair Styling'), 'Salon must include Hair Styling category')
+assert.strictEqual(salon.services.length, 0, 'Salon services must start empty for live user data')
+assert.strictEqual(salon.consumables.length, 0, 'Salon consumables must start empty')
+assert.strictEqual(salon.staff.length, 0, 'Salon staff must start empty')
+assert.strictEqual(salon.jobs.length, 0, 'Salon jobs must start empty')
+console.log('[PASS] Test 2: Salon preset has clean zero-demo starter buckets, categories, and 30% default commission')
 
 // Test 3: Auto Garages & Mechanics specifications
 const garage = SERVICE_PRESETS.garage
 assert.strictEqual(garage.category, 'Automotive Mechanics & Maintenance')
-const oilService = garage.services.find((s) => s.name.includes('Engine Oil'))
-assert(oilService, 'Garage must include engine oil service')
-assert.strictEqual(oilService.priceRWF, 45000)
-const oilSupply = garage.consumables.find((c) => c.name.includes('Synthetic Engine Oil'))
-assert(oilSupply, 'Garage must stock synthetic oil')
-assert.strictEqual(oilSupply.unitCostRWF, 24000)
-assert.strictEqual(oilSupply.reorderLevel, 4)
-const leadMechanic = garage.staff.find((st) => st.role.includes('Lead Mechanic'))
-assert(leadMechanic, 'Garage must have lead mechanic')
-console.log('[PASS] Test 3: Auto Garage preset has oil services, brake parts, and mechanics')
+assert.strictEqual(garage.defaultCommission, 25)
+assert(garage.categories.includes('Diagnostics'), 'Garage must include Diagnostics category')
+assert(garage.clientAssetLabel.includes('Vehicle'), 'Garage must track vehicle plate & mileage')
+console.log('[PASS] Test 3: Auto Garage preset has vehicle metadata, categories, and 25% commission')
 
 // Test 4: Electronics & Phone Repair specifications
 const electronics = SERVICE_PRESETS.electronics
 assert.strictEqual(electronics.category, 'Hardware Repair & Technical IT')
-const screenRepair = electronics.services.find((s) => s.name.includes('OLED'))
-assert(screenRepair, 'Electronics must include screen repair service')
-assert.strictEqual(screenRepair.priceRWF, 55000)
-assert(screenRepair.linkedConsumables.length > 0, 'Screen repair must link screen parts')
-console.log('[PASS] Test 4: Electronics repair preset has OLED screens, solder techs, and device tickets')
+assert(electronics.clientAssetLabel.includes('IMEI'), 'Electronics must track device model & serial/IMEI')
+assert(electronics.categories.includes('Screen Repair'), 'Electronics must include Screen Repair category')
+console.log('[PASS] Test 4: Electronics repair preset has IMEI tracking & Screen Repair categories')
 
 // Test 5: Consultancies & Creative Agencies
 const agency = SERVICE_PRESETS.agency
 assert.strictEqual(agency.category, 'Professional Services & Consulting')
-const taxAdvisory = agency.services.find((s) => s.name.includes('Tax Audit'))
-assert(taxAdvisory, 'Agency must include tax audit advisory')
-assert.strictEqual(taxAdvisory.priceRWF, 250000)
-console.log('[PASS] Test 5: Professional Agency preset has corporate advisory and design packages')
+assert.strictEqual(agency.standardDuration, 'Milestone')
+assert(agency.categories.includes('Tax & Finance'), 'Agency must include Tax & Finance category')
+console.log('[PASS] Test 5: Professional Agency preset has milestone billing and corporate categories')
 
 // Test 6: Cleaning & Facilities Maintenance
 const cleaning = SERVICE_PRESETS.cleaning
 assert.strictEqual(cleaning.category, 'Facility Management & Environmental Sanitation')
-const villaDeepClean = cleaning.services.find((s) => s.name.includes('Residential Villa'))
-assert(villaDeepClean, 'Cleaning must include residential deep cleaning')
-assert.strictEqual(villaDeepClean.priceRWF, 50000)
-console.log('[PASS] Test 6: Cleaning preset has residential deep clean and industrial sanitization')
+assert(cleaning.categories.includes('Residential Cleaning'), 'Cleaning must include Residential Cleaning category')
+console.log('[PASS] Test 6: Cleaning preset has facility categories and dispatch metadata')
 
 // Test 7: Studios & Photography
 const studio = SERVICE_PRESETS.studio
 assert.strictEqual(studio.category, 'Creative Media & Content Production')
-const weddingShoot = studio.services.find((s) => s.name.includes('Wedding Ceremony'))
-assert(weddingShoot, 'Studio must include wedding ceremony coverage')
-assert.strictEqual(weddingShoot.priceRWF, 450000)
-console.log('[PASS] Test 7: Studio preset has portraits and wedding media packages')
+assert.strictEqual(studio.defaultCommission, 25)
+console.log('[PASS] Test 7: Studio preset has creative media categories and 25% commission')
 
 // Test 8: Clean Slate (Zero-Base)
 const clean = SERVICE_PRESETS['clean-slate']
@@ -106,7 +92,8 @@ assert(other.whatsappFormatted.includes('781 963 981'), 'Formatted phone must di
 console.log('[PASS] Test 9: Custom / Other trade links directly to WhatsApp (+250 781 963 981)')
 
 // Test 10: Strict File Line Count Rule (All files must be <= 500 lines)
-const servicesDir = path.resolve('frontend/src/components/dashboard/services')
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const servicesDir = path.resolve(__dirname, '..')
 function checkLineLimits(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true })
   for (const entry of entries) {

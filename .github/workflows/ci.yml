@@ -67,6 +67,9 @@ jobs:
       - name: Run frontend unit tests (node --test)
         run: npm run test:unit
 
+      - name: Run all 6 architecture acceptance suites
+        run: npm run test:arch
+
       - name: Run financial & PWA QA audit
         run: npm run test:qa
 
