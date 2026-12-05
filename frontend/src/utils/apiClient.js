@@ -561,6 +561,17 @@ export const exbosApi = {
     }),
   superAdminResetPlanLimits: () =>
     apiRequest('/super-admin/plan-limits/reset', { method: 'POST' }),
+  validateReferralCode: (code, email = '') => {
+    const qs = new URLSearchParams({ code: String(code || '').trim() })
+    if (email) qs.set('email', String(email).trim().toLowerCase())
+    return apiRequest(`/auth/referral/validate?${qs.toString()}`)
+  },
+  getMyReferralSummary: () => apiRequest('/auth/referral/summary'),
+  superAdminGetReferralLeaderboard: () => apiRequest('/super-admin/referrals/leaderboard'),
+  superAdminMarkReferralRewardDelivered: (email) =>
+    apiRequest(`/super-admin/referrals/${encodeURIComponent(email)}/mark-reward-delivered`, {
+      method: 'POST'
+    }),
   getTaxProfile: (branchId = 'main') =>
     apiRequest(withScope(`/tax/profile${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`)),
   updateTaxProfile: (payload = {}) =>

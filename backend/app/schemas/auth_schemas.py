@@ -39,6 +39,7 @@ class RegisterBusinessSchema(BaseModel):
     currency: str = Field(default="RWF")
     language: str = Field(default="en")
     planTier: str = Field(default="Growth Plan")
+    referralCode: Optional[str] = Field(default=None, max_length=32)
     enabledActivities: Optional[list[str]] = Field(default=None)
     startingSpendableRWF: float = Field(default=0, ge=0)
     startingMonthlyRevenueRWF: float = Field(default=0, ge=0)

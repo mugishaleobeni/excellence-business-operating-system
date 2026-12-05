@@ -68,20 +68,27 @@ export default function SubscriptionBillingView({
   const [paymentMessageCopy, setPaymentMessageCopy] = useState('')
   const [paymentScreenshot, setPaymentScreenshot] = useState('')
   const [payerPhone, setPayerPhone] = useState(user?.phone || '')
+  const [upgradeReferralCode, setUpgradeReferralCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [myRequests, setMyRequests] = useState([])
   const [liveLimitsMap, setLiveLimitsMap] = useState(null)
+  const [referralSummary, setReferralSummary] = useState(null)
+  const [copiedRefCode, setCopiedRefCode] = useState(false)
 
   const loadRequests = useCallback(async () => {
-    const [reqRes, limRes] = await Promise.all([
+    const [reqRes, limRes, refRes] = await Promise.all([
       apiClient.getMySubscriptionRequests(),
-      apiClient.superAdminGetPlanLimits()
+      apiClient.superAdminGetPlanLimits(),
+      apiClient.getMyReferralSummary()
     ])
     if (reqRes.ok && Array.isArray(reqRes.data?.data?.requests)) {
       setMyRequests(reqRes.data.data.requests)
     }
     if (limRes.ok && limRes.data?.data) {
       setLiveLimitsMap(limRes.data.data)
+    }
+    if (refRes.ok && refRes.data?.data) {
+      setReferralSummary(refRes.data.data)
     }
   }, [])
 
@@ -151,7 +158,8 @@ export default function SubscriptionBillingView({
       paymentMessageCopy: paymentMessageCopy.trim(),
       paymentScreenshot,
       paidAt: new Date().toISOString(),
-      payerPhone: payerPhone.trim()
+      payerPhone: payerPhone.trim(),
+      ...(upgradeReferralCode.trim() ? { referralCode: upgradeReferralCode.trim() } : {})
     })
     setSubmitting(false)
 
@@ -175,6 +183,7 @@ export default function SubscriptionBillingView({
     setPaymentReference('')
     setPaymentMessageCopy('')
     setPaymentScreenshot('')
+    setUpgradeReferralCode('')
     loadRequests()
   }
 
@@ -414,6 +423,142 @@ export default function SubscriptionBillingView({
         </div>
       )}
 
+      {/* Platinum / Diamond Referral OTP & Progress Tracker */}
+      {referralSummary && referralSummary.active !== false && (
+        <div className="exbos-glass-card p-5 sm:p-6 rounded-2xl border border-[#218DFF]/35 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#218DFF]/20 border border-[#9EDCFF]/35 text-[10px] font-orbitron uppercase tracking-wider text-[#9EDCFF]">
+                {referralSummary.platinumUnlocked ? 'Platinum Partner Unlocked' : 'Platinum / Diamond Referral Program'}
+              </div>
+              <h4 className="font-orbitron text-base sm:text-lg font-extrabold text-white mt-1">
+                Your Generated Referral OTP &amp; Progress
+              </h4>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Share your unique Referral OTP. When a business signs up with your code and completes a paid plan, your progress marks automatically toward{' '}
+                <strong className="text-[#9EDCFF]">{referralSummary.rewardTitle}</strong>.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="px-4 py-2 rounded-xl bg-[#03091F] border border-[#9EDCFF]/40 font-mono text-sm font-extrabold tracking-widest text-[#9EDCFF]">
+                {referralSummary.referralCode || 'EXB-000000'}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard && referralSummary.referralCode) {
+                    navigator.clipboard.writeText(referralSummary.referralCode).catch(() => {})
+                  }
+                  setCopiedRefCode(true)
+                  addToast?.({
+                    type: 'success',
+                    title: 'Referral OTP Copied',
+                    message: `Copied ${referralSummary.referralCode} to clipboard.`
+                  })
+                  setTimeout(() => setCopiedRefCode(false), 2500)
+                }}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+              >
+                {copiedRefCode ? 'Copied' : 'Copy Code'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Join ExBOS (Excellence Business Operations System) using my Partner Referral OTP: ${referralSummary.referralCode}. Register here: ${referralSummary.shareUrl}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold no-underline"
+              >
+                Share on WhatsApp
+              </a>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-semibold">
+                Verified Paid Referrals:{' '}
+                <strong className="text-white font-orbitron">
+                  {referralSummary.verifiedCount} / {referralSummary.requiredReferrals}
+                </strong>
+                {referralSummary.pendingCount > 0 && (
+                  <span className="text-amber-300 ml-2">
+                    ({referralSummary.pendingCount} pending payment)
+                  </span>
+                )}
+              </span>
+              <span className="font-orbitron font-bold text-[#9EDCFF]">
+                {referralSummary.progressPercent}%
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  referralSummary.platinumUnlocked
+                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-300'
+                    : 'bg-gradient-to-r from-[#218DFF] to-[#9EDCFF]'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, Number(referralSummary.progressPercent || 0)))}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-300">
+              {referralSummary.platinumUnlocked ? (
+                <span className="text-emerald-300 font-semibold">
+                  Target reached! You unlocked {referralSummary.rewardTitle}
+                  {referralSummary.rewardDelivered ? ' (Reward Delivered).' : '.'}
+                </span>
+              ) : (
+                <span>
+                  {referralSummary.remainingCount} more verified paid business
+                  {referralSummary.remainingCount === 1 ? '' : 'es'} needed to unlock Platinum status.
+                </span>
+              )}
+            </div>
+          </div>
+
+          {Array.isArray(referralSummary.referrals) && referralSummary.referrals.length > 0 && (
+            <div className="overflow-x-auto border-t border-white/10 pt-3">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-white/10">
+                    <th className="py-2 pr-3">Invited Business</th>
+                    <th className="py-2 pr-3">Plan</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {referralSummary.referrals.map((ref) => (
+                    <tr key={ref.id || ref.referredEmail}>
+                      <td className="py-2 pr-3 font-semibold text-white">
+                        {ref.referredBusinessName || ref.referredEmail}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-300">
+                        {ref.paidPlan || ref.requestedPlan || 'Free'}
+                      </td>
+                      <td className="py-2 pr-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            ref.status === 'verified_paid'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                              : 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
+                          }`}
+                        >
+                          {ref.status === 'verified_paid' ? 'Verified Paid (+1)' : 'Pending Payment'}
+                        </span>
+                      </td>
+                      <td className="py-2 text-slate-400">
+                        {String(ref.creditedAt || ref.createdAt || '').slice(0, 10)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Rwanda Payment & Upgrade Verification Modal */}
       {upgradeModalPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
@@ -541,6 +686,21 @@ export default function SubscriptionBillingView({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white outline-none focus:border-[#218DFF]"
                 />
               </div>
+
+              {!referralSummary?.referralCredited && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                    Partner Referral Code / OTP (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={upgradeReferralCode}
+                    onChange={(e) => setUpgradeReferralCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. EXB-482917 (if invited by an ExBOS business)"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white font-mono outline-none focus:border-[#218DFF]"
+                  />
+                </div>
+              )}
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-white/10">
                 <button

@@ -84,6 +84,8 @@ export default function RegisterPage() {
   const queryVerifyEmail = searchParams.get('verifyEmail')
   const queryVerifyCode = searchParams.get('code')
   const queryCopyFlag = searchParams.get('copy')
+  const queryRefCode = searchParams.get('ref') || searchParams.get('referral') || ''
+  const [referralCheck, setReferralCheck] = useState({ status: 'idle', businessName: '', error: '' })
 
   const [step, setStep] = useState(1)
   const [maxCompletedStep, setMaxCompletedStep] = useState(1)
@@ -118,6 +120,7 @@ export default function RegisterPage() {
   const [form, setForm] = useState({
     fullName: '',
     email: '',
+    referralCode: queryRefCode,
     phone: '+250 ',
     password: '',
     confirmPassword: '',
@@ -544,6 +547,7 @@ export default function RegisterPage() {
         location: form.location.trim() || 'Kigali, Rwanda',
         architectureId: form.architectureId,
         planTier: form.planTier,
+        referralCode: (form.referralCode || '').trim(),
         paymentMethod: form.paymentMethod,
         paymentMessageCopy: (form.paymentMessageCopy || '').trim(),
         paymentScreenshot: form.paymentScreenshot || '',
@@ -1242,6 +1246,62 @@ export default function RegisterPage() {
               <p className="text-sm text-white font-medium">
                 Select your subscription plan. Pricing and features are synchronized live from Super Administrator settings.
               </p>
+
+              {/* Optional Partner Referral OTP / Code */}
+              <div className="p-4 rounded-2xl bg-[#071544]/75 border border-[#9EDCFF]/25 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-orbitron uppercase tracking-wider text-[#9EDCFF] font-bold">
+                    Partner Referral Code / OTP (Optional)
+                  </label>
+                  {referralCheck.status === 'valid' && (
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      Verified Partner: {referralCheck.businessName}
+                    </span>
+                  )}
+                  {referralCheck.status === 'invalid' && (
+                    <span className="text-[11px] font-bold text-amber-300">
+                      {referralCheck.error || 'Code not found'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={form.referralCode || ''}
+                    onChange={(e) => {
+                      setForm({ ...form, referralCode: e.target.value.toUpperCase() })
+                      setReferralCheck({ status: 'idle', businessName: '', error: '' })
+                    }}
+                    placeholder="e.g. EXB-482917 (if invited by an ExBOS business)"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#03091F] border border-white/15 text-white font-mono text-xs placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const code = (form.referralCode || '').trim()
+                      if (!code) return
+                      const res = await exbosApi.validateReferralCode(code, form.email)
+                      if (res?.ok && res?.data?.data?.valid) {
+                        setForm((prev) => ({ ...prev, referralCode: res.data.data.code || code }))
+                        setReferralCheck({
+                          status: 'valid',
+                          businessName: res.data.data.referrerBusinessName || 'ExBOS Partner',
+                          error: ''
+                        })
+                      } else {
+                        setReferralCheck({
+                          status: 'invalid',
+                          businessName: '',
+                          error: res?.error || 'Invalid referral code.'
+                        })
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#218DFF]/20 hover:bg-[#218DFF]/30 border border-[#9EDCFF]/40 text-[#9EDCFF] text-xs font-orbitron font-bold cursor-pointer"
+                  >
+                    Verify Code
+                  </button>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {pricingPlans.map((plan) => {

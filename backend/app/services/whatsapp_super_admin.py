@@ -832,6 +832,18 @@ def handle_super_admin_whatsapp_message(
                 {"id": req_id},
                 {"$set": {"status": "approved", "reviewedBy": actor_email, "reviewedAt": now_iso, "expiryDate": expiry}},
             )
+            try:
+                from app.utils.referrals import credit_verified_referral
+
+                credit_verified_referral(
+                    db=db,
+                    referred_email=target_email,
+                    paid_plan=new_plan,
+                    amount_rwf=price,
+                    req_id=req_id,
+                )
+            except Exception:
+                pass
             db.users.update_one(
                 {"email": target_email},
                 {

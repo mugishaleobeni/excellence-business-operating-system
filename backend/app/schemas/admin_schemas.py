@@ -47,6 +47,10 @@ class PlatinumProgramSchema(BaseModel):
     spotsTotal: Optional[int] = Field(default=None, ge=1)
     spotsRemaining: Optional[int] = Field(default=None, ge=0)
     enrollmentOpen: Optional[bool] = None
+    active: Optional[bool] = None
+    requiredReferrals: Optional[int] = Field(default=None, ge=1, le=500)
+    rewardTitle: Optional[str] = None
+    autoUpgradeOnTarget: Optional[bool] = None
     perks: Optional[list[str]] = None
 
 

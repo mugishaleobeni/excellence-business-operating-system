@@ -1254,6 +1254,52 @@ def update_platinum_program(validated_data: PlatinumProgramSchema):
     )
 
 
+@super_admin_bp.route("/referrals/leaderboard", methods=["GET"])
+@require_super_admin
+def get_super_admin_referral_leaderboard():
+    """Return all referrers with their generated Referral OTP/Code, verified paid count & Platinum status."""
+    from app.utils.referrals import get_platinum_program_config, get_referral_leaderboard
+
+    db = get_db()
+    rows = get_referral_leaderboard(db)
+    program = get_platinum_program_config(db)
+    return success_response(data={"leaderboard": rows, "program": program})
+
+
+@super_admin_bp.route("/referrals/<string:referrer_email>/mark-reward-delivered", methods=["POST"])
+@require_super_admin
+def mark_referral_reward_delivered(referrer_email: str):
+    """Super Admin marks a Platinum/Diamond referrer's reward as delivered."""
+    db = get_db()
+    target = str(referrer_email or "").strip().lower()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    res = db.users.update_one(
+        {"email": target},
+        {
+            "$set": {
+                "platinumRewardDelivered": True,
+                "platinumRewardDeliveredAt": now_iso,
+                "platinumRewardDeliveredBy": g.super_admin_email,
+                "updated_at": now_iso,
+            }
+        },
+    )
+    if res.matched_count == 0:
+        return error_response("Referrer account not found.", status_code=404)
+    _record_audit_log(
+        db=db,
+        actor_email=g.super_admin_email,
+        target_email=target,
+        action="Marked Platinum Referral Reward Delivered",
+        details={"deliveredAt": now_iso},
+        reason="Super Admin referral reward fulfillment",
+    )
+    return success_response(
+        data={"email": target, "rewardDelivered": True, "rewardDeliveredAt": now_iso},
+        message=f"Marked Platinum reward delivered for {target}.",
+    )
+
+
 @super_admin_bp.route("/broadcast", methods=["GET"])
 def get_broadcast():
     """Publicly readable: return the active Super Admin global broadcast banner."""
@@ -1855,6 +1901,20 @@ def review_upgrade_request(req_id: str):
             }
         },
     )
+    # Credit referrer's Platinum / Diamond progress if this paid user joined with a Referral OTP
+    referral_credit_result = {"credited": False}
+    try:
+        from app.utils.referrals import credit_verified_referral
+
+        referral_credit_result = credit_verified_referral(
+            db=db,
+            referred_email=target_email,
+            paid_plan=requested_plan,
+            amount_rwf=amount_rwf,
+            req_id=req_id,
+        )
+    except Exception as ref_exc:
+        logger.warning("Referral credit hook failed for %s: %s", target_email, ref_exc)
     _record_audit_log(
         db=db,
         actor_email=g.super_admin_email,

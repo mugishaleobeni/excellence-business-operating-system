@@ -132,6 +132,7 @@ export default function SuperAdminPage() {
   const [planLimitsMap, setPlanLimitsMap] = useState(null)
   const [editingTierKey, setEditingTierKey] = useState('free')
   const [savingLimits, setSavingLimits] = useState(false)
+  const [referralLeaderboard, setReferralLeaderboard] = useState([])
 
   // Subscription / Complimentary Access Form
   const [selectedUserEmail, setSelectedUserEmail] = useState('')
@@ -233,9 +234,15 @@ export default function SuperAdminPage() {
   }, [])
 
   const fetchPlanLimits = useCallback(async () => {
-    const res = await apiClient.superAdminGetPlanLimits()
-    if (res.ok && res.data?.data) {
-      setPlanLimitsMap(res.data.data)
+    const [limRes, lbRes] = await Promise.all([
+      apiClient.superAdminGetPlanLimits(),
+      apiClient.superAdminGetReferralLeaderboard()
+    ])
+    if (limRes.ok && limRes.data?.data) {
+      setPlanLimitsMap(limRes.data.data)
+    }
+    if (lbRes.ok && Array.isArray(lbRes.data?.data?.leaderboard)) {
+      setReferralLeaderboard(lbRes.data.data.leaderboard)
     }
   }, [])
 
@@ -2872,6 +2879,127 @@ export default function SuperAdminPage() {
                     className="w-full mt-1 px-4 py-2.5 rounded-xl bg-[#03091F] border border-[#9EDCFF]/30 text-sm text-white"
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-2 rounded-xl bg-[#03091F] border border-white/15 text-white font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={platinumProgram.active !== false}
+                    onChange={(e) =>
+                      setPlatinumProgram({ ...platinumProgram, active: e.target.checked })
+                    }
+                    className="accent-emerald-400 w-4 h-4"
+                  />
+                  <span>Referral Program Active</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-2 rounded-xl bg-[#03091F] border border-white/15 text-white font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={platinumProgram.autoUpgradeOnTarget !== false}
+                    onChange={(e) =>
+                      setPlatinumProgram({
+                        ...platinumProgram,
+                        autoUpgradeOnTarget: e.target.checked
+                      })
+                    }
+                    className="accent-[#218DFF] w-4 h-4"
+                  />
+                  <span>Auto-Upgrade User to Platinum When Target Reached</span>
+                </label>
+              </div>
+
+              {/* Live Partner Referral Progress Leaderboard */}
+              <div className="pt-4 border-t border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-orbitron uppercase text-[#9EDCFF] font-bold">
+                    Live Partner Referral OTP Progress ({referralLeaderboard.length} Active Referrers)
+                  </h4>
+                </div>
+                {referralLeaderboard.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    No referrals recorded yet. Every business owner automatically receives a unique Referral OTP (EXB-XXXXXX) in their Subscription &amp; Billing dashboard.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-white/10">
+                          <th className="py-2 pr-3">Referrer Business</th>
+                          <th className="py-2 pr-3">Referral OTP</th>
+                          <th className="py-2 pr-3">Progress</th>
+                          <th className="py-2 pr-3">Status</th>
+                          <th className="py-2 text-right">Reward</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {referralLeaderboard.map((row) => (
+                          <tr key={row.email}>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-semibold text-white">{row.businessName}</div>
+                              <div className="text-[10px] text-slate-400">{row.email}</div>
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono text-[#9EDCFF] font-bold">
+                              {row.referralCode}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-orbitron font-bold text-white">
+                                {row.verifiedCount} / {row.requiredReferrals} Paid
+                                {row.pendingCount > 0 && (
+                                  <span className="text-[10px] text-amber-300 font-sans ml-1.5">
+                                    (+{row.pendingCount} pending)
+                                  </span>
+                                )}
+                              </div>
+                              <div className="h-1.5 w-28 rounded-full bg-white/10 mt-1 overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-400 rounded-full"
+                                  style={{ width: `${row.progressPercent}%` }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              {row.platinumUnlocked ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 text-[10px] font-bold">
+                                  Platinum Unlocked
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-white/10 text-slate-300 text-[10px] font-bold">
+                                  In Progress ({row.progressPercent}%)
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 text-right">
+                              {row.rewardDelivered ? (
+                                <span className="text-[10px] font-bold text-emerald-300">
+                                  Reward Delivered
+                                </span>
+                              ) : row.platinumUnlocked ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const r = await apiClient.superAdminMarkReferralRewardDelivered(row.email)
+                                    if (r.ok) {
+                                      showNotice(`Marked Platinum reward delivered for ${row.businessName}.`)
+                                      fetchPlanLimits()
+                                    } else {
+                                      showError(r.error || 'Could not mark reward delivered.')
+                                    }
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold cursor-pointer"
+                                >
+                                  Mark Delivered
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-slate-500">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           </div>

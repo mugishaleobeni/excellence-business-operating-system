@@ -106,11 +106,15 @@ def _strip_sensitive_user_fields(user_doc: dict) -> dict:
     clean["subscriptionExpired"] = is_expired
     try:
         owner_scope = (user_doc.get("ownerScopeKey") or user_doc.get("email") or "").strip().lower()
-        clean["planUsage"] = get_tenant_usage(get_db(), owner_scope)
-        clean["paidMonthsCount"] = get_user_paid_months_count(get_db(), user_doc)
+        db_conn = get_db()
+        clean["planUsage"] = get_tenant_usage(db_conn, owner_scope)
+        clean["paidMonthsCount"] = get_user_paid_months_count(db_conn, user_doc)
+        from app.utils.referrals import ensure_user_referral_code
+        clean["referralCode"] = ensure_user_referral_code(db_conn, user_doc)
     except Exception:
         clean["planUsage"] = {}
         clean["paidMonthsCount"] = int(user_doc.get("paidMonthsCount") or 0)
+        clean["referralCode"] = clean.get("referralCode") or ""
     return clean
 
 
@@ -400,6 +404,35 @@ def register_business(validated_data: RegisterBusinessSchema):
         "updated_at": now_iso,
     }
     db.users.insert_one(user_doc)
+
+    # Generate unique Referral OTP/Code for this new user & record optional incoming referral code
+    try:
+        from app.utils.referrals import (
+            ensure_user_referral_code,
+            record_pending_referral,
+            validate_referral_code,
+        )
+
+        ensure_user_referral_code(db, user_doc)
+        incoming_ref_code = str(
+            getattr(validated_data, "referralCode", None)
+            or (request.get_json(silent=True) or {}).get("referralCode")
+            or ""
+        ).strip()
+        if incoming_ref_code:
+            val_ref = validate_referral_code(db, incoming_ref_code, exclude_email=email_lower)
+            if val_ref.get("valid"):
+                record_pending_referral(
+                    db=db,
+                    referrer_email=val_ref["referrerEmail"],
+                    referrer_code=val_ref["code"],
+                    referred_email=email_lower,
+                    referred_name=validated_data.fullName,
+                    referred_business_name=validated_data.businessName,
+                    requested_plan=validated_data.planTier,
+                )
+    except Exception as ref_exc:
+        logger.warning("Referral tracking skipped on registration for %s: %s", email_lower, ref_exc)
 
     if is_paid_plan:
         from app.utils.entitlements import compute_effective_plan_price, get_plan_limits
@@ -1593,6 +1626,25 @@ def submit_subscription_upgrade_request():
         "status": "pending",
         "createdAt": now_iso,
     }
+    # Optional Referral Code / OTP attached at upgrade time (if user not yet credited)
+    incoming_ref = str(payload.get("referralCode") or "").strip()
+    if incoming_ref and not bool(actor.get("referralCredited")):
+        from app.utils.referrals import record_pending_referral, validate_referral_code
+
+        val_ref = validate_referral_code(db, incoming_ref, exclude_email=owner_scope)
+        if not val_ref.get("valid"):
+            return error_response(val_ref.get("error") or "Invalid referral code.", status_code=400)
+        record_pending_referral(
+            db=db,
+            referrer_email=val_ref["referrerEmail"],
+            referrer_code=val_ref["code"],
+            referred_email=owner_scope,
+            referred_name=req_doc["fullName"],
+            referred_business_name=req_doc["businessName"],
+            requested_plan=req_doc["requestedPlan"],
+        )
+        req_doc["referralCode"] = val_ref["code"]
+        req_doc["referrerEmail"] = val_ref["referrerEmail"]
     db.subscription_requests.insert_one(dict(req_doc))
     db.users.update_one(
         {"email": owner_scope},
@@ -1631,6 +1683,38 @@ def submit_subscription_upgrade_request():
         message=f"Upgrade request for {requested_plan.title()} submitted (Ref: {payment_reference}). Your plan will activate as soon as Super Admin verifies payment.",
         status_code=201,
     )
+
+
+@auth_bp.route("/referral/validate", methods=["GET"])
+def validate_referral_otp_endpoint():
+    """Public endpoint to validate a referrer's generated Referral OTP/Code (EXB-XXXXXX)."""
+    from app.utils.referrals import validate_referral_code
+
+    code = request.args.get("code", "")
+    exclude_email = request.args.get("email", "")
+    res = validate_referral_code(get_db(), code, exclude_email=exclude_email)
+    if not res.get("valid"):
+        return error_response(res.get("error") or "Invalid referral code.", status_code=404)
+    return success_response(
+        data={
+            "valid": True,
+            "code": res["code"],
+            "referrerBusinessName": res["referrerBusinessName"],
+        }
+    )
+
+
+@auth_bp.route("/referral/summary", methods=["GET"])
+def get_my_referral_summary():
+    """Return the authenticated business owner's generated Referral OTP/Code & Platinum progress."""
+    from app.utils.referrals import get_user_referral_summary
+
+    db = get_db()
+    actor, owner_scope = _resolve_team_actor(db)
+    if not actor or not owner_scope:
+        return error_response("Authentication required.", status_code=401)
+    summary = get_user_referral_summary(db, owner_scope)
+    return success_response(data=summary)
 
 
 
