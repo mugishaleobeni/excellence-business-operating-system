@@ -725,6 +725,24 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
     const bodyText = await page.locator('body').innerText()
     expect(bodyText).toMatch(/Ibicuruzwa|Ibyagurishijwe|Raporo|Igenamiterere|Incamake|Ububiko/i)
+
+    // Verify browser auto-translate is disabled & DOM translate guard blocks Google Translate <font> insertBefore crashes
+    const guardCheck = await page.evaluate(() => {
+      const htmlTranslate = document.documentElement.getAttribute('translate')
+      const hasNotranslateMeta = Boolean(document.querySelector('meta[name="google"][content="notranslate"]'))
+      const strong = document.createElement('strong')
+      const font = document.createElement('font')
+      const text = document.createTextNode('0 RWF')
+      font.appendChild(text)
+      strong.appendChild(font)
+      const plus = document.createTextNode('+')
+      strong.insertBefore(plus, text)
+      strong.removeChild(text)
+      return { htmlTranslate, hasNotranslateMeta, firstText: strong.firstChild?.nodeValue }
+    })
+    expect(guardCheck.htmlTranslate).toBe('no')
+    expect(guardCheck.hasNotranslateMeta).toBe(true)
+    expect(guardCheck.firstText).toBe('+')
     expect(pageErrors).toEqual([])
   })
 })

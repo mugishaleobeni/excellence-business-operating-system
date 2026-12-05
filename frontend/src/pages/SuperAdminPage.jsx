@@ -1792,9 +1792,9 @@ export default function SuperAdminPage() {
                       </button>
                     </div>
 
-                    <div className="font-mono text-rose-200 break-words">{err.message}</div>
+                    <div data-no-translate="true" className="font-mono text-rose-200 break-words">{err.message}</div>
                     {err.url && (
-                      <div className="text-[10px] text-slate-400 truncate">Page: {err.url}</div>
+                      <div data-no-translate="true" className="text-[10px] text-slate-400 truncate">Page: {err.url}</div>
                     )}
                     {err.stack && (
                       <details className="text-[10px] text-slate-400">

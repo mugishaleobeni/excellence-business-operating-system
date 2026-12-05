@@ -42,6 +42,8 @@ export default function GlobalKinyarwandaTranslator() {
 
       const currentVal = node.nodeValue || ''
       if (!currentVal.trim()) return
+      // Never mutate URLs or stack-like technical paths (e.g. keeps ?module=Overview intact)
+      if (/https?:\/\//i.test(currentVal)) return
 
       const saved = origTextMap.get(node)
 
