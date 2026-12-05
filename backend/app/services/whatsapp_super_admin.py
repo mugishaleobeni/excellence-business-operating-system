@@ -643,7 +643,7 @@ def handle_super_admin_whatsapp_message(
             return {"reply": _t(lang, "Payment request not found.", "Icyemezo cy'ubwishyu nticyabonetse.") + "\n\n" + _build_sa_menu(actor_name, lang), "action": "sa_menu"}
 
         set_session("sa_payment_action", {"reqId": req_id, "targetEmail": str(req_doc.get("email") or "").lower()})
-        sms_preview = str(req_doc.get("paymentMessageCopy") or req_doc.get("paymentReference") or "None")[:140]
+        sms_preview = str(req_doc.get("paymentMessageCopy") or req_doc.get("paymentReference") or "None")[:500]
         has_ss = "Yes (View in Web Super Admin)" if req_doc.get("paymentScreenshot") else "No"
         return {
             "reply": _t(

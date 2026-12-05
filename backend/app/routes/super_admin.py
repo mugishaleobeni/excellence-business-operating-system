@@ -426,6 +426,15 @@ def list_platform_users():
     except Exception:
         pass
 
+    latest_proof_by_email: dict[str, dict] = {}
+    try:
+        for req_d in db.subscription_requests.find({}).sort("createdAt", -1).limit(300):
+            rem = str(req_d.get("email") or "").strip().lower()
+            if rem and rem not in latest_proof_by_email:
+                latest_proof_by_email[rem] = req_d
+    except Exception:
+        pass
+
     enriched = []
     total_businesses = 0
     active_users = 0
@@ -485,10 +494,18 @@ def list_platform_users():
             "hoursRemaining": renewal_info["hoursRemaining"],
             "timeRemainingLabel": renewal_info["timeRemainingLabel"],
             "renewalStatus": renewal_info["renewalStatus"],
-            "paymentMethod": u.get("paymentMethod") or "",
-            "paymentReference": u.get("paymentReference") or "",
-            "paymentMessageCopy": u.get("paymentMessageCopy") or "",
-            "paymentScreenshot": u.get("paymentScreenshot") or "",
+            "paymentMethod": u.get("paymentMethod") or (latest_proof_by_email.get(email) or {}).get("paymentMethod") or "",
+            "paymentReference": u.get("paymentReference") or (latest_proof_by_email.get(email) or {}).get("paymentReference") or "",
+            "paymentMessageCopy": (
+                u.get("paymentMessageCopy")
+                or (latest_proof_by_email.get(email) or {}).get("paymentMessageCopy")
+                or ""
+            ),
+            "paymentScreenshot": (
+                u.get("paymentScreenshot")
+                or (latest_proof_by_email.get(email) or {}).get("paymentScreenshot")
+                or ""
+            ),
             "monthlySpendRWF": monthly_spend,
             "auditNote": u.get("auditNote") or "",
             "staffCount": 0 if is_staff else staff_counts.get(email, 0),
@@ -1742,6 +1759,11 @@ def list_upgrade_requests():
     for d in docs:
         clean = serialize_doc(d)
         clean.pop("_id", None)
+        raw_copy = str(clean.get("paymentMessageCopy") or "").strip()
+        if not raw_copy:
+            raw_notes = str(clean.get("notes") or "").strip()
+            if raw_notes and not raw_notes.lower().startswith("submitted during business registration"):
+                clean["paymentMessageCopy"] = raw_notes
         items.append(clean)
     pending_count = db.subscription_requests.count_documents({"status": "pending"})
     return success_response(data=items, extra={"meta": {"pendingCount": pending_count}})

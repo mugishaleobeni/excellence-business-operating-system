@@ -3320,6 +3320,12 @@ export function ExbosProvider({ children }) {
       currency: payload.currency || 'RWF',
       language: payload.language || 'en',
       planTier: payload.planTier || 'Growth Plan',
+      referralCode: (payload.referralCode || '').trim(),
+      paymentMethod: payload.paymentMethod || '',
+      paymentReference: (payload.paymentReference || '').trim(),
+      paymentMessageCopy: (payload.paymentMessageCopy || '').trim(),
+      paymentScreenshot: payload.paymentScreenshot || '',
+      paidAt: payload.paidAt || '',
       startingSpendableRWF: Number(payload.startingSpendableRWF ?? payload.demoSpendableRWF) || 0,
       startingMonthlyRevenueRWF: Number(payload.startingMonthlyRevenueRWF ?? payload.demoMonthlyRevenueRWF) || 0,
       primaryItem: payload.primaryItem || payload.demoPrimaryItem || null

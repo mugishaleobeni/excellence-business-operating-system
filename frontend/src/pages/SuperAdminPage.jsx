@@ -155,6 +155,7 @@ export default function SuperAdminPage() {
   const [savingBroadcast, setSavingBroadcast] = useState(false)
   const [busyAction, setBusyAction] = useState('')
   const [actionDialog, setActionDialog] = useState(null)
+  const [proofModal, setProofModal] = useState(null)
   const [dialogReason, setDialogReason] = useState('')
   const [dialogCheckbox, setDialogCheckbox] = useState(false)
   const isBusy = (key) => busyAction === key
@@ -1939,24 +1940,35 @@ export default function SuperAdminPage() {
                               Paid: {String(u.paidAt).slice(0, 16).replace('T', ' ')}
                             </div>
                           )}
-                          {u.paymentMessageCopy && (
-                            <div className="mt-1.5 p-2 rounded-xl bg-white/5 border border-white/10 text-[10px] text-slate-200 font-mono whitespace-pre-wrap max-w-xs">
-                              <span className="text-[#9EDCFF] font-sans font-bold uppercase tracking-wider block mb-0.5">
-                                Payment Confirmation Message:
-                              </span>
-                              {u.paymentMessageCopy}
-                            </div>
-                          )}
-                          {u.paymentScreenshot && (
-                            <div className="mt-1">
-                              <a
-                                href={u.paymentScreenshot}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[10px] text-[#9EDCFF] underline font-semibold"
+                          {(u.paymentMessageCopy || u.paymentScreenshot) && (
+                            <div className="mt-1.5 space-y-1.5">
+                              {u.paymentMessageCopy && (
+                                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-[10px] text-emerald-100 font-mono whitespace-pre-wrap max-w-xs line-clamp-3">
+                                  <span className="text-emerald-300 font-sans font-bold uppercase tracking-wider block mb-0.5">
+                                    Payment Message Proof:
+                                  </span>
+                                  {u.paymentMessageCopy}
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProofModal({
+                                    businessName: u.businessName || u.fullName || u.email,
+                                    email: u.email,
+                                    plan: u.plan,
+                                    amountRWF: u.monthlySpendRWF,
+                                    paymentMethod: u.paymentMethod || 'Mobile Money / Bank',
+                                    paymentReference: u.paymentReference || '',
+                                    paidAt: u.paidAt || '',
+                                    paymentMessageCopy: u.paymentMessageCopy || '',
+                                    paymentScreenshot: u.paymentScreenshot || ''
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#218DFF]/20 hover:bg-[#218DFF]/30 border border-[#9EDCFF]/35 text-[10px] text-[#9EDCFF] font-bold cursor-pointer"
                               >
-                                View Payment Screenshot
-                              </a>
+                                View Payment Proof
+                              </button>
                             </div>
                           )}
                           {u.timeRemainingLabel && (
@@ -2149,26 +2161,37 @@ export default function SuperAdminPage() {
                             </span>
                           )}
                         </div>
-                        {req.paymentMessageCopy && (
-                          <div className="mt-1 p-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-200 font-mono whitespace-pre-wrap">
-                            SMS Copy: {req.paymentMessageCopy}
-                          </div>
-                        )}
-                        {req.paymentScreenshot && (
-                          <div className="mt-1.5">
-                            <a
-                              href={req.paymentScreenshot}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-2 text-[11px] text-[#9EDCFF] underline"
-                            >
-                              <img
-                                src={req.paymentScreenshot}
-                                alt="Payment Screenshot"
-                                className="w-10 h-10 rounded-lg object-cover border border-white/20"
-                              />
-                              <span>View Uploaded Payment Screenshot</span>
-                            </a>
+                        {(req.paymentMessageCopy || req.paymentScreenshot) && (
+                          <div className="mt-1.5 space-y-1.5">
+                            {req.paymentMessageCopy && (
+                              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-[11px] text-emerald-100 font-mono whitespace-pre-wrap">
+                                <span className="text-emerald-300 font-sans font-bold uppercase tracking-wider text-[10px] block mb-0.5">
+                                  Copied Payment Message Proof (SMS):
+                                </span>
+                                {req.paymentMessageCopy}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProofModal({
+                                    businessName: req.businessName,
+                                    email: req.email,
+                                    plan: `${req.currentPlan} -> ${req.requestedPlan}`,
+                                    amountRWF: req.amountRWF,
+                                    paymentMethod: req.paymentMethod,
+                                    paymentReference: req.paymentReference,
+                                    paidAt: req.paidAt,
+                                    paymentMessageCopy: req.paymentMessageCopy || '',
+                                    paymentScreenshot: req.paymentScreenshot || ''
+                                  })
+                                }
+                                className="px-3 py-1 rounded-lg bg-[#218DFF]/20 hover:bg-[#218DFF]/30 border border-[#9EDCFF]/40 text-[11px] text-[#9EDCFF] font-bold cursor-pointer"
+                              >
+                                {req.paymentScreenshot ? 'Inspect Full Proof & Screenshot' : 'Inspect Full Message Proof'}
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -3277,6 +3300,91 @@ export default function SuperAdminPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Payment Message Proof & Screenshot Inspector Modal */}
+      {proofModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+          onClick={() => setProofModal(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl bg-[#071544] border border-[#9EDCFF]/35 shadow-2xl p-6 text-white space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <span className="text-[10px] font-orbitron uppercase tracking-wider text-emerald-300 font-bold">
+                  Customer Payment Proof Verification
+                </span>
+                <h3 className="font-orbitron text-base font-extrabold text-white mt-0.5">
+                  {proofModal.businessName}
+                </h3>
+                <p className="text-xs text-slate-300">
+                  {proofModal.email} · {proofModal.plan}
+                  {Number(proofModal.amountRWF || 0) > 0 ? ` (${formatRWF(proofModal.amountRWF)})` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofModal(null)}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-[#03091F] border border-white/10">
+                <div className="text-[10px] uppercase text-slate-400">Payment Method</div>
+                <div className="font-semibold text-white mt-0.5">{proofModal.paymentMethod || 'Mobile Money / Bank'}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#03091F] border border-white/10">
+                <div className="text-[10px] uppercase text-slate-400">Paid Time / Ref</div>
+                <div className="font-mono text-[#9EDCFF] mt-0.5 truncate">
+                  {proofModal.paidAt ? String(proofModal.paidAt).slice(0, 16).replace('T', ' ') : proofModal.paymentReference || 'N/A'}
+                </div>
+              </div>
+            </div>
+
+            {proofModal.paymentMessageCopy && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-orbitron uppercase tracking-wider text-emerald-300 font-bold">
+                    Copied Payment Confirmation Message (SMS)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        navigator.clipboard.writeText(proofModal.paymentMessageCopy).catch(() => {})
+                      }
+                      showNotice('Copied payment confirmation SMS to clipboard.')
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-[10px] font-bold text-emerald-200 cursor-pointer"
+                  >
+                    Copy Message
+                  </button>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#03091F] border border-emerald-400/35 text-xs text-emerald-100 font-mono whitespace-pre-wrap break-words leading-relaxed">
+                  {proofModal.paymentMessageCopy}
+                </div>
+              </div>
+            )}
+
+            {proofModal.paymentScreenshot && (
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-orbitron uppercase tracking-wider text-[#9EDCFF] font-bold block">
+                  Uploaded Payment Screenshot
+                </span>
+                <img
+                  src={proofModal.paymentScreenshot}
+                  alt="Customer Payment Proof Screenshot"
+                  className="w-full max-h-80 object-contain rounded-2xl bg-[#03091F] border border-white/15"
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
