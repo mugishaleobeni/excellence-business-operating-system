@@ -841,8 +841,7 @@ export default function CashFlowCurveChart({
             const val = graphMode === 'cumulative' ? activeData.cumulative : activeData.income - activeData.expense
             return (
               <span className={`font-orbitron text-xs font-extrabold ${val >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {val > 0 ? '+' : ''}
-                {formatRWF(val, hideFinancials)}
+                {`${val > 0 ? '+' : ''}${formatRWF(val, hideFinancials)}`}
               </span>
             )
           })()}
@@ -934,8 +933,7 @@ export default function CashFlowCurveChart({
                           const val = graphMode === 'cumulative' ? activeData.cumulative : activeData.income - activeData.expense
                           return (
                             <strong className={`font-bold font-orbitron ${val >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {val > 0 ? '+' : ''}
-                              {formatRWF(val, hideFinancials)}
+                              {`${val > 0 ? '+' : ''}${formatRWF(val, hideFinancials)}`}
                             </strong>
                           )
                         })()}

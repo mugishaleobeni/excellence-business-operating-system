@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { reportSystemError, installGlobalErrorReporter } from '../src/utils/errorReporter.js'
 import { executePrintHtml, printThermalReceipt } from '../src/utils/printDocument.js'
 import { generateBarcodeSvgMarkup } from '../src/utils/barcodeMarkup.js'
+import { installDomTranslateGuard } from '../src/utils/domTranslateGuard.js'
 
 function installMockDom() {
   const listeners = new Map()
@@ -186,4 +187,65 @@ test('generateBarcodeSvgMarkup generates valid deterministic SVG barcodes that s
   // Longer barcode produces wider viewBox than shorter barcode
   const widthOf = (svg) => Number(svg.match(/viewBox="0 0 (\d+) 64"/)[1])
   assert.ok(widthOf(longSvg) > widthOf(shortSvg))
+})
+
+// ---------------------------------------------------------------------------
+// 4. domTranslateGuard (Prevents React insertBefore/removeChild NotFoundError)
+// ---------------------------------------------------------------------------
+test('installDomTranslateGuard prevents NotFoundError when browser translate wraps text nodes in <font>', () => {
+  class FakeNode {
+    constructor(name) {
+      this.name = name
+      this.parentNode = null
+      this.children = []
+    }
+    appendChild(child) {
+      child.parentNode = this
+      this.children.push(child)
+      return child
+    }
+    insertBefore(newNode, refNode) {
+      if (refNode && refNode.parentNode !== this) {
+        throw new Error("NotFoundError: Failed to execute 'insertBefore' on 'Node'")
+      }
+      newNode.parentNode = this
+      const idx = refNode ? this.children.indexOf(refNode) : this.children.length
+      this.children.splice(idx, 0, newNode)
+      return newNode
+    }
+    removeChild(child) {
+      if (child.parentNode !== this) {
+        throw new Error("NotFoundError: Failed to execute 'removeChild' on 'Node'")
+      }
+      const idx = this.children.indexOf(child)
+      this.children.splice(idx, 1)
+      child.parentNode = null
+      return child
+    }
+  }
+
+  assert.equal(installDomTranslateGuard(FakeNode), true)
+  // Idempotent on second call
+  assert.equal(installDomTranslateGuard(FakeNode), true)
+
+  const strong = new FakeNode('strong')
+  const outerFont = new FakeNode('font')
+  const innerFont = new FakeNode('font')
+  const rwfText = new FakeNode('text:0 RWF')
+  strong.appendChild(outerFont)
+  outerFont.appendChild(innerFont)
+  innerFont.appendChild(rwfText)
+
+  // React attempts strong.insertBefore(plusNode, rwfText) even though Google Translate wrapped rwfText in <font>
+  const plusText = new FakeNode('text:+')
+  assert.doesNotThrow(() => strong.insertBefore(plusText, rwfText))
+  assert.deepEqual(strong.children.map((c) => c.name), ['text:+', 'font'])
+
+  // React attempts strong.removeChild(rwfText) on a re-parented child -> safely no-ops without crashing
+  assert.doesNotThrow(() => strong.removeChild(rwfText))
+
+  // Completely detached referenceNode -> safely returns newNode without crashing
+  const orphan = new FakeNode('orphan')
+  const extra = new FakeNode('extra')
+  assert.equal(strong.insertBefore(extra, orphan), extra)
 })
