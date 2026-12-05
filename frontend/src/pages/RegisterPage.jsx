@@ -7,6 +7,7 @@ import PublicNavbar from '../components/layout/PublicNavbar'
 import CodeSlots from '../components/common/CodeSlots'
 import CustomSelect from '../components/common/CustomSelect'
 import { formatRWF } from '../utils/currencyWords'
+import { buildDisplayPlansFromLimits } from '../utils/planEntitlements'
 import {
   UserPlus,
   MessageSquare,
@@ -39,11 +40,26 @@ export default function RegisterPage() {
   const {
     user,
     architectures,
-    pricingPlans,
+    pricingPlans: rawPricingPlans,
     preselectedArchitecture,
     registerNewBusiness,
     pendingCalculator
   } = useExbos()
+
+  const [livePlanLimits, setLivePlanLimits] = useState(null)
+  useEffect(() => {
+    let active = true
+    exbosApi.superAdminGetPlanLimits().then((res) => {
+      if (active && res?.ok && res?.data?.data) {
+        setLivePlanLimits(res.data.data)
+      }
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const pricingPlans = livePlanLimits
+    ? buildDisplayPlansFromLimits(livePlanLimits, rawPricingPlans, 0)
+    : rawPricingPlans
 
   const navigate = useNavigate()
 
@@ -1243,9 +1259,24 @@ export default function RegisterPage() {
                     >
                       <div>
                         <div className="font-orbitron font-bold text-sm uppercase">{plan.name}</div>
+                        {plan.promoApplied && plan.basePriceRWF > plan.priceRWF && (
+                          <div className="flex items-center flex-wrap gap-1.5 mt-1.5">
+                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 uppercase">
+                              {Math.round(plan.promoDiscountPercent)}% OFF · First {plan.promoMonths} mo
+                            </span>
+                            <span className="text-[11px] font-orbitron line-through opacity-65">
+                              {formatRWF(plan.basePriceRWF)}
+                            </span>
+                          </div>
+                        )}
                         <div className="font-orbitron text-xl font-extrabold mt-1">
                           {plan.priceRWF === 0 ? '0 RWF' : formatRWF(plan.priceRWF)}
                         </div>
+                        {plan.promoApplied && plan.basePriceRWF > plan.priceRWF && (
+                          <div className="text-[10px] text-emerald-300 font-semibold mt-0.5">
+                            First {plan.promoMonths} months, then {formatRWF(plan.basePriceRWF)}/mo
+                          </div>
+                        )}
                         <p className="text-xs opacity-80 mt-2">{plan.description}</p>
                       </div>
                       <span className="text-xs font-orbitron font-bold underline">

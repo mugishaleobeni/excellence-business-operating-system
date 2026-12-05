@@ -89,12 +89,21 @@ export default function SubscriptionBillingView({
     loadRequests()
   }, [loadRequests])
 
-  const liveDisplayPlans = buildDisplayPlansFromLimits(liveLimitsMap)
+  const paidMonthsCompleted = Math.max(
+    Number(user?.paidMonthsCount || 0),
+    (myRequests || []).filter((r) => String(r?.status || '').toLowerCase() === 'approved').length
+  )
+  const liveDisplayPlans = buildDisplayPlansFromLimits(liveLimitsMap, [], paidMonthsCompleted)
   const plans = liveDisplayPlans.map((p) => ({
     id: p.tier,
     name: p.name,
     priceRWF: Number(p.priceRWF || 0).toLocaleString(),
-    period: Number(p.priceRWF || 0) === 0 ? 'Forever' : '/ month',
+    basePriceRWF: Number(p.basePriceRWF || p.priceRWF || 0).toLocaleString(),
+    promoApplied: Boolean(p.promoApplied),
+    promoMonths: Number(p.promoMonths || 0),
+    promoMonthNumber: Number(p.promoMonthNumber || 0),
+    promoDiscountPercent: Number(p.promoDiscountPercent || 0),
+    period: Number(p.basePriceRWF ?? p.priceRWF ?? 0) === 0 ? 'Forever' : '/ month',
     description: p.description,
     features: p.features.filter((f) => f.included).slice(0, 6).map((f) => f.name),
     badge: p.badge
@@ -301,10 +310,25 @@ export default function SubscriptionBillingView({
                 </div>
 
                 <div className="my-3">
+                  {p.promoApplied && (
+                    <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 uppercase">
+                        {Math.round(p.promoDiscountPercent)}% OFF · Month {p.promoMonthNumber} of {p.promoMonths}
+                      </span>
+                      <span className="text-[11px] font-orbitron text-slate-400 line-through">
+                        {p.basePriceRWF} RWF
+                      </span>
+                    </div>
+                  )}
                   <span className="font-orbitron font-extrabold text-2xl text-white">
                     {p.priceRWF} RWF
                   </span>
                   <span className="text-xs text-slate-400 ml-1">{p.period}</span>
+                  {p.promoApplied && (
+                    <div className="text-[10px] text-emerald-300/90 mt-1 font-medium">
+                      Discounted for your first {p.promoMonths} months, then {p.basePriceRWF} RWF/month
+                    </div>
+                  )}
                 </div>
 
                 <p className="text-[11px] text-slate-300 mb-4">{p.description}</p>

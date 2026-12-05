@@ -28,6 +28,10 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "allowTwoFactorSecurity": True,
         "freeTrainingSessions": 0,
         "trainingDiscountPercent": 0,
+        "introPromoEnabled": False,
+        "introPromoMonths": 0,
+        "introPromoDiscountPercent": 0,
+        "introPromoPriceRWF": None,
     },
     "bronze": {
         "name": "Bronze Growth",
@@ -52,6 +56,10 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "allowTwoFactorSecurity": True,
         "freeTrainingSessions": 1,
         "trainingDiscountPercent": 10,
+        "introPromoEnabled": True,
+        "introPromoMonths": 3,
+        "introPromoDiscountPercent": 50,
+        "introPromoPriceRWF": None,
     },
     "silver": {
         "name": "Silver Enterprise",
@@ -76,6 +84,10 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "allowTwoFactorSecurity": True,
         "freeTrainingSessions": 2,
         "trainingDiscountPercent": 20,
+        "introPromoEnabled": True,
+        "introPromoMonths": 3,
+        "introPromoDiscountPercent": 50,
+        "introPromoPriceRWF": None,
     },
     "gold": {
         "name": "Gold Corporate",
@@ -100,6 +112,10 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "allowTwoFactorSecurity": True,
         "freeTrainingSessions": 4,
         "trainingDiscountPercent": 30,
+        "introPromoEnabled": True,
+        "introPromoMonths": 3,
+        "introPromoDiscountPercent": 50,
+        "introPromoPriceRWF": None,
     },
     "platinum": {
         "name": "Platinum Partner",
@@ -124,6 +140,10 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "allowTwoFactorSecurity": True,
         "freeTrainingSessions": None,
         "trainingDiscountPercent": 50,
+        "introPromoEnabled": False,
+        "introPromoMonths": 0,
+        "introPromoDiscountPercent": 0,
+        "introPromoPriceRWF": None,
     },
 }
 
@@ -270,6 +290,102 @@ def get_effective_plan(user_doc: dict | None) -> tuple[str, bool]:
 def get_plan_limits(plan_key: str, db=None) -> dict:
     all_limits = get_all_plan_limits(db=db)
     return dict(all_limits.get(normalize_plan_name(plan_key), all_limits["free"]))
+
+
+def get_user_paid_months_count(db, user_or_email) -> int:
+    """
+    Count how many paid subscription months this tenant has completed.
+    Uses the maximum of user.paidMonthsCount and approved subscription_requests
+    so month 1..N get the intro discount and month N+1 automatically reverts to full price.
+    """
+    if user_or_email is None:
+        return 0
+    if isinstance(user_or_email, dict):
+        email = str(user_or_email.get("ownerScopeKey") or user_or_email.get("email") or "").strip().lower()
+        stored_count = int(user_or_email.get("paidMonthsCount") or 0)
+    else:
+        email = str(user_or_email or "").strip().lower()
+        stored_count = 0
+        if db is not None and email:
+            u = db.users.find_one({"email": email}, {"paidMonthsCount": 1})
+            if isinstance(u, dict):
+                stored_count = int(u.get("paidMonthsCount") or 0)
+
+    approved_count = 0
+    if db is not None and email:
+        try:
+            approved_count = int(
+                db.subscription_requests.count_documents(
+                    {"email": email, "status": "approved"}
+                )
+            )
+        except Exception:
+            approved_count = 0
+    return max(0, stored_count, approved_count)
+
+
+def compute_effective_plan_price(plan_limits: dict | None, paid_months_completed: int = 0) -> dict:
+    """
+    Compute the exact monthly amount a user pays for a plan given Super Admin's
+    introductory discount configuration (default: first 3 months at 50% off, e.g. 5,000 -> 2,500 RWF).
+    """
+    cfg = plan_limits if isinstance(plan_limits, dict) else {}
+    try:
+        base_price = max(0.0, float(cfg.get("priceRWF") or 0.0))
+    except (TypeError, ValueError):
+        base_price = 0.0
+
+    promo_enabled = bool(cfg.get("introPromoEnabled", False))
+    try:
+        promo_months = max(0, int(cfg.get("introPromoMonths") or 0))
+    except (TypeError, ValueError):
+        promo_months = 0
+    try:
+        discount_pct = min(95.0, max(0.0, float(cfg.get("introPromoDiscountPercent") or 0.0)))
+    except (TypeError, ValueError):
+        discount_pct = 0.0
+
+    custom_raw = cfg.get("introPromoPriceRWF")
+    custom_price = None
+    if custom_raw is not None and str(custom_raw).strip() != "":
+        try:
+            cp = float(custom_raw)
+            if 0.0 <= cp < base_price:
+                custom_price = cp
+        except (TypeError, ValueError):
+            custom_price = None
+
+    completed = max(0, int(paid_months_completed or 0))
+    months_remaining = max(0, promo_months - completed) if promo_enabled else 0
+    eligible = base_price > 0 and promo_enabled and promo_months > 0 and completed < promo_months
+
+    if eligible:
+        if custom_price is not None:
+            effective = round(custom_price)
+            effective_pct = round(((base_price - effective) / base_price) * 100.0, 1) if base_price > 0 else 0.0
+        elif discount_pct > 0:
+            effective = round(base_price * (1.0 - discount_pct / 100.0))
+            effective_pct = discount_pct
+        else:
+            effective = round(base_price)
+            effective_pct = 0.0
+        promo_applied = effective < base_price
+    else:
+        effective = round(base_price)
+        effective_pct = 0.0
+        promo_applied = False
+
+    return {
+        "basePriceRWF": float(round(base_price)),
+        "effectivePriceRWF": float(effective),
+        "promoApplied": promo_applied,
+        "promoEnabled": promo_enabled and promo_months > 0 and (custom_price is not None or discount_pct > 0),
+        "promoMonths": promo_months,
+        "promoMonthNumber": (completed + 1) if promo_applied else 0,
+        "promoMonthsRemaining": months_remaining if promo_applied else 0,
+        "promoDiscountPercent": float(effective_pct if promo_applied else discount_pct),
+        "promoSavingsRWF": float(max(0.0, round(base_price) - effective)),
+    }
 
 
 def get_tenant_usage(db, owner_scope: str) -> dict:

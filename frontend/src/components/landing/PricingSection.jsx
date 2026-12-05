@@ -89,12 +89,42 @@ function PlanCard({ plan, language, onSelect }) {
 
       {/* Price + plan name */}
       <div>
+        {plan.promoApplied && plan.basePriceRWF > plan.priceRWF && (
+          <div className="flex items-center flex-wrap gap-2 mb-1.5">
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 800,
+                padding: '2px 9px',
+                borderRadius: 999,
+                background: 'rgba(16, 185, 129, 0.22)',
+                border: '1px solid rgba(52, 211, 153, 0.45)',
+                color: '#6EE7B7',
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase'
+              }}
+            >
+              {`${Math.round(plan.promoDiscountPercent)}% OFF · First ${plan.promoMonths} Month${plan.promoMonths === 1 ? '' : 's'}`}
+            </span>
+            <span
+              className="font-orbitron line-through"
+              style={{ fontSize: 12, opacity: 0.65 }}
+            >
+              {formatRWF(plan.basePriceRWF)}
+            </span>
+          </div>
+        )}
         <div className="flex items-baseline flex-wrap" style={{ gap: 6 }}>
           <span className="font-orbitron" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>
             {plan.priceRWF === 0 ? '0 RWF' : formatRWF(plan.priceRWF)}
           </span>
           <span style={{ fontSize: 12, opacity: 0.85 }}>{`/ ${plan.billingPeriod}`}</span>
         </div>
+        {plan.promoApplied && plan.basePriceRWF > plan.priceRWF && (
+          <div style={{ fontSize: 11, color: '#A7F3D0', marginTop: 4, fontWeight: 600 }}>
+            {`First ${plan.promoMonths} months, then ${formatRWF(plan.basePriceRWF)} / month`}
+          </div>
+        )}
         <div className="flex items-center justify-between" style={{ gap: 8, marginTop: 6 }}>
           <span className="font-orbitron" style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#9EDCFF' }}>
             {plan.name}

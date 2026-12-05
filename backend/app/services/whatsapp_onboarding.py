@@ -62,24 +62,32 @@ def _fmt_rwf(val: Any) -> str:
         return "0 RWF"
 
 
-def _load_plan_options(db: Any) -> dict[str, dict[str, Any]]:
+def _load_plan_options(db: Any, paid_months_completed: int = 0) -> dict[str, dict[str, Any]]:
     """Load live subscription plan pricing from entitlements.get_all_plan_limits (synced with Super Admin)."""
-    from app.utils.entitlements import get_all_plan_limits
+    from app.utils.entitlements import compute_effective_plan_price, get_all_plan_limits
 
     live = get_all_plan_limits(db) if db is not None else DEFAULT_PLAN_LIMITS
 
-    def _price(plan_key: str, default_val: int) -> int:
-        raw = (live.get(plan_key) or {}).get("priceRWF", default_val)
-        try:
-            return int(round(float(raw or 0)))
-        except (TypeError, ValueError):
-            return default_val
+    def _entry(plan_key: str, tier_label: str, default_val: int) -> dict[str, Any]:
+        cfg = dict(live.get(plan_key) or {})
+        if "priceRWF" not in cfg:
+            cfg["priceRWF"] = default_val
+        pr = compute_effective_plan_price(cfg, paid_months_completed=paid_months_completed)
+        return {
+            "tier": tier_label,
+            "key": plan_key,
+            "priceRWF": int(round(pr["effectivePriceRWF"])),
+            "basePriceRWF": int(round(pr["basePriceRWF"])),
+            "promoApplied": bool(pr["promoApplied"]),
+            "promoMonths": int(pr["promoMonths"]),
+            "promoDiscountPercent": float(pr["promoDiscountPercent"]),
+        }
 
     return {
-        "1": {"tier": "Free", "key": "free", "priceRWF": 0},
-        "2": {"tier": "Bronze", "key": "bronze", "priceRWF": _price("bronze", 10000)},
-        "3": {"tier": "Silver", "key": "silver", "priceRWF": _price("silver", 20000)},
-        "4": {"tier": "Gold", "key": "gold", "priceRWF": _price("gold", 35000)},
+        "1": {"tier": "Free", "key": "free", "priceRWF": 0, "basePriceRWF": 0, "promoApplied": False, "promoMonths": 0, "promoDiscountPercent": 0},
+        "2": _entry("bronze", "Bronze", 10000),
+        "3": _entry("silver", "Silver", 20000),
+        "4": _entry("gold", "Gold", 35000),
     }
 
 
@@ -138,25 +146,37 @@ def _build_architecture_prompt(lang: str) -> str:
 
 
 def _build_plan_prompt(db: Any, lang: str) -> str:
-    plans = _load_plan_options(db)
-    if str(lang or "en").lower() in ("rw", "kin", "kinyarwanda"):
+    plans = _load_plan_options(db, paid_months_completed=0)
+    is_rw = str(lang or "en").lower() in ("rw", "kin", "kinyarwanda")
+
+    def _fmt_plan_line(num: str, p: dict[str, Any]) -> str:
+        if p["priceRWF"] <= 0:
+            return f"*{num}.* {p['tier']} — *{_fmt_rwf(0)}* ({'Ubuntu iteka' if is_rw else 'Forever Free'})"
+        if p.get("promoApplied") and p.get("promoMonths", 0) > 0:
+            if is_rw:
+                return (
+                    f"*{num}.* {p['tier']} — *{_fmt_rwf(p['priceRWF'])}* / ukwezi "
+                    f"(Amezi {p['promoMonths']} ya mbere -{int(round(p['promoDiscountPercent']))}%, nyuma {_fmt_rwf(p['basePriceRWF'])})"
+                )
+            return (
+                f"*{num}.* {p['tier']} — *{_fmt_rwf(p['priceRWF'])}* / month "
+                f"(First {p['promoMonths']} months -{int(round(p['promoDiscountPercent']))}%, then {_fmt_rwf(p['basePriceRWF'])})"
+            )
+        return f"*{num}.* {p['tier']} — *{_fmt_rwf(p['priceRWF'])}* / {'ukwezi' if is_rw else 'month'}"
+
+    lines = "\n".join(_fmt_plan_line(k, plans[k]) for k in ("1", "2", "3", "4"))
+    if is_rw:
         return (
             "*Intambwe 6/7 — Hitamo Ifatabuguzi (Subscription Plan):*\n"
             "--------------------------------\n"
-            f"*1.* Free — *{_fmt_rwf(plans['1']['priceRWF'])}* (Ubuntu iteka)\n"
-            f"*2.* Bronze — *{_fmt_rwf(plans['2']['priceRWF'])}* / ukwezi\n"
-            f"*3.* Silver — *{_fmt_rwf(plans['3']['priceRWF'])}* / ukwezi\n"
-            f"*4.* Gold — *{_fmt_rwf(plans['4']['priceRWF'])}* / ukwezi\n"
+            f"{lines}\n"
             "--------------------------------\n"
             "Subiza umubare (*1–4*) cyangwa *0* uhagarike."
         )
     return (
         "*Step 6/7 — Choose Your Subscription Plan:*\n"
         "--------------------------------\n"
-        f"*1.* Free — *{_fmt_rwf(plans['1']['priceRWF'])}* (Forever Free)\n"
-        f"*2.* Bronze — *{_fmt_rwf(plans['2']['priceRWF'])}* / month\n"
-        f"*3.* Silver — *{_fmt_rwf(plans['3']['priceRWF'])}* / month\n"
-        f"*4.* Gold — *{_fmt_rwf(plans['4']['priceRWF'])}* / month\n"
+        f"{lines}\n"
         "--------------------------------\n"
         "Reply with a number (*1–4*) or *0* to cancel."
     )

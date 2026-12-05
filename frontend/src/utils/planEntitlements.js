@@ -119,11 +119,57 @@ export function canUseFeature(user, featureKey) {
   return Boolean(limits?.[featureKey])
 }
 
+export function computeEffectivePlanPrice(cfg = {}, paidMonthsCompleted = 0) {
+  const basePrice = Math.max(0, Number(cfg?.priceRWF || 0))
+  const promoEnabled = Boolean(cfg?.introPromoEnabled)
+  const promoMonths = Math.max(0, Math.floor(Number(cfg?.introPromoMonths || 0)))
+  const discountPct = Math.min(95, Math.max(0, Number(cfg?.introPromoDiscountPercent || 0)))
+  const rawCustom = cfg?.introPromoPriceRWF
+  const hasCustom =
+    rawCustom !== null &&
+    rawCustom !== undefined &&
+    String(rawCustom).trim() !== '' &&
+    !Number.isNaN(Number(rawCustom)) &&
+    Number(rawCustom) >= 0 &&
+    Number(rawCustom) < basePrice
+
+  const completed = Math.max(0, Math.floor(Number(paidMonthsCompleted || 0)))
+  const monthsRemaining = promoEnabled ? Math.max(0, promoMonths - completed) : 0
+  const eligible = basePrice > 0 && promoEnabled && promoMonths > 0 && completed < promoMonths
+
+  let effectivePrice = Math.round(basePrice)
+  let effectivePct = 0
+  let promoApplied = false
+
+  if (eligible) {
+    if (hasCustom) {
+      effectivePrice = Math.round(Number(rawCustom))
+      effectivePct = basePrice > 0 ? Math.round(((basePrice - effectivePrice) / basePrice) * 1000) / 10 : 0
+    } else if (discountPct > 0) {
+      effectivePrice = Math.round(basePrice * (1 - discountPct / 100))
+      effectivePct = discountPct
+    }
+    promoApplied = effectivePrice < basePrice
+  }
+
+  return {
+    basePriceRWF: Math.round(basePrice),
+    effectivePriceRWF: effectivePrice,
+    promoApplied,
+    promoEnabled: promoEnabled && promoMonths > 0 && (hasCustom || discountPct > 0),
+    promoMonths,
+    promoMonthNumber: promoApplied ? completed + 1 : 0,
+    promoMonthsRemaining: promoApplied ? monthsRemaining : 0,
+    promoDiscountPercent: promoApplied ? effectivePct : discountPct,
+    promoSavingsRWF: Math.max(0, Math.round(basePrice) - effectivePrice)
+  }
+}
+
 /**
  * Convert live MongoDB plan_limits (edited by Super Admin) into rich display plan objects
  * consumed by both the Landing Page PricingSection and Dashboard SubscriptionBillingView.
  */
-export function buildDisplayPlansFromLimits(liveLimitsMap, fallbackPlans = []) {
+export function buildDisplayPlansFromLimits(liveLimitsMap, fallbackPlans = [], paidMonthsCompleted = 0) {
   const source = liveLimitsMap && typeof liveLimitsMap === 'object' ? liveLimitsMap : PLAN_ENTITLEMENTS
   const tiers = [
     { key: 'free', id: 'free', tier: 'Free', badge: 'Starter', billingPeriod: 'Forever', recommended: false },
@@ -201,13 +247,27 @@ export function buildDisplayPlansFromLimits(liveLimitsMap, fallbackPlans = []) {
       { name: `Support: ${cfg.supportSla || 'Standard Support'}`, included: true }
     ]
 
+    const basePriceNum = Number(cfg.priceRWF ?? fb.priceRWF ?? 0)
+    const pricingMeta = computeEffectivePlanPrice(
+      { ...cfg, priceRWF: basePriceNum },
+      paidMonthsCompleted
+    )
+
     return {
       ...fb,
       id: meta.id,
       tier: meta.tier,
       name: cfg.name || fb.name || meta.tier,
-      priceRWF: Number(cfg.priceRWF ?? fb.priceRWF ?? 0),
-      billingPeriod: Number(cfg.priceRWF ?? 0) === 0 ? 'Forever' : meta.billingPeriod,
+      priceRWF: pricingMeta.effectivePriceRWF,
+      basePriceRWF: pricingMeta.basePriceRWF,
+      effectivePriceRWF: pricingMeta.effectivePriceRWF,
+      promoApplied: pricingMeta.promoApplied,
+      promoMonths: pricingMeta.promoMonths,
+      promoMonthNumber: pricingMeta.promoMonthNumber,
+      promoMonthsRemaining: pricingMeta.promoMonthsRemaining,
+      promoDiscountPercent: pricingMeta.promoDiscountPercent,
+      promoSavingsRWF: pricingMeta.promoSavingsRWF,
+      billingPeriod: basePriceNum === 0 ? 'Forever' : meta.billingPeriod,
       badge: fb.badge || meta.badge,
       recommended: meta.recommended,
       description: cfg.targetBusiness || fb.description || '',

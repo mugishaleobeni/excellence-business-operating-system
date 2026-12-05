@@ -1810,7 +1810,10 @@ def review_upgrade_request(req_id: str):
         "auditNote": audit_note,
         "updated_at": now_iso,
     }
-    db.users.update_one({"email": target_email}, {"$set": user_updates})
+    db.users.update_one(
+        {"email": target_email},
+        {"$set": user_updates, "$inc": {"paidMonthsCount": 1}},
+    )
     db.users.update_many(
         {"ownerScopeKey": target_email},
         {
@@ -2008,6 +2011,19 @@ def update_editable_plan_limits(plan_key: str):
 
     if "priceRWF" in payload and payload["priceRWF"] is not None:
         updated_fields["priceRWF"] = max(0.0, float(payload["priceRWF"]))
+
+    if "introPromoEnabled" in payload:
+        updated_fields["introPromoEnabled"] = bool(payload["introPromoEnabled"])
+    if "introPromoMonths" in payload and payload["introPromoMonths"] is not None and str(payload["introPromoMonths"]).strip() != "":
+        updated_fields["introPromoMonths"] = min(24, max(0, int(payload["introPromoMonths"])))
+    if "introPromoDiscountPercent" in payload and payload["introPromoDiscountPercent"] is not None and str(payload["introPromoDiscountPercent"]).strip() != "":
+        updated_fields["introPromoDiscountPercent"] = min(95.0, max(0.0, float(payload["introPromoDiscountPercent"])))
+    if "introPromoPriceRWF" in payload:
+        raw_intro_p = payload["introPromoPriceRWF"]
+        if raw_intro_p is None or str(raw_intro_p).strip() == "":
+            updated_fields["introPromoPriceRWF"] = None
+        else:
+            updated_fields["introPromoPriceRWF"] = max(0.0, float(raw_intro_p))
 
     current_tier.update(updated_fields)
     all_limits[norm_key] = current_tier

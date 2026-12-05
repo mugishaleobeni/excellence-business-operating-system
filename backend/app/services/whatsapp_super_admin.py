@@ -825,7 +825,8 @@ def handle_super_admin_whatsapp_message(
             req_id = str(step_data.get("reqId") or "")
             new_plan = str(step_data.get("newPlan") or "Silver")
             live_limits = get_plan_limits(new_plan, db=db)
-            price = float(live_limits.get("priceRWF") or PLAN_PRICES_RWF.get(new_plan, 20000.0))
+            req_existing = db.subscription_requests.find_one({"id": req_id}, {"amountRWF": 1}) or {}
+            price = float(req_existing.get("amountRWF") or live_limits.get("priceRWF") or PLAN_PRICES_RWF.get(new_plan, 20000.0))
             expiry = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
             db.subscription_requests.update_one(
                 {"id": req_id},
@@ -844,7 +845,8 @@ def handle_super_admin_whatsapp_message(
                         "paidAt": now_iso,
                         "subscriptionExpiry": expiry,
                         "updated_at": now_iso,
-                    }
+                    },
+                    "$inc": {"paidMonthsCount": 1},
                 },
             )
             db.users.update_many(

@@ -7,7 +7,7 @@ import CustomSelect from '../components/common/CustomSelect'
 import { ListRowsSkeleton, TableRowsSkeleton } from '../components/common/SkeletonLoader'
 import AnimatedNumber from '../components/common/AnimatedNumber'
 import { apiClient } from '../utils/apiClient'
-import { buildDisplayPlansFromLimits } from '../utils/planEntitlements'
+import { buildDisplayPlansFromLimits, computeEffectivePlanPrice } from '../utils/planEntitlements'
 import SuperAdminTrainingPanel from '../components/super-admin/SuperAdminTrainingPanel'
 import {
   ShieldCheck,
@@ -2559,6 +2559,101 @@ export default function SuperAdminPage() {
                     />
                   </div>
                 </div>
+
+                {/* First-Months Introductory Discount Configurator (Paid Tiers) */}
+                {editingTierKey !== 'free' && editingTierKey !== 'platinum' && (() => {
+                  const tierCfg = planLimitsMap[editingTierKey] || {}
+                  const preview = computeEffectivePlanPrice(tierCfg, 0)
+                  return (
+                    <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-400/30 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-orbitron uppercase text-emerald-300 font-bold">
+                            First-Months Introductory Discount (Monthly Billing)
+                          </h4>
+                          <p className="text-[11px] text-slate-300 mt-0.5">
+                            New subscribers pay a discounted monthly rate for their first N months, then automatically move to the standard monthly price.
+                          </p>
+                        </div>
+                        <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-lg bg-[#03091F] border border-emerald-400/40 text-white font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(tierCfg.introPromoEnabled)}
+                            onChange={(e) => updateEditingTierField('introPromoEnabled', e.target.checked)}
+                            className="accent-emerald-400 w-4 h-4"
+                          />
+                          <span>{tierCfg.introPromoEnabled ? 'Discount Active' : 'Discount Disabled'}</span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-emerald-200 mb-1">
+                            Discounted First Months
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="24"
+                            value={tierCfg.introPromoMonths ?? 3}
+                            onChange={(e) =>
+                              updateEditingTierField('introPromoMonths', Math.max(0, Math.min(24, Number(e.target.value) || 0)))
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-[#03091F] border border-white/15 text-white font-orbitron font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-emerald-200 mb-1">
+                            Discount Percentage (%)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="95"
+                            value={tierCfg.introPromoDiscountPercent ?? 50}
+                            onChange={(e) =>
+                              updateEditingTierField('introPromoDiscountPercent', Math.max(0, Math.min(95, Number(e.target.value) || 0)))
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-[#03091F] border border-white/15 text-white font-orbitron font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-emerald-200 mb-1">
+                            Custom Intro Price (RWF, optional)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Auto from %"
+                            value={tierCfg.introPromoPriceRWF ?? ''}
+                            onChange={(e) =>
+                              updateEditingTierField(
+                                'introPromoPriceRWF',
+                                e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0)
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-[#03091F] border border-white/15 text-white font-orbitron font-bold placeholder:text-slate-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="px-3 py-2 rounded-lg bg-[#03091F]/80 border border-white/10 text-[11px] text-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        {preview.promoApplied ? (
+                          <span>
+                            Live Preview: First <strong className="text-emerald-300">{preview.promoMonths} month{preview.promoMonths === 1 ? '' : 's'}</strong>:{' '}
+                            <strong className="text-emerald-300 font-orbitron">{preview.effectivePriceRWF.toLocaleString()} RWF/mo</strong>{' '}
+                            ({preview.promoDiscountPercent}% OFF), then{' '}
+                            <strong className="text-white font-orbitron">{preview.basePriceRWF.toLocaleString()} RWF/mo</strong> from Month {preview.promoMonths + 1}+.
+                          </span>
+                        ) : (
+                          <span>
+                            Live Preview: Standard price <strong className="text-white font-orbitron">{preview.basePriceRWF.toLocaleString()} RWF/mo</strong> (no intro discount active).
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })()}
 
                 {/* Numeric Quotas with Unlimited Toggle */}
                 <div>

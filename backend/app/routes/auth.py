@@ -86,7 +86,12 @@ def _is_super_admin_user(user_doc: dict | None) -> bool:
 
 
 def _strip_sensitive_user_fields(user_doc: dict) -> dict:
-    from app.utils.entitlements import get_effective_plan, get_plan_limits, get_tenant_usage
+    from app.utils.entitlements import (
+        get_effective_plan,
+        get_plan_limits,
+        get_tenant_usage,
+        get_user_paid_months_count,
+    )
 
     clean = serialize_doc(user_doc)
     clean.pop("password_hash", None)
@@ -102,8 +107,10 @@ def _strip_sensitive_user_fields(user_doc: dict) -> dict:
     try:
         owner_scope = (user_doc.get("ownerScopeKey") or user_doc.get("email") or "").strip().lower()
         clean["planUsage"] = get_tenant_usage(get_db(), owner_scope)
+        clean["paidMonthsCount"] = get_user_paid_months_count(get_db(), user_doc)
     except Exception:
         clean["planUsage"] = {}
+        clean["paidMonthsCount"] = int(user_doc.get("paidMonthsCount") or 0)
     return clean
 
 
@@ -395,6 +402,11 @@ def register_business(validated_data: RegisterBusinessSchema):
     db.users.insert_one(user_doc)
 
     if is_paid_plan:
+        from app.utils.entitlements import compute_effective_plan_price, get_plan_limits
+
+        reg_plan_limits = get_plan_limits(validated_data.planTier, db=db)
+        reg_pricing = compute_effective_plan_price(reg_plan_limits, paid_months_completed=0)
+        effective_reg_amount = float(reg_pricing["effectivePriceRWF"] or mrr_rwf)
         db.subscription_requests.insert_one(
             {
                 "id": f"UPG-{now_ms}",
@@ -403,7 +415,12 @@ def register_business(validated_data: RegisterBusinessSchema):
                 "businessName": validated_data.businessName,
                 "currentPlan": "Free",
                 "requestedPlan": validated_data.planTier,
-                "amountRWF": float(mrr_rwf),
+                "amountRWF": effective_reg_amount,
+                "baseAmountRWF": float(reg_pricing["basePriceRWF"] or mrr_rwf),
+                "promoApplied": bool(reg_pricing["promoApplied"]),
+                "promoMonthNumber": int(reg_pricing["promoMonthNumber"]),
+                "promoMonths": int(reg_pricing["promoMonths"]),
+                "promoDiscountPercent": float(reg_pricing["promoDiscountPercent"]),
                 "paymentMethod": payment_method,
                 "paymentReference": payment_ref or "Registration Payment",
                 "paymentMessageCopy": payment_message_copy,
@@ -1512,7 +1529,12 @@ def submit_subscription_upgrade_request():
     Submit a Rwanda payment verification request (MTN MoMo / Airtel Money / Bank Transfer)
     to upgrade to Bronze, Silver, or Gold. Reviewed & activated in 1 click by Super Admin.
     """
-    from app.utils.entitlements import get_plan_limits, normalize_plan_name
+    from app.utils.entitlements import (
+        compute_effective_plan_price,
+        get_plan_limits,
+        get_user_paid_months_count,
+        normalize_plan_name,
+    )
 
     db = get_db()
     actor, owner_scope = _resolve_team_actor(db)
@@ -1540,7 +1562,9 @@ def submit_subscription_upgrade_request():
             status_code=400,
         )
 
-    plan_info = get_plan_limits(requested_plan)
+    plan_info = get_plan_limits(requested_plan, db=db)
+    paid_months_done = get_user_paid_months_count(db, owner_scope)
+    pricing = compute_effective_plan_price(plan_info, paid_months_completed=paid_months_done)
     now_dt = datetime.now(timezone.utc)
     now_iso = now_dt.isoformat()
     paid_at_iso = str(payload.get("paidAt") or now_iso).strip()
@@ -1553,7 +1577,12 @@ def submit_subscription_upgrade_request():
         "businessName": actor.get("businessName") or "ExBOS Business",
         "currentPlan": actor.get("plan") or actor.get("planTier") or "Free",
         "requestedPlan": requested_plan.title(),
-        "amountRWF": float(plan_info.get("priceRWF") or 0),
+        "amountRWF": float(pricing["effectivePriceRWF"]),
+        "baseAmountRWF": float(pricing["basePriceRWF"]),
+        "promoApplied": bool(pricing["promoApplied"]),
+        "promoMonthNumber": int(pricing["promoMonthNumber"]),
+        "promoMonths": int(pricing["promoMonths"]),
+        "promoDiscountPercent": float(pricing["promoDiscountPercent"]),
         "paymentMethod": payment_method,
         "paymentReference": payment_reference,
         "paymentMessageCopy": payment_message_copy,
