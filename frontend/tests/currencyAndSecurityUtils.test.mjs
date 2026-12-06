@@ -172,17 +172,26 @@ test('offlineStorage verifies salted SHA-256 credentials & Owner PIN without sto
   assert.deepEqual(readOfflineJsonCache('exbos_test_key', null), { ok: true })
   assert.equal(readOfflineJsonCache('missing_key', 'fallback'), 'fallback')
 
-  // Salted SHA-256 Offline Login Verifier
-  const profile = { email: 'owner@shop.rw', name: 'Alice Owner', role: 'Owner', architectureId: 'buy-and-sell' }
+  // Salted SHA-256 Offline Login Verifier (supports Email AND registered Phone Number)
+  const profile = {
+    email: 'owner@shop.rw',
+    phone: '+250 788 123 456',
+    name: 'Alice Owner',
+    role: 'Owner',
+    architectureId: 'buy-and-sell'
+  }
   await saveOfflineCredentialVerifier('Owner@Shop.RW', 'KigaliPass!2026', profile)
 
   // Raw localStorage MUST NOT contain plaintext password
   const rawStoredAuth = localStorage.getItem('exbos_offline_auth_verifiers_v1') || ''
   assert.ok(!rawStoredAuth.includes('KigaliPass!2026'))
 
-  // Correct password unlocks cached user profile; wrong password returns null
+  // Correct password unlocks cached user profile via Email OR Phone; wrong password returns null
   const verified = await verifyOfflineCredential('owner@shop.rw', 'KigaliPass!2026')
   assert.deepEqual(verified, profile)
+  assert.deepEqual(await verifyOfflineCredential('0788123456', 'KigaliPass!2026'), profile)
+  assert.deepEqual(await verifyOfflineCredential('+250 788 123 456', 'KigaliPass!2026'), profile)
+  assert.equal(await verifyOfflineCredential('0788123456', 'WrongPass!'), null)
   assert.equal(await verifyOfflineCredential('owner@shop.rw', 'WrongPass!'), null)
   assert.equal(await verifyOfflineCredential('unknown@shop.rw', 'KigaliPass!2026'), null)
 

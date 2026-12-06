@@ -160,7 +160,7 @@ export default function LoginPage({ isForgotPassword = false }) {
     e.preventDefault()
     setErrorMsg('')
     if (!email.trim() || !password) {
-      setErrorMsg('Please enter your registered email address and password.')
+      setErrorMsg('Please enter your registered email or phone number and password.')
       return
     }
     if (twoFactorRequired && twoFactorCode.trim().length < 6) {
@@ -398,7 +398,7 @@ export default function LoginPage({ isForgotPassword = false }) {
                     Sign In to Your Business
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                    Enter your registered business email and password to open your live EXCELLENCE BOS workspace.
+                    Enter your registered email or phone number and password to open your live EXCELLENCE BOS workspace.
                   </p>
                 </div>
 
@@ -419,23 +419,23 @@ export default function LoginPage({ isForgotPassword = false }) {
                 )}
 
                 <form onSubmit={handleSignIn} className="space-y-4">
-                  {/* Business Email */}
+                  {/* Business Email or Phone Number */}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#9EDCFF]">
-                      Registered Business Email
+                      Registered Email or Phone Number
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-[#9EDCFF] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="email"
+                        type="text"
                         required
-                        autoComplete="email"
+                        autoComplete="username"
                         value={email}
                         onChange={(e) => {
                           setEmail(e.target.value)
                           if (errorMsg) setErrorMsg('')
                         }}
-                        placeholder="founder@yourbusiness.rw"
+                        placeholder="founder@yourbusiness.rw or 0788 123 456"
                         className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white/15 border border-white/20 outline-none text-sm text-white placeholder-white/60 focus:outline-none focus:bg-white/25 focus:border-[#218DFF] focus:ring-2 focus:ring-[#218DFF]/40 transition-all"
                       />
                     </div>

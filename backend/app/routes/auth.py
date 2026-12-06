@@ -788,24 +788,74 @@ def register_business(validated_data: RegisterBusinessSchema):
 @validate_json(LoginSchema)
 def login_user(validated_data: LoginSchema):
     """
-    Authenticate a registered user strictly against `db.users` and verify their bcrypt password hash.
-    Returns 401 Unauthorized if the email does not exist or password does not match.
+    Authenticate a registered user strictly against `db.users` using either their registered
+    Email OR Phone Number, and verify their bcrypt password hash.
+    Returns 401 Unauthorized if the account does not exist or password does not match.
     """
-    db = get_db()
-    email_lower = validated_data.email.lower()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    import re
+    from app.services.whatsapp_client import normalize_phone
 
-    user_doc = db.users.find_one({"email": email_lower})
+    db = get_db()
+    raw_identifier = str(validated_data.email or "").strip()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    is_phone_login = "@" not in raw_identifier
+
+    user_doc = None
+    password_already_verified = False
+
+    if not is_phone_login:
+        email_lower = raw_identifier.lower()
+        user_doc = db.users.find_one({"email": email_lower})
+    else:
+        normalized_phone = normalize_phone(raw_identifier)
+        bare_digits = normalized_phone.lstrip("+")
+        local_rw = f"0{bare_digits[3:]}" if bare_digits.startswith("250") and len(bare_digits) == 12 else ""
+        lookup_variants = [v for v in {raw_identifier, normalized_phone, bare_digits, local_rw} if v]
+
+        candidates = list(db.users.find({"phone": {"$in": lookup_variants}}))
+        if not candidates and len(bare_digits) >= 9:
+            tail9 = bare_digits[-9:]
+            tail_pattern = r"\D*".join(list(tail9))
+            for u in db.users.find({"phone": {"$regex": tail_pattern}}):
+                if normalize_phone(u.get("phone", "")) == normalized_phone:
+                    candidates.append(u)
+        if not candidates and normalized_phone:
+            for u in db.users.find({}):
+                if normalize_phone(u.get("phone", "")) == normalized_phone:
+                    candidates.append(u)
+
+        if candidates:
+            # Prefer Active accounts first; if multiple legacy accounts share a phone, match by password
+            candidates.sort(
+                key=lambda u: (
+                    1 if str(u.get("accountStatus") or "Active").strip().lower() not in ("suspended", "deactivated", "deleted") else 0,
+                    str(u.get("updated_at") or u.get("created_at") or ""),
+                ),
+                reverse=True,
+            )
+            for cand in candidates:
+                if verify_password(validated_data.password, cand.get("password_hash", "")):
+                    user_doc = cand
+                    password_already_verified = True
+                    break
+            if user_doc is None:
+                user_doc = candidates[0]
+
     if not user_doc:
         return error_response(
-            error="No registered account found for this email address. Please register your business first.",
+            error=(
+                "No registered account found for this phone number. Please register your business first."
+                if is_phone_login
+                else "No registered account found for this email address. Please register your business first."
+            ),
             status_code=401,
         )
 
+    email_lower = str(user_doc.get("email") or "").strip().lower()
     stored_hash = user_doc.get("password_hash", "")
-    if not verify_password(validated_data.password, stored_hash):
+    if not password_already_verified and not verify_password(validated_data.password, stored_hash):
         return error_response(
-            error="Invalid email or password. Please check your credentials and try again.",
+            error="Invalid email/phone or password. Please check your credentials and try again.",
             status_code=401,
         )
 

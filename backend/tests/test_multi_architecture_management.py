@@ -260,6 +260,34 @@ class MultiArchitectureManagementTestCase(unittest.TestCase):
             eff_exp, _ = get_effective_plan(expired_user)
             self.assertEqual(eff_exp, "free")
 
+    def test_login_with_registered_phone_number_formats(self):
+        """Users can log in using their registered phone number in local, E.164, spaced, or bare formats."""
+        self._create_owner("phone-login@exbos.test", "Free", "buy-and-sell", phone="+250 788 777 888")
+
+        for variant in ("0788777888", "+250788777888", "+250 788 777 888", "250788777888", "phone-login@exbos.test"):
+            res = self.client.post(
+                "/api/v1/auth/login",
+                json={"email": variant, "password": "Secret123!"},
+            )
+            self.assertEqual(res.status_code, 200, f"Failed login for variant {variant}: {res.get_json()}")
+            data = res.get_json()["data"]
+            self.assertEqual(data["user"]["email"], "phone-login@exbos.test")
+            self.assertTrue(bool(data.get("access_token")))
+
+        # Wrong password -> 401
+        res_bad_pw = self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "0788777888", "password": "WrongPassword!"},
+        )
+        self.assertEqual(res_bad_pw.status_code, 401)
+
+        # Unregistered phone -> 401
+        res_unknown = self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "0788000999", "password": "Secret123!"},
+        )
+        self.assertEqual(res_unknown.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

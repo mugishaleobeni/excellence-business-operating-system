@@ -3047,7 +3047,7 @@ export function ExbosProvider({ children }) {
     }
 
     const { access_token, refresh_token, user: backendUser, workspaces: backendWorkspaces } = res.data.data
-    saveOfflineCredentialVerifier(cleanEmail, rawPassword, backendUser).catch(() => {})
+    saveOfflineCredentialVerifier(backendUser?.email || cleanEmail, rawPassword, backendUser).catch(() => {})
     try {
       setAuthTokens(access_token, refresh_token)
       if (backendUser) {

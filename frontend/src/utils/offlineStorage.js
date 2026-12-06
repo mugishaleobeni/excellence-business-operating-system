@@ -139,18 +139,35 @@ async function sha256Hex(input) {
 
 const OFFLINE_AUTH_KEY = 'exbos_offline_auth_verifiers_v1'
 
+export function normalizeOfflinePhone(phone) {
+  const raw = String(phone || '').trim()
+  if (!raw) return ''
+  const digits = raw.replace(/[^\d+]/g, '')
+  if (digits.startsWith('+')) return digits
+  if (digits.startsWith('00')) return `+${digits.slice(2)}`
+  if (digits.startsWith('250')) return `+${digits}`
+  if (digits.startsWith('07') && digits.length === 10) return `+250${digits.slice(1)}`
+  if (digits.startsWith('7') && digits.length === 9) return `+250${digits}`
+  return digits ? `+${digits}` : ''
+}
+
 export async function saveOfflineCredentialVerifier(email, password, userProfile) {
-  const cleanEmail = String(email || '').trim().toLowerCase()
+  const cleanEmail = String(email || userProfile?.email || '').trim().toLowerCase()
   if (!cleanEmail || !password || !userProfile) return
   try {
     const salt = `exbos_${cleanEmail}_${Math.random().toString(36).slice(2, 10)}`
     const hash = await sha256Hex(`${salt}:${password}`)
     const existing = JSON.parse(localStorage.getItem(OFFLINE_AUTH_KEY) || '{}')
-    existing[cleanEmail] = {
+    const entry = {
       salt,
       hash,
       user: userProfile,
       savedAt: Date.now()
+    }
+    existing[cleanEmail] = entry
+    const normPhone = normalizeOfflinePhone(userProfile?.phone || userProfile?.whatsappPhone || '')
+    if (normPhone) {
+      existing[`phone:${normPhone}`] = entry
     }
     localStorage.setItem(OFFLINE_AUTH_KEY, JSON.stringify(existing))
   } catch {
@@ -158,12 +175,15 @@ export async function saveOfflineCredentialVerifier(email, password, userProfile
   }
 }
 
-export async function verifyOfflineCredential(email, password) {
-  const cleanEmail = String(email || '').trim().toLowerCase()
-  if (!cleanEmail || !password) return null
+export async function verifyOfflineCredential(emailOrPhone, password) {
+  const raw = String(emailOrPhone || '').trim()
+  if (!raw || !password) return null
   try {
     const existing = JSON.parse(localStorage.getItem(OFFLINE_AUTH_KEY) || '{}')
-    const rec = existing[cleanEmail]
+    const lookupKey = raw.includes('@')
+      ? raw.toLowerCase()
+      : `phone:${normalizeOfflinePhone(raw)}`
+    const rec = existing[lookupKey]
     if (!rec || !rec.salt || !rec.hash || !rec.user) return null
     const candidate = await sha256Hex(`${rec.salt}:${password}`)
     if (candidate === rec.hash) {

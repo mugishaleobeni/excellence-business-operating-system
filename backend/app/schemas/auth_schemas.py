@@ -1,5 +1,6 @@
+import re
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from app.seed_defaults import ARCHITECTURE_IDS
 
 
@@ -57,17 +58,36 @@ class RegisterBusinessSchema(BaseModel):
 
 
 class LoginSchema(BaseModel):
-    """Pydantic v2 schema for user authentication."""
+    """Pydantic v2 schema for user authentication (supports Email OR registered Phone Number)."""
 
     model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
 
-    email: EmailStr
+    email: Optional[str] = Field(default=None, max_length=180)
+    identifier: Optional[str] = Field(default=None, max_length=180)
+    phone: Optional[str] = Field(default=None, max_length=60)
     password: str = Field(..., min_length=1, max_length=128)
     otpCode: Optional[str] = Field(default=None, max_length=10)
     architectureId: Optional[str] = Field(default=None)
     name: Optional[str] = Field(default=None)
     businessName: Optional[str] = Field(default=None)
     role: Optional[str] = Field(default=None)
+
+    @model_validator(mode="after")
+    def validate_email_or_phone(self) -> "LoginSchema":
+        raw = str(self.email or self.identifier or self.phone or "").strip()
+        if not raw:
+            raise ValueError("Please enter your registered email address or phone number.")
+        if "@" in raw:
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", raw):
+                raise ValueError("Please enter a valid email address.")
+        else:
+            if re.search(r"[A-Za-z]", raw):
+                raise ValueError("Please enter a valid email address or phone number.")
+            digits = re.sub(r"\D", "", raw)
+            if len(digits) < 9 or len(digits) > 15:
+                raise ValueError("Please enter a valid phone number (e.g. 0788 123 456 or +250 788 123 456).")
+        self.email = raw
+        return self
 
 
 class UpdateProfileSchema(BaseModel):
