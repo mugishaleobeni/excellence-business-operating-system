@@ -6,6 +6,8 @@ import {
   normalizePlanKey,
   getEffectivePlanForUser,
   getPlanLimitsForUser,
+  getMaxArchitecturesForUser,
+  getEnabledArchitecturesForUser,
   canUseFeature,
   computeEffectivePlanPrice,
   buildDisplayPlansFromLimits
@@ -137,4 +139,25 @@ test('buildDisplayPlansFromLimits formats 4 live pricing cards with accurate lim
   assert.equal(goldPlan.promoApplied, false)
   assert.equal(goldPlan.limits.branches, 'Unlimited')
   assert.equal(goldPlan.limits.users, 'Unlimited')
+})
+
+test('getMaxArchitecturesForUser & getEnabledArchitecturesForUser enforce multi-architecture tier limits', () => {
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Free' }), 1)
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Bronze' }), 1)
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Silver' }), 3)
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Gold' }), 6)
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Platinum' }), 6)
+  assert.equal(getMaxArchitecturesForUser({ plan: 'Free', isSuperAdmin: true }), 6)
+
+  assert.deepEqual(
+    getEnabledArchitecturesForUser({ architectureId: 'buy-and-sell' }),
+    ['buy-and-sell']
+  )
+  assert.deepEqual(
+    getEnabledArchitecturesForUser({
+      architectureId: 'buy-and-sell',
+      enabledArchitectures: ['services', 'buy-and-sell', 'services']
+    }),
+    ['services', 'buy-and-sell']
+  )
 })

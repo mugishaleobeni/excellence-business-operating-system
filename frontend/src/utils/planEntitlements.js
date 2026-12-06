@@ -3,6 +3,7 @@ export const PLAN_ENTITLEMENTS = {
     id: 'Free',
     name: 'Forever Free',
     priceRWF: 0,
+    maxArchitectures: 1,
     maxBranches: 1,
     maxStaff: 0,
     maxProducts: 100,
@@ -21,6 +22,7 @@ export const PLAN_ENTITLEMENTS = {
     id: 'Bronze',
     name: 'Bronze Growth',
     priceRWF: 10000,
+    maxArchitectures: 1,
     maxBranches: 1,
     maxStaff: 2,
     maxProducts: 1000,
@@ -39,6 +41,7 @@ export const PLAN_ENTITLEMENTS = {
     id: 'Silver',
     name: 'Silver Enterprise',
     priceRWF: 20000,
+    maxArchitectures: 3,
     maxBranches: 5,
     maxStaff: 10,
     maxProducts: null,
@@ -57,6 +60,7 @@ export const PLAN_ENTITLEMENTS = {
     id: 'Gold',
     name: 'Gold Corporate',
     priceRWF: 35000,
+    maxArchitectures: 6,
     maxBranches: null,
     maxStaff: null,
     maxProducts: null,
@@ -75,6 +79,7 @@ export const PLAN_ENTITLEMENTS = {
     id: 'Platinum',
     name: 'Platinum Partner',
     priceRWF: 0,
+    maxArchitectures: 6,
     maxBranches: null,
     maxStaff: null,
     maxProducts: null,
@@ -108,10 +113,37 @@ export function getEffectivePlanForUser(user) {
 }
 
 export function getPlanLimitsForUser(user) {
+  const fallback = PLAN_ENTITLEMENTS[getEffectivePlanForUser(user)] || PLAN_ENTITLEMENTS.free
   if (user?.planLimits && typeof user.planLimits === 'object') {
-    return user.planLimits
+    return { ...fallback, ...user.planLimits }
   }
-  return PLAN_ENTITLEMENTS[getEffectivePlanForUser(user)] || PLAN_ENTITLEMENTS.free
+  return fallback
+}
+
+export function getMaxArchitecturesForUser(user) {
+  if (!user) return 1
+  if (user.isSuperAdmin || String(user.email || '').toLowerCase() === 'mugishaleobeni0@gmail.com') {
+    return 6
+  }
+  const limits = getPlanLimitsForUser(user)
+  const raw = Number(limits?.maxArchitectures)
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(6, Math.floor(raw))
+  const planKey = getEffectivePlanForUser(user)
+  return PLAN_ENTITLEMENTS[planKey]?.maxArchitectures || 1
+}
+
+export function getEnabledArchitecturesForUser(user) {
+  const primary = String(user?.architectureId || 'buy-and-sell').trim()
+  const result = []
+  const raw = Array.isArray(user?.enabledArchitectures) ? user.enabledArchitectures : []
+  for (const a of raw) {
+    const s = String(a || '').trim()
+    if (s && !result.includes(s)) result.push(s)
+  }
+  if (primary && !result.includes(primary)) {
+    result.unshift(primary)
+  }
+  return result.length > 0 ? result : ['buy-and-sell']
 }
 
 export function canUseFeature(user, featureKey) {

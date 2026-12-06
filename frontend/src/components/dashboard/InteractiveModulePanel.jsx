@@ -89,6 +89,7 @@ const SubscriptionBillingView = lazyWithRetry(() => import("./settings/Subscript
 const TaxProfileSettingsView = lazyWithRetry(() => import("./settings/TaxProfileSettingsView"))
 const DataBackupCard = lazyWithRetry(() => import("./settings/DataBackupCard"))
 const BusinessActivitiesSettingsView = lazyWithRetry(() => import("./settings/BusinessActivitiesSettingsView"))
+const BusinessTypesManagerCard = lazyWithRetry(() => import("./settings/BusinessTypesManagerCard"))
 import ActiveTradeBadge from "./make-and-sell/components/ActiveTradeBadge"
 import { TRADE_PRESETS } from "./make-and-sell/data/tradePresets"
 const KpiCards = ModuleKpiCards || NamedModuleKpiCards
@@ -1627,9 +1628,17 @@ export default function InteractiveModulePanel({
 
     if (activePage === 'Business Activities (On/Off)') {
       return (
-        <BusinessActivitiesSettingsView
-          addToast={addToast}
-        />
+        <div className="space-y-6">
+          <BusinessTypesManagerCard
+            activeArchId={activeArchId}
+            onSwitchArchitecture={onSwitchArch}
+            onOpenSubscription={() => onSwitchPage && onSwitchPage('Settings', 'Subscription')}
+            addToast={addToast}
+          />
+          <BusinessActivitiesSettingsView
+            addToast={addToast}
+          />
+        </div>
       )
     }
 
@@ -1639,6 +1648,12 @@ export default function InteractiveModulePanel({
 
     return (
       <div className="space-y-6">
+        <BusinessTypesManagerCard
+          activeArchId={activeArchId}
+          onSwitchArchitecture={onSwitchArch}
+          onOpenSubscription={() => onSwitchPage && onSwitchPage('Settings', 'Subscription')}
+          addToast={addToast}
+        />
         <div className="exbos-glass-card p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
             <div>

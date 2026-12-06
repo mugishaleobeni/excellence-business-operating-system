@@ -1211,7 +1211,26 @@ def handle_incoming_whatsapp_message(
     is_sa = is_whatsapp_super_admin(user_doc, normalized_phone)
 
     scope_key = (user_doc.get("ownerScopeKey") or user_doc.get("email") or "").strip().lower()
-    arch_id = user_doc.get("architectureId") or "buy-and-sell"
+    primary_arch = user_doc.get("architectureId") or "buy-and-sell"
+    raw_enabled_archs = user_doc.get("enabledArchitectures")
+    enabled_architectures: list[str] = []
+    if isinstance(raw_enabled_archs, list):
+        for a in raw_enabled_archs:
+            s = str(a or "").strip()
+            if s in ARCH_BUCKETS and s not in enabled_architectures:
+                enabled_architectures.append(s)
+    if primary_arch not in enabled_architectures:
+        enabled_architectures.insert(0, primary_arch)
+
+    wa_selected_arch = str(user_doc.get("whatsappActiveArchitectureId") or "").strip()
+    role_str_pre = str(user_doc.get("role") or "").strip().lower()
+    assigned_branch_pre = str(user_doc.get("assignedBranchId") or "").strip()
+    is_bm_pre = role_str_pre == "branch manager" or (bool(assigned_branch_pre) and assigned_branch_pre != "main")
+    arch_id = (
+        wa_selected_arch
+        if (not is_bm_pre and wa_selected_arch and wa_selected_arch in enabled_architectures)
+        else primary_arch
+    )
     business_name = user_doc.get("businessName") or user_doc.get("name") or "ExBOS Business"
     buckets = ARCH_BUCKETS.get(arch_id, ARCH_BUCKETS["buy-and-sell"])
 
@@ -1421,11 +1440,14 @@ def handle_incoming_whatsapp_message(
     ]
     has_owner_branches = len(owner_sub_branches) > 0
 
+    has_multi_archs = (not is_branch_manager) and len(enabled_architectures) > 1
+
     # Bind branch-scoped wrappers so EVERY read & write in this request is strictly isolated to effective_branch_id
     build_welcome_message = partial(
         globals()["build_welcome_message"],
         role_label=menu_role_label,
         has_branches=has_owner_branches,
+        has_multiple_architectures=has_multi_archs,
     )
     _catalog_items = partial(globals()["_catalog_items"], branch_id=effective_branch_id)
     _append_record_and_tx = partial(globals()["_append_record_and_tx"], branch_id=effective_branch_id or "main")
@@ -1479,6 +1501,59 @@ def handle_incoming_whatsapp_message(
                 },
                 upsert=True,
             )
+
+    # --- GUIDED STEP: SWITCH BUSINESS TYPE (MENU 13) ---
+    if current_step == "switch_architecture_pick" and not is_branch_manager:
+        from app.services.whatsapp_client import ARCH_LABELS as _WA_ARCH_LABELS
+
+        if upper_text in ("0", "CANCEL", "BACK", "MENU"):
+            set_session(None)
+            return {
+                "reply": build_welcome_message(business_name, arch_id, lang=lang, is_super_admin=is_sa),
+                "action": "menu",
+            }
+        chosen_arch = None
+        if clean_text.isdigit():
+            idx = int(clean_text) - 1
+            if 0 <= idx < len(enabled_architectures):
+                chosen_arch = enabled_architectures[idx]
+        if not chosen_arch:
+            for a_id in enabled_architectures:
+                if clean_text.lower() in (a_id.lower(), _WA_ARCH_LABELS.get(a_id, "").lower()):
+                    chosen_arch = a_id
+                    break
+        if chosen_arch:
+            if user_doc.get("email"):
+                db.users.update_one(
+                    {"email": user_doc["email"]},
+                    {"$set": {"whatsappActiveArchitectureId": chosen_arch, "updated_at": datetime.now(timezone.utc).isoformat()}},
+                )
+            set_session(None)
+            chosen_label = _WA_ARCH_LABELS.get(chosen_arch, chosen_arch)
+            return {
+                "reply": (
+                    _t(
+                        lang,
+                        f"Switched active WhatsApp business type to *{chosen_label}*.\n\n",
+                        f"Wahinduye ubwoko bw'ubucuruzi kuri WhatsApp ubu ni *{chosen_label}*.\n\n",
+                    )
+                    + build_welcome_message(business_name, chosen_arch, lang=lang, is_super_admin=is_sa)
+                ),
+                "action": "architecture_switched",
+                "architectureId": chosen_arch,
+            }
+        lines = [
+            f"*{i + 1}.* {_WA_ARCH_LABELS.get(a_id, a_id)}" + (" (Active)" if a_id == arch_id else "")
+            for i, a_id in enumerate(enabled_architectures)
+        ]
+        return {
+            "reply": _t(
+                lang,
+                "Please reply with a valid number:\n" + "\n".join(lines) + "\n\nReply *0* for Main Menu.",
+                "Subiza umubare w'ubucuruzi:\n" + "\n".join(lines) + "\n\nSubiza *0* usubire ahabanza.",
+            ),
+            "action": "switch_architecture_pick",
+        }
 
     # --- VOICE NOTE TRANSCRIPTION (WhatsApp Audio -> Text) ---
     voice_prefix = ""
@@ -4879,6 +4954,44 @@ def handle_incoming_whatsapp_message(
                 ),
             ),
             "action": "daily_summary_upload",
+        }
+
+    if upper_text in ("13", "SWITCH BUSINESS", "SWITCH ARCHITECTURE", "SWITCH TYPE", "HINDURA UBUCURUZI") and not is_branch_manager:
+        from app.services.whatsapp_client import ARCH_LABELS as _WA_ARCH_LABELS
+
+        if len(enabled_architectures) <= 1:
+            return {
+                "reply": _t(
+                    lang,
+                    "You currently have 1 active business type. To add another business type (Silver/Gold/Platinum), open ExBOS Dashboard -> *Settings -> Business Profile* -> *Add Another Type of Business*.\n\nReply *0* for Main Menu.",
+                    "Ufite ubwoko 1 bw'ubucuruzi. Kongeraho ubundi (Silver/Gold/Platinum), fungura ExBOS Dashboard -> *Settings -> Business Profile* -> *Add Another Type of Business*.\n\nSubiza *0* usubire ahabanza.",
+                ),
+                "action": "switch_architecture_single",
+            }
+        lines = [
+            f"*{i + 1}.* {_WA_ARCH_LABELS.get(a_id, a_id)}" + (" (Active)" if a_id == arch_id else "")
+            for i, a_id in enumerate(enabled_architectures)
+        ]
+        set_session("switch_architecture_pick", {})
+        return {
+            "reply": _t(
+                lang,
+                (
+                    f"*{business_name} — Switch Business Type*\n"
+                    "--------------------------------\n"
+                    "Reply with the number of the business type you want to operate:\n"
+                    + "\n".join(lines)
+                    + "\n\nReply *0* for Main Menu."
+                ),
+                (
+                    f"*{business_name} — Hindura Ubwoko bw'Ubucuruzi*\n"
+                    "--------------------------------\n"
+                    "Subiza umubare w'ubwoko bw'ubucuruzi ushaka gukoreramo:\n"
+                    + "\n".join(lines)
+                    + "\n\nSubiza *0* usubire ahabanza."
+                ),
+            ),
+            "action": "switch_architecture_pick",
         }
 
     # --- AI NATURAL-LANGUAGE FALLBACK (Product Piece / Color / Style / Voice Transcripts) ---

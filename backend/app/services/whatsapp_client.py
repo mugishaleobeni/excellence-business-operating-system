@@ -115,6 +115,7 @@ ARCH_LABELS = {
     "services": "Service-Based Business",
     "agriculture": "Agriculture & Livestock",
     "food-hospitality": "Food & Hospitality",
+    "food-and-hospitality": "Food & Hospitality",
     "hybrid": "Hybrid Enterprise",
 }
 
@@ -252,12 +253,14 @@ def build_welcome_message(
     is_super_admin: bool = False,
     role_label: str = "",
     has_branches: bool = False,
+    has_multiple_architectures: bool = False,
 ) -> str:
     """Build the official ExBOS executive WhatsApp menu in English or Kinyarwanda."""
     arch_label = ARCH_LABELS.get(architecture_id, "Buy & Sell")
     if str(lang or "en").lower() in ("rw", "kin", "kinyarwanda"):
         sa_line = "*10.* Ubuyobozi Bukuru (Super Admin Command Center)\n" if is_super_admin else ""
         branch_line = "*11.* Gucunga Amashami (Raporo, Kwimura Ububiko n'Ubuyobozi)\n" if has_branches else ""
+        arch_line = "*13.* Hindura Ubwoko bw'Ubucuruzi (Switch Business Type)\n" if has_multiple_architectures else ""
         role_line = f"Inshingano: *{role_label}*\n" if role_label else ""
         return (
             f"*EXCELLENCE BOS — Sisitemu y'Ubucuruzi*\n"
@@ -277,11 +280,13 @@ def build_welcome_message(
             f"{sa_line}"
             f"{branch_line}"
             "*12.* Ohereza Incamake y'Umunsi (Ifoto / Ijwi / Inyandiko)\n"
+            f"{arch_line}"
             "--------------------------------\n"
             "Buri gikorwa kibanze kigusaba *Kugenzura (YEGO / HINDURA / OYA)* mbere yo kubikwa."
         )
     sa_line = "*10.* Super Admin Command Center (Platform Control)\n" if is_super_admin else ""
     branch_line = "*11.* Branch Management (Overview, Stock Transfers & Control)\n" if has_branches else ""
+    arch_line = "*13.* Switch Business Type (Multi-Architecture)\n" if has_multiple_architectures else ""
     role_line = f"Role: *{role_label}*\n" if role_label else ""
     return (
         f"*EXCELLENCE BOS — Official Business Console*\n"
@@ -301,6 +306,7 @@ def build_welcome_message(
         f"{sa_line}"
         f"{branch_line}"
         "*12.* Daily Summary Upload (Photo / Voice / Text of Your Day)\n"
+        f"{arch_line}"
         "--------------------------------\n"
         "Every entry shows a *Verification Summary* (*YES / EDIT / NO*) before saving."
     )

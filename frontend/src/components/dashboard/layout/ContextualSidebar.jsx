@@ -42,12 +42,21 @@ export default function ContextualSidebar({
     branches = [],
     activeBranchId = 'main',
     activeBranch,
+    enabledArchitectures = [],
     isBranchManager,
     pendingBranchSwitchId,
     cancelPendingBranchSwitch,
     confirmOwnerBranchSwitch,
     switchBranch
   } = useExbos()
+
+  const enabledArchList = useMemo(
+    () =>
+      enabledArchitectures
+        .map((id) => architectures.find((a) => a.id === id))
+        .filter(Boolean),
+    [enabledArchitectures, architectures]
+  )
 
   const [ownerSecret, setOwnerSecret] = useState('')
   const [verifyingSwitch, setVerifyingSwitch] = useState(false)
@@ -240,19 +249,66 @@ export default function ContextualSidebar({
                 </div>
               </div>
 
-              {/* Active Business Architecture Badge */}
-              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 space-y-1">
-                <div className="flex items-center justify-between">
+              {/* Active Business Architecture Switcher (Multi-Architecture on Silver/Gold/Platinum) */}
+              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5">
                   <span className="block text-[9px] font-orbitron uppercase tracking-wider text-[#9EDCFF]/75">
                     Business Architecture
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#218DFF]/20 border border-[#218DFF]/40 text-[9px] font-bold text-[#9EDCFF] uppercase">
-                    Active
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {!isBranchManager && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleModuleClick && handleModuleClick('Settings')
+                          setMobileSidebarOpen && setMobileSidebarOpen(false)
+                        }}
+                        className="text-[9px] font-bold text-[#9EDCFF] hover:text-white hover:underline cursor-pointer bg-transparent border-0 p-0"
+                        title="Add or manage your business types in Settings"
+                      >
+                        {enabledArchList.length > 1 ? 'Manage' : '+ Add'}
+                      </button>
+                    )}
+                    <span className="px-2 py-0.5 rounded-full bg-[#218DFF]/20 border border-[#218DFF]/40 text-[9px] font-bold text-[#9EDCFF] uppercase">
+                      {isBranchManager ? 'Locked' : enabledArchList.length > 1 ? `${enabledArchList.length}` : 'Active'}
+                    </span>
+                  </div>
                 </div>
-                <strong className="block text-xs font-bold text-white truncate">
-                  {currentArch.number} · {currentArch.name}
-                </strong>
+                {!isBranchManager && enabledArchList.length > 1 ? (
+                  <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                    {enabledArchList.map((arch) => {
+                      const isSel = arch.id === currentArch.id
+                      return (
+                        <button
+                          key={arch.id}
+                          type="button"
+                          onClick={() => {
+                            if (!isSel && onSwitchArch) onSwitchArch(arch.id)
+                            setMobileSidebarOpen && setMobileSidebarOpen(false)
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition-all ${
+                            isSel
+                              ? 'bg-[#218DFF]/25 border border-[#9EDCFF]/50 text-white'
+                              : 'bg-transparent border border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {arch.number} · {arch.name}
+                          </span>
+                          {isSel && (
+                            <span className="text-[8px] font-orbitron uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                              Active
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <strong className="block text-xs font-bold text-white truncate">
+                    {currentArch.number} · {currentArch.name}
+                  </strong>
+                )}
               </div>
 
               {/* Branch Navigation Switcher (Main HQ + Branches created in Settings) */}

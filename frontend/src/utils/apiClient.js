@@ -335,6 +335,18 @@ export const exbosApi = {
     apiRequest('/auth/reset-password', { method: 'POST', body: payload }),
   deleteAccount: (payload = {}) =>
     apiRequest('/auth/delete-account', { method: 'DELETE', body: payload }),
+  addBusinessArchitecture: (architectureId) =>
+    apiRequest('/auth/architectures', { method: 'POST', body: { architectureId } }),
+  replaceBusinessArchitecture: (deleteArchitectureId, newArchitectureId, confirmText = 'DELETE') =>
+    apiRequest('/auth/architectures/replace', {
+      method: 'POST',
+      body: { deleteArchitectureId, newArchitectureId, confirmText }
+    }),
+  deleteBusinessArchitecture: (architectureId, confirmText = 'DELETE') =>
+    apiRequest(`/auth/architectures/${encodeURIComponent(architectureId)}`, {
+      method: 'DELETE',
+      body: { confirmText }
+    }),
   patchWorkspace: (archId, payload) =>
     apiRequest(withScope(`/workspaces/${archId}`), { method: 'PATCH', body: payload }),
   addModuleRecord: (archId, moduleName, payload, idempotencyKey = null) =>

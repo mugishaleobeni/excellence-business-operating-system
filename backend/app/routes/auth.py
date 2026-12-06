@@ -104,6 +104,21 @@ def _strip_sensitive_user_fields(user_doc: dict) -> dict:
     clean["effectivePlan"] = eff_plan.title()
     clean["planLimits"] = get_plan_limits(eff_plan)
     clean["subscriptionExpired"] = is_expired
+
+    # Normalize enabledArchitectures (always contains at least the primary architectureId)
+    primary_arch = str(clean.get("architectureId") or "buy-and-sell").strip()
+    if primary_arch not in ARCHITECTURE_IDS:
+        primary_arch = "buy-and-sell"
+    raw_enabled = clean.get("enabledArchitectures")
+    normalized_enabled: list[str] = []
+    if isinstance(raw_enabled, list):
+        for a in raw_enabled:
+            a_str = str(a or "").strip()
+            if a_str in ARCHITECTURE_IDS and a_str not in normalized_enabled:
+                normalized_enabled.append(a_str)
+    if primary_arch not in normalized_enabled:
+        normalized_enabled.insert(0, primary_arch)
+    clean["enabledArchitectures"] = normalized_enabled
     try:
         owner_scope = (user_doc.get("ownerScopeKey") or user_doc.get("email") or "").strip().lower()
         db_conn = get_db()
@@ -1734,6 +1749,270 @@ def get_my_referral_summary():
         return error_response("Authentication required.", status_code=401)
     summary = get_user_referral_summary(db, owner_scope)
     return success_response(data=summary)
+
+
+def _get_owner_enabled_architectures(user_doc: dict) -> list[str]:
+    primary = str(user_doc.get("architectureId") or "buy-and-sell").strip()
+    if primary not in ARCHITECTURE_IDS:
+        primary = "buy-and-sell"
+    result: list[str] = []
+    raw = user_doc.get("enabledArchitectures")
+    if isinstance(raw, list):
+        for a in raw:
+            s = str(a or "").strip()
+            if s in ARCHITECTURE_IDS and s not in result:
+                result.append(s)
+    if primary not in result:
+        result.insert(0, primary)
+    return result
+
+
+def _ensure_clean_workspace_for_arch(db, scope_key: str, arch_id: str, owner_doc: dict) -> None:
+    """Create a clean zero-base workspace for (scopeKey, architectureId) if not yet initialized."""
+    existing = db.workspaces.find_one({"scopeKey": scope_key, "architectureId": arch_id})
+    if existing:
+        return
+    now_iso = datetime.now(timezone.utc).isoformat()
+    db.workspaces.insert_one(
+        {
+            "scopeKey": scope_key,
+            "architectureId": arch_id,
+            "businessName": owner_doc.get("businessName") or "ExBOS Business",
+            "location": owner_doc.get("location") or "Kigali, Rwanda",
+            "currency": owner_doc.get("currency") or "RWF",
+            "country": owner_doc.get("country") or "Rwanda",
+            "records": create_empty_record_buckets(),
+            "metrics": create_zero_metrics(),
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }
+    )
+
+
+@auth_bp.route("/architectures", methods=["POST"])
+def add_business_architecture():
+    """
+    Add another business type (architecture) to the authenticated Business Owner's account.
+    Strictly gated by subscription plan:
+      - Free / Bronze: max 1 (returns 403 PLAN_LIMIT_REACHED -> upgrade or use /architectures/replace)
+      - Silver: max 3
+      - Gold / Platinum / Super Admin: max 6 (all architectures)
+    """
+    from app.utils.entitlements import get_effective_plan, get_plan_limits
+
+    db = get_db()
+    actor, owner_scope = _resolve_team_actor(db)
+    if not actor or not owner_scope:
+        return error_response("Authentication required.", status_code=401)
+    if str(actor.get("role") or "").upper() == "BRANCH_MANAGER":
+        return error_response("Only the Business Owner can add or manage business types.", status_code=403)
+
+    owner_doc = db.users.find_one({"email": owner_scope})
+    if not owner_doc:
+        return error_response("Business owner account not found.", status_code=404)
+
+    payload = request.get_json(silent=True) or {}
+    new_arch = str(payload.get("architectureId") or "").strip()
+    if new_arch not in ARCHITECTURE_IDS:
+        return error_response(
+            f"Invalid business type '{new_arch}'. Choose one of: {', '.join(ARCHITECTURE_IDS)}.",
+            status_code=400,
+        )
+
+    current_enabled = _get_owner_enabled_architectures(owner_doc)
+    if new_arch in current_enabled:
+        _ensure_clean_workspace_for_arch(db, owner_scope, new_arch, owner_doc)
+        fresh_owner = db.users.find_one({"email": owner_scope}) or owner_doc
+        return success_response(
+            data={
+                "user": _strip_sensitive_user_fields(fresh_owner),
+                "workspaces": _load_user_workspaces(db, owner_scope),
+                "activeArchitectureId": new_arch,
+                "alreadyEnabled": True,
+            },
+            message="This business type is already active on your account.",
+        )
+
+    eff_plan, _ = get_effective_plan(owner_doc)
+    limits = get_plan_limits(eff_plan)
+    max_archs = 6 if _is_super_admin_user(owner_doc) else int(limits.get("maxArchitectures") or 1)
+
+    if len(current_enabled) >= max_archs:
+        return (
+            {
+                "success": False,
+                "error": (
+                    f"Your {eff_plan.title()} plan allows up to {max_archs} active business type(s). "
+                    "Upgrade to Silver, Gold, or Platinum to add another business type — "
+                    "or delete your existing business type to switch."
+                ),
+                "code": "PLAN_LIMIT_REACHED",
+                "details": {
+                    "plan": eff_plan,
+                    "maxArchitectures": max_archs,
+                    "currentCount": len(current_enabled),
+                },
+            },
+            403,
+        )
+
+    updated_enabled = [*current_enabled, new_arch]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    db.users.update_one(
+        {"email": owner_scope},
+        {"$set": {"enabledArchitectures": updated_enabled, "updated_at": now_iso}},
+    )
+    _ensure_clean_workspace_for_arch(db, owner_scope, new_arch, owner_doc)
+
+    fresh_owner = db.users.find_one({"email": owner_scope}) or owner_doc
+    return success_response(
+        data={
+            "user": _strip_sensitive_user_fields(fresh_owner),
+            "workspaces": _load_user_workspaces(db, owner_scope),
+            "activeArchitectureId": new_arch,
+        },
+        message="New business type added to your ExBOS account.",
+        status_code=201,
+    )
+
+
+@auth_bp.route("/architectures/replace", methods=["POST"])
+def replace_business_architecture():
+    """
+    Delete an existing business type's workspace and switch cleanly into a new business type.
+    Designed for Free/Bronze users (who cannot hold 2+ types simultaneously) or any owner doing a full switch.
+    Requires explicit confirmText == 'DELETE'.
+    """
+    db = get_db()
+    actor, owner_scope = _resolve_team_actor(db)
+    if not actor or not owner_scope:
+        return error_response("Authentication required.", status_code=401)
+    if str(actor.get("role") or "").upper() == "BRANCH_MANAGER":
+        return error_response("Only the Business Owner can replace or delete business types.", status_code=403)
+
+    owner_doc = db.users.find_one({"email": owner_scope})
+    if not owner_doc:
+        return error_response("Business owner account not found.", status_code=404)
+
+    payload = request.get_json(silent=True) or {}
+    delete_arch = str(payload.get("deleteArchitectureId") or owner_doc.get("architectureId") or "").strip()
+    new_arch = str(payload.get("newArchitectureId") or "").strip()
+    confirm_text = str(payload.get("confirmText") or "").strip().upper()
+
+    if confirm_text != "DELETE":
+        return error_response("Please type DELETE to confirm removing the existing business type.", status_code=400)
+    if delete_arch not in ARCHITECTURE_IDS or new_arch not in ARCHITECTURE_IDS:
+        return error_response("Valid deleteArchitectureId and newArchitectureId are required.", status_code=400)
+    if delete_arch == new_arch:
+        return error_response("Please select a different business type to switch into.", status_code=400)
+
+    current_enabled = _get_owner_enabled_architectures(owner_doc)
+    updated_enabled = [a for a in current_enabled if a != delete_arch]
+    if new_arch not in updated_enabled:
+        updated_enabled.append(new_arch)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    # Permanently delete the old architecture workspace for this owner
+    db.workspaces.delete_many({"scopeKey": owner_scope, "architectureId": delete_arch})
+    # Initialize clean workspace for the newly selected architecture
+    _ensure_clean_workspace_for_arch(db, owner_scope, new_arch, owner_doc)
+
+    new_primary = new_arch if owner_doc.get("architectureId") == delete_arch else owner_doc.get("architectureId") or new_arch
+    db.users.update_one(
+        {"email": owner_scope},
+        {
+            "$set": {
+                "architectureId": new_primary,
+                "enabledArchitectures": updated_enabled,
+                "enabledActivities": [new_primary],
+                "updated_at": now_iso,
+            }
+        },
+    )
+    # Keep Main HQ branch aligned if it was using the deleted architecture
+    if getattr(db, "branches", None) is not None:
+        db.branches.update_many(
+            {"scopeKey": owner_scope, "architectureId": delete_arch},
+            {"$set": {"architectureId": new_arch, "updated_at": now_iso}},
+        )
+
+    fresh_owner = db.users.find_one({"email": owner_scope}) or owner_doc
+    return success_response(
+        data={
+            "user": _strip_sensitive_user_fields(fresh_owner),
+            "workspaces": _load_user_workspaces(db, owner_scope),
+            "activeArchitectureId": new_arch,
+            "deletedArchitectureId": delete_arch,
+        },
+        message="Previous business type deleted and switched to your new business type.",
+    )
+
+
+@auth_bp.route("/architectures/<arch_id>", methods=["DELETE"])
+def delete_business_architecture(arch_id: str):
+    """
+    Delete one business type from a multi-architecture owner's account (requires at least 1 remaining).
+    Requires explicit confirmText == 'DELETE'.
+    """
+    db = get_db()
+    actor, owner_scope = _resolve_team_actor(db)
+    if not actor or not owner_scope:
+        return error_response("Authentication required.", status_code=401)
+    if str(actor.get("role") or "").upper() == "BRANCH_MANAGER":
+        return error_response("Only the Business Owner can delete business types.", status_code=403)
+
+    owner_doc = db.users.find_one({"email": owner_scope})
+    if not owner_doc:
+        return error_response("Business owner account not found.", status_code=404)
+
+    target_arch = str(arch_id or "").strip()
+    payload = request.get_json(silent=True) or {}
+    confirm_text = str(payload.get("confirmText") or request.args.get("confirmText") or "").strip().upper()
+    if confirm_text != "DELETE":
+        return error_response("Please type DELETE to confirm deleting this business type.", status_code=400)
+
+    current_enabled = _get_owner_enabled_architectures(owner_doc)
+    if target_arch not in current_enabled:
+        return error_response("Business type not found on your account.", status_code=404)
+    if len(current_enabled) <= 1:
+        return error_response(
+            "You cannot delete your only active business type. Use Delete & Switch to move to another type.",
+            status_code=400,
+        )
+
+    remaining = [a for a in current_enabled if a != target_arch]
+    next_primary = owner_doc.get("architectureId")
+    if next_primary == target_arch or next_primary not in remaining:
+        next_primary = remaining[0]
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    db.workspaces.delete_many({"scopeKey": owner_scope, "architectureId": target_arch})
+    db.users.update_one(
+        {"email": owner_scope},
+        {
+            "$set": {
+                "architectureId": next_primary,
+                "enabledArchitectures": remaining,
+                "updated_at": now_iso,
+            }
+        },
+    )
+    if getattr(db, "branches", None) is not None:
+        db.branches.update_many(
+            {"scopeKey": owner_scope, "architectureId": target_arch},
+            {"$set": {"architectureId": next_primary, "updated_at": now_iso}},
+        )
+
+    fresh_owner = db.users.find_one({"email": owner_scope}) or owner_doc
+    return success_response(
+        data={
+            "user": _strip_sensitive_user_fields(fresh_owner),
+            "workspaces": _load_user_workspaces(db, owner_scope),
+            "activeArchitectureId": next_primary,
+            "deletedArchitectureId": target_arch,
+        },
+        message="Business type deleted successfully.",
+    )
 
 
 

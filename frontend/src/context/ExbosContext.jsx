@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react'
+import { getEnabledArchitecturesForUser } from '../utils/planEntitlements'
 import {
   SIX_ARCHITECTURES,
   DEFAULT_PRICING_PLANS,
@@ -3098,6 +3099,42 @@ export function ExbosProvider({ children }) {
     return res
   }
 
+  const enabledArchitectures = useMemo(
+    () => getEnabledArchitecturesForUser(user),
+    [user]
+  )
+
+  const _applyArchitectureMutationResponse = (res) => {
+    const payloadData = res?.data?.data || res?.data || {}
+    if (payloadData.user) {
+      setUser(payloadData.user)
+    }
+    if (payloadData.workspaces && typeof payloadData.workspaces === 'object') {
+      setWorkspaces(payloadData.workspaces)
+    }
+    return {
+      ok: Boolean(res?.ok),
+      error: res?.error || res?.data?.error || '',
+      code: res?.data?.code || '',
+      data: payloadData
+    }
+  }
+
+  const addBusinessArchitecture = async (architectureId) => {
+    const res = await exbosApi.addBusinessArchitecture(architectureId)
+    return _applyArchitectureMutationResponse(res)
+  }
+
+  const replaceBusinessArchitecture = async (deleteArchitectureId, newArchitectureId, confirmText = 'DELETE') => {
+    const res = await exbosApi.replaceBusinessArchitecture(deleteArchitectureId, newArchitectureId, confirmText)
+    return _applyArchitectureMutationResponse(res)
+  }
+
+  const deleteBusinessArchitecture = async (architectureId, confirmText = 'DELETE') => {
+    const res = await exbosApi.deleteBusinessArchitecture(architectureId, confirmText)
+    return _applyArchitectureMutationResponse(res)
+  }
+
   const registerNewBusiness = async (payload) => {
     const archId = payload.architectureId || 'buy-and-sell'
     const res = await exbosApi.register({
@@ -3411,6 +3448,10 @@ export function ExbosProvider({ children }) {
         setPlatinumProgram,
         architectures,
         setArchitectures,
+        enabledArchitectures,
+        addBusinessArchitecture,
+        replaceBusinessArchitecture,
+        deleteBusinessArchitecture,
         financialTools,
         setFinancialTools,
         businesses,

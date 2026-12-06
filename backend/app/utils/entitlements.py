@@ -66,7 +66,7 @@ DEFAULT_PLAN_LIMITS: dict[str, dict] = {
         "priceRWF": 20000,
         "targetBusiness": "Growing multi-branch SME",
         "supportSla": "Priority Same-Day Support",
-        "maxArchitectures": 2,
+        "maxArchitectures": 3,
         "maxBranches": 5,
         "maxStaff": 10,
         "maxProducts": None,
