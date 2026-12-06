@@ -144,7 +144,17 @@ const REQUIRED_UI_STRINGS = [
   'Chains, farms, hospitality & large teams',
   'ExBOS helps business owners know their costs, manage daily work, see real profit, and grow a strong business.',
   'Main Features',
-  'Business Guides & Tips'
+  'Business Guides & Tips',
+
+  // Login, Forgot Password & Register Pages
+  'Enter your registered business email and password to open your live EXCELLENCE BOS workspace.',
+  "Don't have a business workspace yet?",
+  'Your calculator inputs are preserved. Sign in to view your results immediately.',
+  'Account Security Recovery',
+  'Reset Your Password',
+  'Receive Verification Code via WhatsApp',
+  '← Back to Sign In',
+  'Your password has been updated! You can now sign in to your workspace.'
 ]
 
 const DYNAMIC_PATTERN_CASES = [

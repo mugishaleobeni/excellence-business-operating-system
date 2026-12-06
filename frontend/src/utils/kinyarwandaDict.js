@@ -2554,7 +2554,26 @@ export const KINYARWANDA_DICT = {
   'exbos helps business owners know their costs, manage daily work, see real profit, and grow a strong business.':
     "ExBOS ifasha ba nyir'ubucuruzi kumenya ikiguzi cyabo, gucunga imirimo ya buri munsi, kureba inyungu nyayo, no kubaka ubucuruzi bukomeye.",
   'main features': "Imikorere y'Ingenzi",
-  'business guides & tips': "Inyoborabumenyi n'Inama z'Ubucuruzi"
+  'business guides & tips': "Inyoborabumenyi n'Inama z'Ubucuruzi",
+
+  // Login, Forgot Password & Register Pages (100% Kinyarwanda)
+  'enter your registered business email and password to open your live excellence bos workspace.':
+    "Andika imeri y'ubucuruzi yanditswe n'ijambobanga kugira ngo ufungure ubucuruzi bwawe kuri EXCELLENCE BOS.",
+  "don't have a business workspace yet?": "Nta konti y'ubucuruzi urafungura?",
+  'your calculator inputs are preserved. sign in to view your results immediately.':
+    'Imibare wanditse yabitswe. Injira urebe ibisubizo byawe ako kanya.',
+  'account security recovery': 'Gusubirana Umutekano wa Konti',
+  'reset your password': 'Hindura Ijambobanga Ryawe',
+  'receive verification code via whatsapp': 'Akira Kode yo Kwemeza kuri WhatsApp',
+  'enter your active whatsapp phone number below and we will send your 6-digit password reset code directly on whatsapp.':
+    "Andika nimero yawe ya WhatsApp ikora hano hasi, twohereze kode y'imibare 6 yo guhindura ijambobanga ako kanya kuri WhatsApp.",
+  '← back to sign in': '← Subira aho Binjirira',
+  '. enter the 6-digit code and your new password below.':
+    ". Andika kode y'imibare 6 n'ijambobanga rishya hano hasi.",
+  'your password has been updated! you can now sign in to your workspace.':
+    'Ijambobanga ryawe ryavuguruwe neza! Ushobora kwinjira muri konti yawe ubu.',
+  'select your primary architecture so excellence bos configures the right dashboard modules and financial workflows.':
+    "Hitamo ubwoko nyamukuru bw'ubucuruzi bwawe kugira ngo EXCELLENCE BOS itegure ibice n'imikorere y'imari bigukwiriye."
 }
 
 const DYNAMIC_PATTERNS = [

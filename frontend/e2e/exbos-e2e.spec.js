@@ -120,8 +120,12 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     }
 
     await page.goto('/login', { waitUntil: 'networkidle' })
+    await page.waitForTimeout(250)
     const loginText = await page.locator('body').innerText()
-    expect(loginText).toMatch(/Injira|Imeyili|Ijambo ry'ibanga/i)
+    expect(loginText).toMatch(/Injira|Imeri|Ijambobanga/i)
+    expect(loginText).not.toContain('Enter your registered business email')
+    expect(loginText).not.toContain('Andika your registered')
+    expect(loginText).not.toContain("Don't have a business workspace yet?")
     expect(pageErrors).toEqual([])
   })
 
