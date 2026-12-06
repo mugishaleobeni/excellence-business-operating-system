@@ -10,6 +10,9 @@ concurrency:
   group: exbos-ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   backend-tests:
     name: Backend Unit & Integration Tests (pytest)
@@ -84,3 +87,51 @@ jobs:
 
       - name: Run live Chromium Playwright E2E tests (including Offline Sync)
         run: npm run test:e2e
+
+  promote-dev-to-main:
+    name: Auto-Promote dev -> main (Trigger Production Deploy)
+    needs: [backend-tests, frontend-quality-build-e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout dev with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote verified dev commit to main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+
+          DEV_SHA=$(git rev-parse HEAD)
+          MAIN_SHA=$(git rev-parse origin/main)
+
+          if [ "$DEV_SHA" = "$MAIN_SHA" ]; then
+            echo "main is already at verified dev commit $DEV_SHA — nothing to promote."
+            exit 0
+          fi
+
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "Fast-forwarding main ($MAIN_SHA) -> verified dev ($DEV_SHA)..."
+            git push origin HEAD:refs/heads/main
+            echo "Successfully promoted $DEV_SHA to main. Render & Cloudflare auto-deploy triggered."
+          else
+            echo "main has commits not in dev; opening/merging Pull Request dev -> main..."
+            PR_NUM=$(gh pr list --base main --head dev --state open --json number --jq '.[0].number // empty')
+            if [ -z "$PR_NUM" ]; then
+              PR_NUM=$(gh pr create \
+                --base main \
+                --head dev \
+                --title "Auto-promote verified dev ($DEV_SHA) to main" \
+                --body "Automatically created after all Backend & Frontend CI checks passed on \`dev\`." \
+                | grep -oE '[0-9]+$')
+            fi
+            gh pr merge "$PR_NUM" --merge --auto || gh pr merge "$PR_NUM" --merge
+          fi
