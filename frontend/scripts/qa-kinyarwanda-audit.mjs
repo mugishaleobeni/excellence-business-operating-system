@@ -180,7 +180,14 @@ const REQUIRED_UI_STRINGS = [
   'Workflows',
   'Logs',
   'Search executions...',
-  'Send itemized WhatsApp reminders (products bought, paid & remaining) or verify payment to clear the unpaid list.'
+  'Send itemized WhatsApp reminders (products bought, paid & remaining) or verify payment to clear the unpaid list.',
+  'What this metric means:',
+  'Total Purchases',
+  'Total monetary value of all goods, materials, and feed ordered from suppliers.',
+  'Actual money paid out to suppliers to date via cash, bank, or mobile money.',
+  'Amount still owed to suppliers for unpaid or part-paid purchase invoices.',
+  'Total gross monetary value of all recorded sales transactions.',
+  'Net bottom-line earnings retained after deducting COGS and all expenses.'
 ]
 
 const DYNAMIC_PATTERN_CASES = [

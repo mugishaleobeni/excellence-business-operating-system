@@ -2639,7 +2639,136 @@ export const KINYARWANDA_DICT = {
   'search executions...': 'Shakisha ibikorwa byakozwe...',
   'unpaid customers & whatsapp reminders': "Abakiriya Batarishyura & Kwibutsa kuri WhatsApp",
   'send itemized whatsapp reminders (products bought, paid & remaining) or verify payment to clear the unpaid list.':
-    "Ohereza ubutumwa bwo kwibutsa kuri WhatsApp (ibicuruzwa byaguzwe, ayishyuwe n'asigaye) cyangwa wemeze ko bishyuye ngo ubakure ku rutonde rw'abatarishyura."
+    "Ohereza ubutumwa bwo kwibutsa kuri WhatsApp (ibicuruzwa byaguzwe, ayishyuwe n'asigaye) cyangwa wemeze ko bishyuye ngo ubakure ku rutonde rw'abatarishyura.",
+
+  // KPI Card Hover Tooltips ("What this metric means:") & Card Titles across Modules, Reports & Documents
+  'what this metric means': 'Icyo iki gipimo gisobanura',
+  'total purchases': 'Ibyaguzwe Byose',
+  'purchase expenses': 'Amafaranga Yishyuwe ku Byaguzwe',
+  'pending payments': 'Amafaranga Ategereje Kwishyurwa',
+  'total revenue collected': 'Amafaranga Yose Yakiriwe',
+  'total transactions': 'Ibikorwa Byose Byakozwe',
+  'outstanding payments': 'Amafaranga Asigaye Kwishyurwa',
+  'products sold': 'Ibicuruzwa Byagurishijwe',
+  'average sale value': "Impuzandengo y'Igurisha",
+  'total stock value': "Agaciro Kose k'Ububiko",
+  'active customers': 'Abakiriya Bakora',
+  'new customers': 'Abakiriya Bashya',
+  'returning customers': 'Abakiriya Bagaruka',
+  'top customer': 'Umukiriya w\'Imbere',
+  'planned batches': 'Ibyateganyijwe Gukorwa',
+  'active in progress': 'Ibirimo Gukorwa',
+  'completed batches': 'Ibyarangiye Gukorwa',
+  'total production cost': 'Ikiguzi Cyose cyo Gukora',
+  'usable units produced': 'Ibyakozwe Bizima Bigurishwa',
+  'average cost per unit': 'Ikiguzi Impuzandengo kuri Rimwe',
+  'total operating expenses': 'Ibikoreshwa Byose by\'Imikorere',
+
+  // ModuleKpiCards.jsx tooltips
+  'total monetary value of all goods, materials, and feed ordered from suppliers.':
+    "Agaciro kose k'amafaranga y'ibicuruzwa, ibikoresho fatizo, n'ibiryo by'amatungo byatumijwe ku bagemura.",
+  'actual money paid out to suppliers to date via cash, bank, or mobile money.':
+    'Amafaranga nyayo amaze kwishyurwa abagemura kugeza ubu mu ntoki, muri banki, cyangwa kuri MoMo.',
+  'amount still owed to suppliers for unpaid or part-paid purchase invoices.':
+    "Amafaranga agisigaye kwishyurwa abagemura kuri fagitire z'ibyaguzwe zitarishyurwa cyangwa zishyuwe igice.",
+  'total gross monetary value of all recorded sales transactions.':
+    "Agaciro kose k'amafaranga y'ibyagurishijwe byose byanditswe mu gitabo.",
+  'money received from customers in cash, mobile money, or bank deposits.':
+    'Amafaranga yakiriwe avuye ku bakiriya mu ntoki, kuri MoMo, cyangwa muri banki.',
+  'number of completed sales transactions logged into the ledger.':
+    "Umubare w'ibikorwa by'igurisha byarangiye byanditswe mu gitabo cy'imari.",
+  'money customers still owe on credit purchases and open balances.':
+    "Amafaranga abakiriya bakibereyemo ubucuruzi ku byo baguze ku ideni n'ibirarane.",
+  'total quantity of physical products and item units sold to customers.':
+    "Umubare wose w'ibicuruzwa byagurishijwe ku bakiriya.",
+  'average gross monetary value generated per completed sale transaction.':
+    "Impuzandengo y'amafaranga yinjira kuri buri gikorwa cy'igurisha.",
+  'total number of registered products and items in your catalog.':
+    "Umubare wose w'ibicuruzwa byanditswe mu bubiko bwawe.",
+  'monetary value of available stock on hand calculated at catalog selling price.':
+    "Agaciro k'ibicuruzwa biri mu bubiko habariwe ku giciro cyo kugurisha.",
+  'products running below minimum stock reorder thresholds.':
+    "Ibicuruzwa biri hasi y'umubare ntarengwa bikenera kurangurwa.",
+  'products with zero stock currently available for customer orders.':
+    'Ibicuruzwa byashize mu bubiko bidahari ngo bihabwe abakiriya.',
+  'total number of registered customers in your database directory.':
+    "Umubare wose w'abakiriya banditswe mu bubiko bw'ubucuruzi bwawe.",
+  'customers who actively completed purchase transactions in this period.':
+    'Abakiriya baguze ibicuruzwa muri iki gihe.',
+  'customers registered during the recent business cycle.':
+    'Abakiriya bashya banditswe muri iki gihe.',
+  'total outstanding customer balances and credit owed to your business.':
+    "Igiteranyo cy'imyenda yose abakiriya babereyemo ubucuruzi bwawe.",
+  'customer with the highest purchase value ranked by cumulative spend.':
+    'Umukiriya waguze ibintu byinshi kurusha abandi ugereranyije amafaranga yose yatanze.',
+  'production orders scheduled but not yet started.':
+    'Gahunda zo gukora ibicuruzwa ziteganyijwe ariko zitaratangira.',
+  'manufacturing batches currently running on the workshop floor.':
+    'Ibicuruzwa birimo gukorwa muri ateliye ubu.',
+  'successfully completed production runs with goods added to inventory.':
+    'Ibikorwa byo gukora byarangiye neza ibicuruzwa bikongerwa mu bubiko.',
+  'cumulative manufacturing cost of all completed production runs.':
+    'Igiteranyo cy\'ikiguzi cyose cyakoreshejwe mu gukora ibicuruzwa byarangiye.',
+  'total verified good units produced across all completed batches.':
+    "Umubare wose w'ibicuruzwa bizima byakozwe mu byiciro byarangiye.",
+  'average total manufacturing expense required to produce one sellable unit.':
+    'Impuzandengo y\'ikiguzi cyose gisabwa kugira ngo hakorwe igicuruzwa kimwe kigurishwa.',
+
+  // Reports & Documents tooltips
+  'total gross sales generated under accrual accounting for this period.':
+    'Igiteranyo cy\'ibyagurishijwe byose byabonetse muri iki gihe.',
+  'direct cost of inventory sold (not total purchase orders).':
+    "Ikiguzi nyacyo cy'ibicuruzwa byagurishijwe gusa (atari ibyaguzwe byose).",
+  'day-to-day business overheads: salaries, rent, transport, utilities.':
+    'Ibikoreshwa bya buri munsi: imishahara, ubukode, ingendo, umuriro n\'amazi.',
+  'net bottom-line earnings retained after deducting cogs and all expenses.':
+    "Inyungu nyayo isigara nyuma yo gukuramo ikiguzi cy'ibicuruzwa n'ibikoreshwa byose.",
+  'total gross value of sales made during the selected period.':
+    "Agaciro kose k'ibyagurishijwe byakozwe mu gihe wahisemo.",
+  'actual cash and electronic funds deposited into business accounts.':
+    "Amafaranga nyayo mu ntoki no kuri konti y'ubucuruzi yakiriwe.",
+  'money customers still owe you on credit purchases.':
+    'Amafaranga abakiriya bakikubereyemo ku byo baguze ku ideni.',
+  'total number of sales transactions recorded in this period.':
+    "Umubare wose w'ibikorwa by'igurisha byanditswe muri iki gihe.",
+  'total monetary value of all stock on hand, calculated at landed purchase cost.':
+    "Agaciro kose k'ibicuruzwa biri mu bubiko habariwe ku giciro cyo kurangura.",
+  'items approaching zero requiring purchase reorders to avoid lost sales.':
+    'Ibicuruzwa bigiye gushira bikenera kurangurwa ngo udahomba abakiriya.',
+  'products with completely depleted stock that cannot be fulfilled.':
+    'Ibicuruzwa byashize burundu mu bubiko bidashobora kugurishwa.',
+  'total gross value of goods and supplies purchased in this period.':
+    "Agaciro kose k'ibicuruzwa n'ibikoresho byaguzwe muri iki gihe.",
+  'total cash, momo, and bank transfers disbursed to suppliers.':
+    'Amafaranga yose yishyuwe abagemura mu ntoki, kuri MoMo no muri banki.',
+  'total unpaid balances owed to vendors and open purchase order commitments.':
+    "Imyenda yose itarishyurwa abagemura na komande z'ibyaguzwe zitararangira.",
+  'safe spendable purchasing budget after operational reserves and existing purchase commitments.':
+    "Ingengo y'imari yizewe ishobora kurangura nyuma yo kubika ibikoreshwa n'imyenda isanzwe.",
+  'total open accounts receivable owed by customers across all sales.':
+    'Igiteranyo cy\'imyenda yose abakiriya babereyemo ubucuruzi mu magurisha yose.',
+  'customer credit that has exceeded the specified repayment due date.':
+    'Imyenda y\'abakiriya yarengeje itariki ntarengwa yo kwishyurwa.',
+  'number of individual clients who have an unsettled credit balance.':
+    "Umubare w'abakiriya bafite imyenda batarishyura.",
+  'total debt payments received and posted to bank or cash accounts this month.':
+    'Amafaranga yose y\'imyenda yishyuwe akajya muri banki cyangwa mu ntoki uku kwezi.',
+  'total accounts payable obligations owed to suppliers for inventory and inputs.':
+    "Igiteranyo cy'imyenda yose ubucuruzi bubereyemo abagemura ku bicuruzwa n'ibikoresho.",
+  'procurement bills that have passed their agreed payment term date.':
+    'Fagitire z\'ibyaguzwe zarengeje itariki yemeranyijweho yo kwishyurwa.',
+  'number of individual vendors awaiting pending payments.':
+    "Umubare w'abagemura bategereje kwishyurwa.",
+  'total debt payments disbursed to suppliers from business accounts this month.':
+    "Amafaranga yose y'imyenda yishyuwe abagemura avuye kuri konti y'ubucuruzi uku kwezi.",
+  'cumulative total of invoices, receipts, quotations, and purchase orders on file.':
+    "Umubare wose wa fagitire, inyemezabwishyu, ibiciro byatanzwe na komande zibitswe.",
+  'total documents shared with customers or suppliers with external handoffs.':
+    'Inyandiko zose zasangiwe n\'abakiriya cyangwa abagemura.',
+  'invoices with remaining credit balance awaiting settlement or payment reminder.':
+    'Fagitire zisigayemo imyenda zitegereje kwishyurwa cyangwa kwibutswa.',
+  'active proforma estimates and proposals awaiting conversion to sales invoices.':
+    'Inyandiko za proforma zitegereje guhindurwa fagitire z\'igurisha.'
 }
 
 const DYNAMIC_PATTERNS = [
