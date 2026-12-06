@@ -768,6 +768,10 @@ def handle_super_admin_whatsapp_message(
                 {"email": target_email},
                 {"$set": {"accountStatus": next_status, "updated_at": now_iso}},
             )
+            db.users.update_many(
+                {"ownerScopeKey": target_email},
+                {"$set": {"accountStatus": next_status, "updated_at": now_iso}},
+            )
             db.businesses.update_one(
                 {"email": target_email},
                 {"$set": {"status": next_status, "updated_at": now_iso}},
@@ -794,6 +798,9 @@ def handle_super_admin_whatsapp_message(
                     "$set": {
                         "plan": new_plan,
                         "planTier": new_plan,
+                        "pendingPlanTier": "",
+                        "provisionalPlanTier": "",
+                        "provisionalExpiry": "",
                         "billingType": "Paid" if is_paid else "Free",
                         "monthlySpendRWF": price if is_paid else 0.0,
                         "subscriptionStatus": "Active",
@@ -803,9 +810,23 @@ def handle_super_admin_whatsapp_message(
                     }
                 },
             )
+            db.users.update_many(
+                {"ownerScopeKey": target_email},
+                {
+                    "$set": {
+                        "plan": new_plan,
+                        "planTier": new_plan,
+                        "provisionalPlanTier": "",
+                        "provisionalExpiry": "",
+                        "billingType": "Paid" if is_paid else "Free",
+                        "subscriptionExpiry": expiry,
+                        "updated_at": now_iso,
+                    }
+                },
+            )
             db.businesses.update_one(
                 {"email": target_email},
-                {"$set": {"plan": new_plan, "mrrRWF": price if is_paid else 0.0, "expiryDate": expiry, "updated_at": now_iso}},
+                {"$set": {"plan": new_plan, "pendingPlanTier": "", "billingType": "Paid" if is_paid else "Free", "mrrRWF": price if is_paid else 0.0, "monthlySpendRWF": price if is_paid else 0.0, "expiryDate": expiry, "updated_at": now_iso}},
             )
             _record_sa_audit(db, actor_email, target_email, "CHANGE_PLAN", {"plan": new_plan, "mrrRWF": price})
             set_session("sa_menu", {})
@@ -919,6 +940,10 @@ def handle_super_admin_whatsapp_message(
                 {"id": req_id},
                 {"$set": {"status": "revoked", "reviewedBy": actor_email, "reviewedAt": now_iso}},
             )
+            db.subscription_requests.update_many(
+                {"email": target_email, "status": "pending"},
+                {"$set": {"status": "revoked", "reviewedBy": actor_email, "reviewedAt": now_iso}},
+            )
             db.users.update_one(
                 {"email": target_email},
                 {
@@ -937,10 +962,46 @@ def handle_super_admin_whatsapp_message(
                     }
                 },
             )
+            db.users.update_many(
+                {"ownerScopeKey": target_email},
+                {
+                    "$set": {
+                        "plan": "Free",
+                        "planTier": "Free",
+                        "provisionalPlanTier": "",
+                        "provisionalExpiry": "",
+                        "billingType": "Free",
+                        "subscriptionExpiry": "",
+                        "updated_at": now_iso,
+                    }
+                },
+            )
             db.businesses.update_one(
                 {"email": target_email},
-                {"$set": {"plan": "Free", "pendingPlanTier": "", "billingType": "Free", "mrrRWF": 0.0, "expiryDate": "", "updated_at": now_iso}},
+                {"$set": {"plan": "Free", "pendingPlanTier": "", "billingType": "Free", "status": "Active", "mrrRWF": 0.0, "monthlySpendRWF": 0.0, "expiryDate": "", "updated_at": now_iso}},
             )
+            try:
+                from app.services.whatsapp_client import send_whatsapp_message
+
+                owner_doc = db.users.find_one({"email": target_email}, {"_id": 0}) or {}
+                owner_phone = str(owner_doc.get("phone") or "").strip()
+                if owner_phone:
+                    o_lang_raw = str(owner_doc.get("whatsappLanguage") or owner_doc.get("language") or "en").lower()
+                    o_lang = "rw" if o_lang_raw in ("rw", "kin", "kinyarwanda") else "en"
+                    biz_label = str(owner_doc.get("businessName") or target_email)
+                    rev_msg = (
+                        f"*EXCELLENCE BOS — UBWISHYU BWAHAGARITSWE*\nUbucuruzi: *{biz_label}*\nKonti yawe yasubijwe ku ifatabuguzi ry'ubuntu (*Free*). Ongera wohereze icyemezo cy'ubwishyu muri Settings -> Subscription."
+                        if o_lang == "rw"
+                        else f"*EXCELLENCE BOS — PAYMENT REVOKED*\nBusiness: *{biz_label}*\nYour account has been reverted to the *Free* plan. Please submit valid payment proof in Settings -> Subscription."
+                    )
+                    send_whatsapp_message(
+                        owner_phone,
+                        rev_msg,
+                        db=db,
+                        metadata={"type": "subscription_revoked", "userEmail": target_email, "requestId": req_id},
+                    )
+            except Exception:
+                pass
             _record_sa_audit(db, actor_email, target_email, "REVOKE_PAYMENT", {"reqId": req_id})
             set_session("sa_menu", {})
             return {
@@ -1157,10 +1218,14 @@ def handle_super_admin_quick_payment_command(
             "requestId": req_id,
         }
 
-    # REJECT / REVOKE: immediately strip 24h provisional access and revert user to Free
+    # REJECT / REVOKE: immediately strip 24h provisional access and revert user + staff to Free
     reason = reason_note or "Payment proof could not be verified."
     db.subscription_requests.update_one(
         {"id": req_id},
+        {"$set": {"status": "rejected", "reviewedBy": actor_email, "reviewedAt": now_iso, "reviewNote": reason}},
+    )
+    db.subscription_requests.update_many(
+        {"email": target_email, "status": "pending"},
         {"$set": {"status": "rejected", "reviewedBy": actor_email, "reviewedAt": now_iso, "reviewNote": reason}},
     )
     db.users.update_one(
@@ -1180,9 +1245,23 @@ def handle_super_admin_quick_payment_command(
             }
         },
     )
+    db.users.update_many(
+        {"ownerScopeKey": target_email},
+        {
+            "$set": {
+                "plan": "Free",
+                "planTier": "Free",
+                "provisionalPlanTier": "",
+                "provisionalExpiry": "",
+                "billingType": "Free",
+                "subscriptionExpiry": "",
+                "updated_at": now_iso,
+            }
+        },
+    )
     db.businesses.update_one(
         {"email": target_email},
-        {"$set": {"plan": "Free", "pendingPlanTier": "", "billingType": "Free", "mrrRWF": 0.0, "expiryDate": "", "updated_at": now_iso}},
+        {"$set": {"plan": "Free", "pendingPlanTier": "", "billingType": "Free", "status": "Active", "mrrRWF": 0.0, "monthlySpendRWF": 0.0, "expiryDate": "", "updated_at": now_iso}},
     )
     try:
         from app.services.whatsapp_client import send_whatsapp_message

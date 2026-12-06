@@ -428,6 +428,8 @@ export default function LoginPage({ isForgotPassword = false }) {
                       <Mail className="w-4 h-4 text-[#9EDCFF] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        name="email"
+                        data-testid="login-identifier-input"
                         required
                         autoComplete="username"
                         value={email}

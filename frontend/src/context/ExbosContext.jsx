@@ -1264,6 +1264,34 @@ export function ExbosProvider({ children }) {
             setSyncStatus('synced')
             setLastSyncedAt(new Date().toISOString())
           }
+          // Live User Profile & Subscription Sync (ensures WhatsApp Super Admin approve/revoke/plan-change
+          // takes effect immediately in the open Web Dashboard without requiring logout or reload)
+          if (serverData.currentUser && typeof serverData.currentUser === 'object') {
+            setUser((prev) => {
+              if (!prev) return serverData.currentUser
+              const merged = { ...prev, ...serverData.currentUser }
+              const keysToCheck = [
+                'plan',
+                'planTier',
+                'effectivePlan',
+                'subscriptionStatus',
+                'subscriptionExpiry',
+                'subscriptionExpired',
+                'provisionalAccessActive',
+                'provisionalPlanTier',
+                'provisionalExpiry',
+                'pendingPlanTier',
+                'accountStatus',
+                'billingType',
+                'architectureId'
+              ]
+              const changed =
+                keysToCheck.some((k) => prev[k] !== merged[k]) ||
+                JSON.stringify(prev.enabledArchitectures || []) !== JSON.stringify(merged.enabledArchitectures || []) ||
+                JSON.stringify(prev.planLimits || {}) !== JSON.stringify(merged.planLimits || {})
+              return changed ? merged : prev
+            })
+          }
           // Critical Stale-Snapshot Guard: if the user added/edited/deleted ANY record while this GET
           // was in-flight (or queued an offline mutation), discard this stale server snapshot so newly
           // added products/sales NEVER appear and then disappear!
@@ -1399,7 +1427,7 @@ export function ExbosProvider({ children }) {
     window.addEventListener('exbos:offline-synced', onOfflineSynced)
     window.addEventListener('focus', onFocusOrVisible)
     document.addEventListener('visibilitychange', onFocusOrVisible)
-    const syncTimer = setInterval(() => fetchAndSyncCloud(false), 30000)
+    const syncTimer = setInterval(() => fetchAndSyncCloud(false), 15000)
 
     return () => {
       isMounted = false

@@ -47,6 +47,49 @@ def get_storage_snapshot():
     db = get_db()
     scope_key = _resolve_scope_key(db)
 
+    # Resolve live authenticated actor profile directly from db.users so any WhatsApp
+    # Super Admin action (revoke, reject, approve, plan change, suspend, delete) takes
+    # immediate effect on the user's open Web Dashboard without requiring re-login.
+    live_current_user = None
+    try:
+        verify_jwt_in_request(optional=True)
+        jwt_email = get_jwt_identity()
+        if isinstance(jwt_email, str) and jwt_email.strip():
+            actor_email = jwt_email.strip().lower()
+            actor_doc = db.users.find_one({"email": actor_email})
+            if not actor_doc:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error": "Your account has been removed by the platform administrator.",
+                            "code": "ACCOUNT_DELETED",
+                        }
+                    ),
+                    401,
+                )
+            actor_status = str(actor_doc.get("accountStatus") or "Active").strip().lower()
+            if actor_status in ("suspended", "deactivated", "deleted"):
+                reason = (
+                    actor_doc.get("suspensionReason")
+                    or "Your account has been suspended by the platform administrator."
+                )
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error": f"Account suspended: {reason}",
+                            "code": "ACCOUNT_SUSPENDED",
+                        }
+                    ),
+                    403,
+                )
+            from app.routes.auth import _strip_sensitive_user_fields
+
+            live_current_user = _strip_sensitive_user_fields(actor_doc)
+    except Exception:
+        live_current_user = None
+
     # 0. Load deletion tombstones per architecture so deleted products or categories NEVER resurrect
     tombstones_by_arch: dict[str, set[str]] = {}
     if scope_key and scope_key != "default":
@@ -161,6 +204,7 @@ def get_storage_snapshot():
         "workspaces": workspaces_map,
         "transactions": transactions,
         "user": active_user,
+        "currentUser": live_current_user,
         "businesses": businesses,
         "pricingPlans": pricing_plans,
         "platinumProgram": platinum_program,

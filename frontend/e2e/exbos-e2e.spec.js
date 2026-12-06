@@ -39,18 +39,18 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
 
   test('E2E-02: Login and Register pages render interactive auth forms', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'networkidle' })
-    await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 12000 })
+    await expect(page.locator('input[name="email"], input[type="email"]')).toBeVisible({ timeout: 12000 })
     await expect(page.locator('input[type="password"]')).toBeVisible({ timeout: 12000 })
 
     await page.goto('/register', { waitUntil: 'networkidle' })
-    await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 12000 })
+    await expect(page.locator('input[name="email"], input[type="email"]')).toBeVisible({ timeout: 12000 })
     await expect(page.locator('input[type="tel"]')).toBeVisible({ timeout: 12000 })
   })
 
   test('E2E-03: Unauthenticated visit to /dashboard redirects cleanly to /login', async ({ page }) => {
     await page.goto('/dashboard')
     await page.waitForURL(/\/login/i, { timeout: 10000 })
-    await expect(page.locator('input[type="email"]')).toBeVisible()
+    await expect(page.locator('input[name="email"], input[type="email"]')).toBeVisible()
   })
 
   test('E2E-04: PWA manifest, 192x192 & 512x512 icons, and Service Worker are served cleanly', async ({ request, page }) => {
@@ -80,7 +80,7 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
   test('E2E-05: Mobile viewport (390x844) renders without horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/login', { waitUntil: 'networkidle' })
-    await expect(page.locator('input[type="email"]')).toBeVisible()
+    await expect(page.locator('input[name="email"], input[type="email"]')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(4)
   })
@@ -459,7 +459,7 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
 
   async function loginViaUi(page, email) {
     await page.goto('/login', { waitUntil: 'networkidle' })
-    await page.fill('input[type="email"]', email)
+    await page.fill('input[name="email"], input[type="email"]', email)
     await page.fill('input[type="password"]', 'StrongE2EPass!2026')
     await page.click('button[type="submit"]')
     await page.waitForURL(/\/dashboard|\/super-admin/i, { timeout: 15000 })
@@ -546,7 +546,7 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
     })
     await page.goto('/login', { waitUntil: 'networkidle' })
     await context.setOffline(true)
-    await page.fill('input[type="email"]', ownerEmail)
+    await page.fill('input[name="email"], input[type="email"]', ownerEmail)
     await page.fill('input[type="password"]', 'StrongE2EPass!2026')
     await page.click('button[type="submit"]')
 

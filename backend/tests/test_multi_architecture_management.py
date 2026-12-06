@@ -288,6 +288,79 @@ class MultiArchitectureManagementTestCase(unittest.TestCase):
         )
         self.assertEqual(res_unknown.status_code, 401)
 
+    def test_whatsapp_revoke_and_suspend_immediately_sync_to_storage_export(self):
+        """
+        Regression test:
+        Every WhatsApp Super Admin action (REJECT/REVOKE payment, suspend) immediately
+        reflects in GET /api/v1/storage/export (`currentUser` + 403 on suspend) and
+        propagates to linked staff/branch managers (`ownerScopeKey`).
+        """
+        self._create_owner("mugishaleobeni0@gmail.com", "Gold", "buy-and-sell", phone="+250781963981")
+        with self.app.app_context():
+            get_db().users.update_one(
+                {"email": "mugishaleobeni0@gmail.com"},
+                {"$set": {"isSuperAdmin": True, "role": "SUPER_ADMIN"}},
+            )
+
+        headers = self._create_owner("sync-user@exbos.test", "Free", "buy-and-sell", phone="+250788666555")
+        # Create a linked branch manager under sync-user@exbos.test
+        with self.app.app_context():
+            db = get_db()
+            db.users.delete_many({"email": "bm-sync@exbos.test"})
+            db.users.insert_one(
+                {
+                    "id": "USR-BM-SYNC",
+                    "name": "Branch Mgr",
+                    "email": "bm-sync@exbos.test",
+                    "ownerScopeKey": "sync-user@exbos.test",
+                    "role": "Branch Manager",
+                    "plan": "Silver",
+                    "planTier": "Silver",
+                    "accountStatus": "Active",
+                }
+            )
+
+        # User submits upgrade -> 24h provisional Silver active in /api/v1/storage/export
+        res_upg = self.client.post(
+            "/api/v1/auth/subscription/request-upgrade",
+            json={"plan": "Silver", "paymentReference": "MOMO-SYNC-1", "payerPhone": "+250788666555"},
+            headers=headers,
+        )
+        self.assertEqual(res_upg.status_code, 201)
+        req_id = res_upg.get_json()["data"]["id"]
+
+        snap1 = self.client.get("/api/storage?scopeKey=sync-user@exbos.test", headers=headers)
+        self.assertEqual(snap1.status_code, 200)
+        cu1 = snap1.get_json()["currentUser"]
+        self.assertEqual(cu1["effectivePlan"], "Silver")
+        self.assertTrue(cu1["provisionalAccessActive"])
+
+        # Super Admin revokes via WhatsApp REJECT -> /api/storage immediately shows Free + staff downgraded
+        with self.app.app_context():
+            rej = handle_incoming_whatsapp_message(get_db(), "+250781963981", f"REJECT {req_id} Unverified")
+            self.assertEqual(rej["action"], "sa_quick_payment_rejected")
+
+        snap2 = self.client.get("/api/storage?scopeKey=sync-user@exbos.test", headers=headers)
+        self.assertEqual(snap2.status_code, 200)
+        cu2 = snap2.get_json()["currentUser"]
+        self.assertEqual(cu2["effectivePlan"], "Free")
+        self.assertEqual(cu2["plan"], "Free")
+        self.assertFalse(cu2["provisionalAccessActive"])
+
+        with self.app.app_context():
+            bm_doc = get_db().users.find_one({"email": "bm-sync@exbos.test"})
+            self.assertEqual(bm_doc.get("plan"), "Free")
+
+            # Suspending the user causes /api/storage to immediately return 403 ACCOUNT_SUSPENDED
+            get_db().users.update_one(
+                {"email": "sync-user@exbos.test"},
+                {"$set": {"accountStatus": "Suspended", "suspensionReason": "Fraudulent proof"}},
+            )
+        snap3 = self.client.get("/api/storage?scopeKey=sync-user@exbos.test", headers=headers)
+        self.assertEqual(snap3.status_code, 403)
+        snap3_json = snap3.get_json() or {}
+        self.assertEqual((snap3_json.get("details") or {}).get("code") or snap3_json.get("code"), "ACCOUNT_SUSPENDED")
+
 
 if __name__ == "__main__":
     unittest.main()
