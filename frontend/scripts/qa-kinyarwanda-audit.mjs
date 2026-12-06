@@ -154,7 +154,32 @@ const REQUIRED_UI_STRINGS = [
   'Reset Your Password',
   'Receive Verification Code via WhatsApp',
   '← Back to Sign In',
-  'Your password has been updated! You can now sign in to your workspace.'
+  'Your password has been updated! You can now sign in to your workspace.',
+
+  // Dashboard Overview Widgets, Heatmap, Cash Flow Curve & Executions
+  'Real-time financial status & operational workflows',
+  'Total Sales',
+  'Purchases & Restock',
+  'Stock Shelf',
+  'Real Spendable Money',
+  'In Till',
+  'Cash + MoMo + Bank',
+  'Reconcile',
+  'ExBOS daily activity pulse & cross-branch performance graph.',
+  'Branch activity pulse',
+  'Hover or tap any square to inspect daily branch volume',
+  'Wholesale & Retail Commerce',
+  'Store Sales Receipts',
+  'Wholesale Restock & Expenses',
+  'Net Profit Velocity',
+  'All Flows (In vs Out)',
+  'Inflow Only',
+  'Outflow Only',
+  'Net Profit Trend',
+  'Executions',
+  'Workflows',
+  'Logs',
+  'Search executions...'
 ]
 
 const DYNAMIC_PATTERN_CASES = [
@@ -166,7 +191,14 @@ const DYNAMIC_PATTERN_CASES = [
   { input: 'Grand Total (2 items):', expectDiff: true },
   { input: 'Business Type 06 — Hybrid', expectDiff: true },
   { input: '50% OFF · First 3 Months', expectDiff: true },
-  { input: 'First 3 months, then 5,000 RWF / month', expectDiff: true }
+  { input: 'First 3 months, then 5,000 RWF / month', expectDiff: true },
+  { input: '0 purchase orders', expectDiff: true },
+  { input: '492 items on shelf', expectDiff: true },
+  { input: '= 4,200 RWF profit on items', expectDiff: true },
+  { input: '12 operations in 2026 (since Nov 14, 2026)', expectDiff: true },
+  { input: 'Total Days inflows', expectDiff: true },
+  { input: '50 live records in database', expectDiff: true },
+  { input: 'via MTN MoMo Business', expectDiff: true }
 ]
 
 const untranslated = []

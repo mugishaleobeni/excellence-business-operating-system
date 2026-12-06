@@ -2573,7 +2573,70 @@ export const KINYARWANDA_DICT = {
   'your password has been updated! you can now sign in to your workspace.':
     'Ijambobanga ryawe ryavuguruwe neza! Ushobora kwinjira muri konti yawe ubu.',
   'select your primary architecture so excellence bos configures the right dashboard modules and financial workflows.':
-    "Hitamo ubwoko nyamukuru bw'ubucuruzi bwawe kugira ngo EXCELLENCE BOS itegure ibice n'imikorere y'imari bigukwiriye."
+    "Hitamo ubwoko nyamukuru bw'ubucuruzi bwawe kugira ngo EXCELLENCE BOS itegure ibice n'imikorere y'imari bigukwiriye.",
+
+  // Dashboard Overview — Sidebar, Header, KPI Widgets, Waterfall, Branch Heatmap, Cash Flow Curve & Executions
+  'modules': 'Ibice',
+  'real-time financial status & operational workflows': "Imiterere y'imari n'imikorere y'ubucuruzi ako kanya",
+  'real-time financial status & operational workflows ·': "Imiterere y'imari n'imikorere y'ubucuruzi ako kanya ·",
+  'profit on items': 'inyungu ku bicuruzwa',
+  'inflows': 'ayinjiye',
+  'no workflows executed yet': 'Nta Bikorwa Birakorwa',
+  'your production workspace is clean and ready. click "new workflow / transaction" above to record your first sale, expense, or stock movement.':
+    'Ubucuruzi bwawe burateguye kandi buriteguye. Kanda "Andika Igikorwa" hejuru ngo wandike igurisha, igikoreshwa, cyangwa igikorwa cy\'ububiko cya mbere.',
+  'signed in': 'Winjiye Neza',
+  'total sales': 'Ibyagurishijwe Byose',
+  'purchases & restock': 'Ibyaguzwe & Kurangura',
+  'stock shelf': "Ububiko bw'Ibicuruzwa",
+  'real spendable money': 'Amafaranga Nyayo Ashobora Gukoreshwa',
+  'in till': 'Mu Isanduku',
+  'cash + momo + bank': 'Mu Ntoki + MoMo + Banki',
+  'reconcile': 'Huza Imibare',
+  'top': 'Iya Mbere',
+  'exbos daily activity pulse & cross-branch performance graph.':
+    "Imikorere ya ExBOS ya buri munsi n'igereranya ry'amashami.",
+  'branch activity pulse': "Umudundo w'Ibikorwa by'Amashami",
+  'hover or tap any square to inspect daily branch volume':
+    "Kanda cyangwa shyira akambi ku kazu ako ari ko kose urebe ibikorwa by'ishami bya buri munsi",
+  'wholesale & retail commerce': 'Ubucuruzi bwo Kurangura no Kudandaza',
+  'smart workshop production': 'Umusaruro w\'Ateliye Ugezweho',
+  'professional service hub': 'Ikigo cya Serivisi z\'Umwuga',
+  'livestock & crop operations': "Ibikorwa by'Ubworozi n'Ubuhinzi",
+  'dining & lodging enterprise': "Ibikorwa by'Ibiribwa n'Amacumbi",
+  'multi-activity enterprise': 'Ubucuruzi bufite Ibikorwa Byinshi',
+  'customer retail cash receipts vs supplier inventory replenishment & store overhead.':
+    "Amafaranga yinjira avuye ku bakiriya ugereranyije n'ayishyurwa abagemura n'ibikoreshwa by'iduka.",
+  'finished goods turnover vs raw material consumption & batch operational costs.':
+    "Ibyagurishijwe by'ibyakozwe ugereranyije n'ibikoresho fatizo n'ikiguzi cyo gukora.",
+  'billable client sessions & contracts vs technician commissions & operational supplies.':
+    "Serivisi zishyurwa n'amasezerano ugereranyije na komisiyo z'abakozi n'ibikoresho.",
+  'harvest, animal sales & dairy turnover vs commercial feed & veterinary care expenses.':
+    "Umusaruro n'igurisha ry'amatungo ugereranyije n'ibiryo by'amatungo n'ubuvuzi.",
+  'dining table orders, guest rooms & folios vs kitchen food ingredients & room upkeep.':
+    "Komande z'ibiribwa n'amacumbi ugereranyije n'ibikoreshwa mu gikoni no kwita ku byumba.",
+  'blended retail checkouts & service bookings vs consolidated group overhead.':
+    "Ibyagurishijwe bivanze n'imikorere ya serivisi ugereranyije n'ibikoreshwa byose hamwe.",
+  'store sales receipts': "Amafaranga y'Ibyagurishijwe mu Iduka",
+  'wholesale restock & expenses': 'Kurangura & Ibikoreshwa',
+  'finished goods sales': "Ibyagurishijwe by'Ibyakozwe",
+  'raw materials & batch runs': "Ibikoresho Fatizo n'Ibyakozwe",
+  'service fees & deposits': "Amafaranga ya Serivisi n'Avansi",
+  'staff commissions & supplies': "Komisiyo z'Abakozi n'Ibikoresho",
+  'livestock & yield sales': "Igurisha ry'Amatungo n'Umusaruro",
+  'feed, vet & farm overhead': "Ibiryo, Ubuvuzi n'Ibikoreshwa by'Ubworozi",
+  'dining & room folios': "Fagitire z'Ibiribwa n'Ibyumba",
+  'kitchen ingredients & rooms': "Ibikoreshwa mu Gikoni n'Ibyumba",
+  'blended cart checkout': 'Kugurisha Bivanze',
+  'consolidated operations': 'Ibikoreshwa Byose Hamwe',
+  'net profit velocity': "Umuvuduko w'Inyungu Nyayo",
+  'all flows (in vs out)': "Ibikorwa Byose (Ayinjiye n'Asoka)",
+  'inflow only': 'Ayinjiye Gusa',
+  'outflow only': 'Ayasohotse Gusa',
+  'net profit trend': "Imigendekere y'Inyungu Nyayo",
+  'executions': 'Ibikorwa Byakozwe',
+  'workflows': "Inzira z'Imikorere",
+  'logs': "Inyandiko z'Ibikorwa",
+  'search executions...': 'Shakisha ibikorwa byakozwe...'
 }
 
 const DYNAMIC_PATTERNS = [
@@ -2596,6 +2659,46 @@ const DYNAMIC_PATTERNS = [
   {
     regex: /^First\s+(\d+)\s+months?,\s*then\s+(.+?)\s*\/\s*month$/i,
     replace: (_, m, price) => `Amezi ${m} ya mbere, nyuma ni ${price} / ukwezi`
+  },
+  {
+    regex: /^(.+?)\s+Modules$/i,
+    replace: (_, mod) => `Ibice bya ${translateToKinyarwanda(mod)}`
+  },
+  {
+    regex: /^([\d,]+)\s+purchase orders?$/i,
+    replace: (_, n) => `Komande ${n} z'Ibyaguzwe`
+  },
+  {
+    regex: /^([\d,]+)\s+items on shelf$/i,
+    replace: (_, n) => `Ibicuruzwa ${n} mu bubiko`
+  },
+  {
+    regex: /^=\s*(.+?)\s+profit on items$/i,
+    replace: (_, amt) => `= ${amt} inyungu ku bicuruzwa`
+  },
+  {
+    regex: /^([\d,]+)\s+operations in (\d{4})\s*\(since (.+)\)$/i,
+    replace: (_, n, yr, since) => `Ibikorwa ${n} muri ${yr} (kuva ${since})`
+  },
+  {
+    regex: /^Total\s+(Days|Weeks|Months)\s+inflows$/i,
+    replace: (_, p) => `Igiteranyo cy'ayinjiye (${translateToKinyarwanda(p)})`
+  },
+  {
+    regex: /^([\d,]+)\s+live records in database$/i,
+    replace: (_, n) => `Inyandiko ${n} ziri mu bubiko`
+  },
+  {
+    regex: /^via\s+(.+)$/i,
+    replace: (_, method) => `binyuze kuri ${translateToKinyarwanda(method)}`
+  },
+  {
+    regex: /^Live baseline\s*\((\d+)\s+entries\)$/i,
+    replace: (_, n) => `Ibikorwa bihari (inyandiko ${n})`
+  },
+  {
+    regex: /^Welcome back,\s*(.+?)!?$/i,
+    replace: (_, name) => `Murakaza neza nanone, ${name}!`
   },
   {
     regex: /^Insufficient stock:\s*requested\s+([\d.,]+),\s*only\s+([\d.,]+)\s+(.+?)\s+available\.?$/i,

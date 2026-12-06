@@ -750,8 +750,24 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
 
     await loginViaUi(page, ownerEmail)
     await expect(page.locator('body')).toContainText(/Kigali E2E Shop/i, { timeout: 10000 })
+    await page.waitForTimeout(250)
     const bodyText = await page.locator('body').innerText()
     expect(bodyText).toMatch(/Ibicuruzwa|Ibyagurishijwe|Raporo|Igenamiterere|Incamake|Ububiko/i)
+    for (const phrase of [
+      'Real-time financial',
+      'Stock Shelf',
+      'In Till',
+      'Cash + MoMo + Bank',
+      'Branch activity pulse',
+      'All Flows (In vs Out)',
+      'Inflow Only',
+      'Outflow Only',
+      'Net Profit Velocity',
+      'Net Profit Trend',
+      'Executions'
+    ]) {
+      expect(bodyText, `Untranslated English phrase on Kinyarwanda Dashboard: "${phrase}"`).not.toContain(phrase)
+    }
 
     // Verify browser auto-translate is disabled & DOM translate guard blocks Google Translate <font> insertBefore crashes
     const guardCheck = await page.evaluate(() => {
