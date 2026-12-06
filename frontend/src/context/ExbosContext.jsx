@@ -1108,6 +1108,7 @@ export function ExbosProvider({ children }) {
     })
   }
 
+  const [catalogMeta, setCatalogMeta] = useState({})
   const [workspaces, setWorkspaces] = useState(() => {
     const initialScope = String(user?.ownerScopeKey || user?.email || '').trim().toLowerCase()
     const cached = readScopedOfflineCache(initialScope)
@@ -1305,6 +1306,9 @@ export function ExbosProvider({ children }) {
             return
           }
           isFetchingCloudRef.current = true
+          if (serverData.catalogMeta && typeof serverData.catalogMeta === 'object') {
+            setCatalogMeta(serverData.catalogMeta)
+          }
           if (serverData.workspaces && typeof serverData.workspaces === 'object') {
             const sanitized = sanitizeUserWorkspaces(serverData.workspaces)
             setWorkspaces((prev) => {
@@ -3497,6 +3501,7 @@ export function ExbosProvider({ children }) {
         setExportHistory,
         workspaces: scopedWorkspaces,
         allWorkspaces: workspaces,
+        catalogMeta,
         updateWorkspace,
         addRecord,
         updateRecord,

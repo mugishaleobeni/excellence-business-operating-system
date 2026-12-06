@@ -168,6 +168,35 @@ def get_storage_snapshot():
                 if not any(str(x.get("id") or "") == m_id for x in b_list if isinstance(x, dict)):
                     b_list.insert(0, clean_m)
 
+    # Cap embedded Inventory/Products in /api/storage to 500 items per architecture so
+    # 100k-1M+ product accounts never blow up JSON payload size or Render RAM; full catalog
+    # is fetched 50/page via GET /api/v1/workspaces/<arch_id>/catalog.
+    EMBEDDED_STORAGE_CAP = 500
+    catalog_meta: dict[str, dict] = {}
+    for a_id, ws_obj in workspaces_map.items():
+        recs = ws_obj.get("records") if isinstance(ws_obj, dict) else None
+        if isinstance(recs, dict):
+            inv_arr = recs.get("Inventory") or []
+            prod_arr = recs.get("Products") or []
+            if len(inv_arr) > EMBEDDED_STORAGE_CAP:
+                recs["Inventory"] = inv_arr[:EMBEDDED_STORAGE_CAP]
+            if len(prod_arr) > EMBEDDED_STORAGE_CAP:
+                recs["Products"] = prod_arr[:EMBEDDED_STORAGE_CAP]
+            indexed_total = 0
+            if scope_key and scope_key != "default":
+                try:
+                    indexed_total = int(
+                        db.products.count_documents({"scopeKey": scope_key, "architectureId": a_id})
+                    )
+                except Exception:
+                    indexed_total = 0
+            effective_total = max(indexed_total, len(inv_arr))
+            catalog_meta[a_id] = {
+                "totalProducts": effective_total,
+                "embeddedCount": len(recs.get("Inventory") or []),
+                "paginated": effective_total > EMBEDDED_STORAGE_CAP,
+            }
+
     # 2. Load recent financial ledger transactions (STRICTLY isolated to authenticated tenant scope_key; never return all users' transactions when scope_key is default!)
     if scope_key and scope_key != "default":
         tx_cursor = db.transactions.find({"scopeKey": scope_key}).sort("timestamp", -1).limit(500)
@@ -202,6 +231,7 @@ def get_storage_snapshot():
 
     snapshot = {
         "workspaces": workspaces_map,
+        "catalogMeta": catalog_meta,
         "transactions": transactions,
         "user": active_user,
         "currentUser": live_current_user,

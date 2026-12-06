@@ -349,6 +349,16 @@ export const exbosApi = {
     }),
   patchWorkspace: (archId, payload) =>
     apiRequest(withScope(`/workspaces/${archId}`), { method: 'PATCH', body: payload }),
+  getPaginatedCatalog: (archId, { page = 1, limit = 50, q = '', category = '', branchId = '', stockStatus = 'all' } = {}) => {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    if (q) params.set('q', q)
+    if (category && category !== 'all') params.set('category', category)
+    if (branchId && branchId !== 'all') params.set('branchId', branchId)
+    if (stockStatus && stockStatus !== 'all') params.set('stockStatus', stockStatus)
+    return apiRequest(withScope(`/workspaces/${archId}/catalog?${params.toString()}`))
+  },
   addModuleRecord: (archId, moduleName, payload, idempotencyKey = null) =>
     apiRequest(withScope(`/workspaces/${archId}/records/${moduleName}`), {
       method: 'POST',

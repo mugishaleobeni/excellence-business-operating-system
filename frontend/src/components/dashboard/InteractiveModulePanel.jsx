@@ -123,10 +123,59 @@ export default function InteractiveModulePanel({
     applyMakeSellTrade,
     isBranchManager,
     activeBranchPermissions,
+    catalogMeta = {},
     logout
   } = useExbos()
 
   const isProductCatalogModule = ['Products', 'Inventory', 'Catalog'].includes(activeModule)
+  const [serverCatalogPage, setServerCatalogPage] = useState(1)
+  const [serverCatalogState, setServerCatalogState] = useState({
+    loading: false,
+    items: [],
+    totalCount: 0,
+    totalPages: 1
+  })
+  const isLargePaginatedCatalog = Boolean(
+    isProductCatalogModule &&
+      activePage !== 'Categories' &&
+      catalogMeta?.[activeArchId]?.paginated &&
+      (typeof navigator === 'undefined' || navigator.onLine)
+  )
+
+  useEffect(() => {
+    setServerCatalogPage(1)
+  }, [activeArchId, activeBranchId, searchQuery, activeModule, activePage])
+
+  useEffect(() => {
+    if (!isLargePaginatedCatalog) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setServerCatalogState((prev) => ({ ...prev, loading: true }))
+      const res = await apiClient.getPaginatedCatalog(activeArchId, {
+        page: serverCatalogPage,
+        limit: 50,
+        q: String(searchQuery || '').trim(),
+        branchId: activeBranchId || 'main',
+        stockStatus: activePage === 'Out of Stock' ? 'out' : activePage === 'Low Stock' ? 'low' : 'all'
+      })
+      if (cancelled) return
+      if (res.ok && res.data?.data) {
+        const d = res.data.data
+        setServerCatalogState({
+          loading: false,
+          items: Array.isArray(d.items) ? d.items : [],
+          totalCount: Number(d.totalCount || 0),
+          totalPages: Math.max(1, Number(d.totalPages || 1))
+        })
+      } else {
+        setServerCatalogState((prev) => ({ ...prev, loading: false }))
+      }
+    }, 220)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [isLargePaginatedCatalog, activeArchId, activeBranchId, serverCatalogPage, searchQuery, activePage])
   const blockAddProduct = Boolean(isBranchManager && isProductCatalogModule && activeBranchPermissions?.canAddInventory === false)
   const blockAddPurchase = Boolean(
     isBranchManager &&
@@ -2373,12 +2422,47 @@ export default function InteractiveModulePanel({
               />
             )}
 
+          {isLargePaginatedCatalog && (
+            <div className="px-4 py-3 rounded-2xl bg-[#218DFF]/10 border border-[#218DFF]/35 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9EDCFF]">
+              <div>
+                <strong className="text-white">
+                  Enterprise Paginated Catalog (50 / page)
+                </strong>
+                {' · '}
+                {serverCatalogState.loading
+                  ? 'Loading products from MongoDB...'
+                  : `Showing ${(serverCatalogPage - 1) * 50 + (serverCatalogState.items.length ? 1 : 0)}–${(serverCatalogPage - 1) * 50 + serverCatalogState.items.length} of ${serverCatalogState.totalCount.toLocaleString()} total products`}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={serverCatalogPage <= 1 || serverCatalogState.loading}
+                  onClick={() => setServerCatalogPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white font-bold cursor-pointer"
+                >
+                  Prev 50
+                </button>
+                <span className="font-mono text-white px-2">
+                  Page {serverCatalogPage} / {serverCatalogState.totalPages.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  disabled={serverCatalogPage >= serverCatalogState.totalPages || serverCatalogState.loading}
+                  onClick={() => setServerCatalogPage((p) => Math.min(serverCatalogState.totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white font-bold cursor-pointer"
+                >
+                  Next 50
+                </button>
+              </div>
+            </div>
+          )}
+
           <UniversalModuleTable
-            searchQuery={searchQuery}
+            searchQuery={isLargePaginatedCatalog ? '' : searchQuery}
             title={`${currentArch.name} · ${activeModule} (${activePage})`}
             subtitle={`Organized ledger records, status tracking, and row actions for ${activePage}.`}
             columns={columns}
-            data={isCategoriesPage ? categoryRows : records}
+            data={isCategoriesPage ? categoryRows : isLargePaginatedCatalog ? serverCatalogState.items : records}
             onAddNew={
               isCategoriesPage
                 ? handleOpenCreateCategory

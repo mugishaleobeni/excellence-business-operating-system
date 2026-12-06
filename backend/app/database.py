@@ -114,6 +114,7 @@ def get_db() -> Database:
 def ensure_indexes(db: Database) -> None:
     """Create collection indexes for high-throughput queries and uniqueness constraints."""
     db.users.create_index([("email", ASCENDING)], unique=True, name="idx_users_email_unique")
+    db.users.create_index([("phone", ASCENDING)], name="idx_users_phone")
     db.users.create_index([("architectureId", ASCENDING)], name="idx_users_architecture")
 
     db.businesses.create_index([("id", ASCENDING)], unique=True, name="idx_businesses_id_unique")
@@ -151,6 +152,44 @@ def ensure_indexes(db: Database) -> None:
     db.module_records.create_index(
         [("architectureId", ASCENDING), ("bucket", ASCENDING)],
         name="idx_module_records_arch_bucket",
+    )
+    db.module_records.create_index(
+        [
+            ("scopeKey", ASCENDING),
+            ("architectureId", ASCENDING),
+            ("bucket", ASCENDING),
+            ("updated_at", DESCENDING),
+        ],
+        name="idx_module_records_paginated",
+    )
+
+    # Enterprise 1M+ SKU indexes on db.products (fast O(log N) upserts, pagination, category & SKU lookup)
+    db.products.create_index(
+        [("scopeKey", ASCENDING), ("architectureId", ASCENDING), ("id", ASCENDING)],
+        unique=True,
+        name="idx_products_lookup",
+    )
+    db.products.create_index(
+        [("scopeKey", ASCENDING), ("architectureId", ASCENDING), ("sku", ASCENDING)],
+        name="idx_products_sku",
+    )
+    db.products.create_index(
+        [
+            ("scopeKey", ASCENDING),
+            ("architectureId", ASCENDING),
+            ("category", ASCENDING),
+            ("updated_at", DESCENDING),
+        ],
+        name="idx_products_cat_updated",
+    )
+    db.products.create_index(
+        [
+            ("scopeKey", ASCENDING),
+            ("architectureId", ASCENDING),
+            ("branchId", ASCENDING),
+            ("updated_at", DESCENDING),
+        ],
+        name="idx_products_branch_updated",
     )
 
     db.platform_config.create_index(

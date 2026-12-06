@@ -361,6 +361,58 @@ class MultiArchitectureManagementTestCase(unittest.TestCase):
         snap3_json = snap3.get_json() or {}
         self.assertEqual((snap3_json.get("details") or {}).get("code") or snap3_json.get("code"), "ACCOUNT_SUSPENDED")
 
+    def test_enterprise_paginated_catalog_50_per_page_and_storage_cap(self):
+        """
+        Phase 2 Enterprise Scale test:
+        - Bulk importing >500 products caps embedded db.workspaces at 500 (preventing 16MB BSON crash).
+        - GET /api/storage reports catalogMeta.paginated=True and totalProducts=650.
+        - GET /api/v1/workspaces/buy-and-sell/catalog serves 50 items/page + SKU search accurately.
+        """
+        headers = self._create_owner("scale-user@exbos.test", "Gold", "buy-and-sell", phone="+250788444555")
+        items = [
+            {
+                "name": f"Enterprise Item {i:04d}",
+                "sku": f"ENT-{i:04d}",
+                "category": "Electronics" if i % 2 == 0 else "Hardware",
+                "purchasePriceRWF": 1000,
+                "sellingPriceRWF": 1500,
+                "quantity": 10,
+            }
+            for i in range(1, 651)
+        ]
+        res_bulk = self.client.post(
+            "/api/v1/workspaces/buy-and-sell/records/Inventory/bulk",
+            json={"items": items, "branchId": "main"},
+            headers=headers,
+        )
+        self.assertEqual(res_bulk.status_code, 201)
+        self.assertEqual(res_bulk.get_json()["data"]["createdCount"], 650)
+
+        # /api/storage caps embedded Inventory at 500 and marks paginated=True
+        snap = self.client.get("/api/storage?scopeKey=scale-user@exbos.test", headers=headers)
+        self.assertEqual(snap.status_code, 200)
+        snap_data = snap.get_json()
+        meta = snap_data["catalogMeta"]["buy-and-sell"]
+        self.assertEqual(meta["totalProducts"], 650)
+        self.assertEqual(meta["embeddedCount"], 500)
+        self.assertTrue(meta["paginated"])
+
+        # Paginated catalog API serves 50/page across 13 pages
+        p1 = self.client.get("/api/v1/workspaces/buy-and-sell/catalog?page=1&limit=50", headers=headers)
+        self.assertEqual(p1.status_code, 200)
+        p1_data = p1.get_json()["data"]
+        self.assertEqual(len(p1_data["items"]), 50)
+        self.assertEqual(p1_data["totalCount"], 650)
+        self.assertEqual(p1_data["totalPages"], 13)
+        self.assertEqual(p1_data["totalStockValueRWF"], 650 * 10 * 1000)
+
+        # Server-side SKU search finds item #649 (outside the 500 embedded cap!)
+        q_res = self.client.get("/api/v1/workspaces/buy-and-sell/catalog?q=ENT-0649", headers=headers)
+        self.assertEqual(q_res.status_code, 200)
+        q_data = q_res.get_json()["data"]
+        self.assertEqual(q_data["totalCount"], 1)
+        self.assertEqual(q_data["items"][0]["sku"], "ENT-0649")
+
 
 if __name__ == "__main__":
     unittest.main()
