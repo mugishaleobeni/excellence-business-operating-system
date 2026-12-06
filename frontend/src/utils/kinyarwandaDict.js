@@ -2636,7 +2636,10 @@ export const KINYARWANDA_DICT = {
   'executions': 'Ibikorwa Byakozwe',
   'workflows': "Inzira z'Imikorere",
   'logs': "Inyandiko z'Ibikorwa",
-  'search executions...': 'Shakisha ibikorwa byakozwe...'
+  'search executions...': 'Shakisha ibikorwa byakozwe...',
+  'unpaid customers & whatsapp reminders': "Abakiriya Batarishyura & Kwibutsa kuri WhatsApp",
+  'send itemized whatsapp reminders (products bought, paid & remaining) or verify payment to clear the unpaid list.':
+    "Ohereza ubutumwa bwo kwibutsa kuri WhatsApp (ibicuruzwa byaguzwe, ayishyuwe n'asigaye) cyangwa wemeze ko bishyuye ngo ubakure ku rutonde rw'abatarishyura."
 }
 
 const DYNAMIC_PATTERNS = [
@@ -2699,6 +2702,10 @@ const DYNAMIC_PATTERNS = [
   {
     regex: /^Welcome back,\s*(.+?)!?$/i,
     replace: (_, name) => `Murakaza neza nanone, ${name}!`
+  },
+  {
+    regex: /^Unpaid Customers & WhatsApp Reminders\s*\((\d+)\)$/i,
+    replace: (_, n) => `Abakiriya Batarishyura & Kwibutsa kuri WhatsApp (${n})`
   },
   {
     regex: /^Insufficient stock:\s*requested\s+([\d.,]+),\s*only\s+([\d.,]+)\s+(.+?)\s+available\.?$/i,

@@ -179,7 +179,8 @@ const REQUIRED_UI_STRINGS = [
   'Executions',
   'Workflows',
   'Logs',
-  'Search executions...'
+  'Search executions...',
+  'Send itemized WhatsApp reminders (products bought, paid & remaining) or verify payment to clear the unpaid list.'
 ]
 
 const DYNAMIC_PATTERN_CASES = [
@@ -198,7 +199,8 @@ const DYNAMIC_PATTERN_CASES = [
   { input: '12 operations in 2026 (since Nov 14, 2026)', expectDiff: true },
   { input: 'Total Days inflows', expectDiff: true },
   { input: '50 live records in database', expectDiff: true },
-  { input: 'via MTN MoMo Business', expectDiff: true }
+  { input: 'via MTN MoMo Business', expectDiff: true },
+  { input: 'Unpaid Customers & WhatsApp Reminders (1)', expectDiff: true }
 ]
 
 const untranslated = []

@@ -334,11 +334,53 @@ export default function InteractiveModulePanel({
       })
     }
 
-    // When on Customer Outstanding Balances, filter strictly to customers who owe money
+    // When on Customer Outstanding Balances, show ONLY customers who owe money to the business
+    // (merging both Customers with balanceOwedRWF > 0 and unpaid/part-paid credit Sales).
     if (activeModule === 'Customers' && (activePage === 'Outstanding Balances' || activePage === 'Customer Balances')) {
       list = list.filter((item) => {
-        const owed = Number(item.balanceOwedRWF ?? item.amountRWF) || 0
-        return owed > 0 || String(item.status || '').toLowerCase().includes('owed') || String(item.status || '').toLowerCase().includes('overdue')
+        const owed = Number(item.balanceOwedRWF ?? item.remainingAmountRWF ?? item.amountRWF) || 0
+        return owed > 0
+      })
+      const existingNames = new Set(
+        list.map((c) => String(c.title || c.name || c.customerName || '').trim().toLowerCase()).filter(Boolean)
+      )
+      const salesList = Array.isArray(recordsMap['Sales']) ? recordsMap['Sales'] : []
+      salesList.forEach((s) => {
+        const total = Number(s.amountRWF || 0)
+        const st = String(s.paymentStatus || s.status || '').toLowerCase()
+        const paid =
+          s.paidAmountRWF !== undefined
+            ? Number(s.paidAmountRWF)
+            : st.includes('part')
+            ? Math.round(total / 2)
+            : st.includes('unpaid') || st.includes('credit')
+            ? 0
+            : total
+        const rem =
+          s.remainingAmountRWF !== undefined
+            ? Number(s.remainingAmountRWF)
+            : s.balanceRWF !== undefined
+            ? Number(s.balanceRWF)
+            : Math.max(0, total - paid)
+        if (rem > 0) {
+          const cname = String(s.customerName || s.customer || 'Walk-in Client').trim()
+          const key = cname.toLowerCase()
+          if (!existingNames.has(key)) {
+            existingNames.add(key)
+            list.push({
+              id: `DEBT-${s.id}`,
+              date: s.date || new Date().toISOString().slice(0, 10),
+              title: cname,
+              name: cname,
+              phone: s.customerPhone || '',
+              subtitle: `Bought: ${s.title || s.productTitle || 'Order'} · Paid: ${paid.toLocaleString()} RWF`,
+              amountRWF: rem,
+              balanceOwedRWF: rem,
+              status: paid > 0 ? 'Partially Paid' : 'Unpaid / Credit',
+              category: 'Customer Credit'
+            })
+          }
+        }
       })
     }
 
@@ -351,7 +393,7 @@ export default function InteractiveModulePanel({
     }
 
     return list
-  }, [rawModuleRecords, transactions, bucketKey, activePage, activeArchId, activeModule])
+  }, [rawModuleRecords, recordsMap, transactions, bucketKey, activePage, activeArchId, activeModule])
 
   // Available recorded products / items to sell based on architecture (ODT Section 2 Item Picker Rule)
   // Merge all catalog buckets (Inventory, Products, FinishedGoods, Stock) so existing & newly created
@@ -2308,12 +2350,13 @@ export default function InteractiveModulePanel({
             </div>
           )}
 
-          {(activeModule === 'Customers' || activeModule === 'Sales') && (
-            <UnpaidCustomersReminderPanel
-              activeArchId={activeArchId}
-              hideFinancials={hideFinancials}
-            />
-          )}
+          {activeModule === 'Customers' &&
+            (activePage === 'Outstanding Balances' || activePage === 'Customer Balances') && (
+              <UnpaidCustomersReminderPanel
+                activeArchId={activeArchId}
+                hideFinancials={hideFinancials}
+              />
+            )}
 
           <UniversalModuleTable
             searchQuery={searchQuery}
