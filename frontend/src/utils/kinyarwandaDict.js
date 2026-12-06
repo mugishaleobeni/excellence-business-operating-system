@@ -2503,10 +2503,81 @@ export const KINYARWANDA_DICT = {
   '6-digit verification code': 'Kode y\'Imibare 6 yo Kwemeza',
   'restricted action': 'Igikorwa Cyahagaritswe',
   'verify whatsapp': 'Emeza WhatsApp',
-  'whatsapp verified successfully! you can now continue to step 3.': 'WhatsApp yemejwe neza! Ushobora gukomeza ku ntambwe ya 3.'
+  'whatsapp verified successfully! you can now continue to step 3.': 'WhatsApp yemejwe neza! Ushobora gukomeza ku ntambwe ya 3.',
+
+  // Landing Page — Hero, Why Choose ExBOS, Business Types, Financial Tools, Pricing & Footer (100% Kinyarwanda)
+  'great businesses need more than great ideas. understand your costs, manage your operations, track performance, and make smarter decisions with exbos (excellence business operations system).':
+    'Ubucuruzi bukomeye bukenera ibirenze ibitekerezo byiza. Sobanukirwa ikiguzi cyawe, ucunge ibikorwa byawe, ukurikirane imikorere, kandi ufate ibyemezo byiza ukoresheje ExBOS (Excellence Business Operations System).',
+  'easy whatsapp entry': 'Kwinjiza Amakuru kuri WhatsApp',
+  'turn everyday whatsapp messages into neat business records.':
+    "Hindura ubutumwa bwa WhatsApp bwa buri munsi inyandiko z'ubucuruzi zitunganye.",
+  'smart stock tracking': 'Gukurikirana Ububiko Neza',
+  'track products, stock counts, purchases, and sales in one place.':
+    "Kurikirana ibicuruzwa, umubare w'ibiri mu bubiko, ibyaguzwe, n'ibyagurishijwe ahantu hamwe.",
+  'sales & profit view': "Ibyagurishijwe n'Inyungu",
+  'see your daily sales, expenses, and real profit clearly.':
+    "Reba ibyagurishijwe bya buri munsi, amafaranga yasohotse, n'inyungu nyayo mu buryo busobanutse.",
+  'money planning': "Igenamigambi ry'Amafaranga",
+  'plan ahead so your business always has enough cash ready.':
+    'Teganya mbere kugira ngo ubucuruzi bwawe buhorane amafaranga ahagije.',
+  'customer records': "Inyandiko z'Abakiriya",
+  'keep customer details, orders, and unpaid balances in one place.':
+    "Bika amakuru y'abakiriya, komande zabo, n'imyenda batarishyura ahantu hamwe.",
+  'clear money reports': "Raporo z'Amafaranga Zisobanutse",
+  'see how your business is doing with simple, easy-to-read reports.':
+    'Reba uko ubucuruzi bwawe buhagaze ukoresheje raporo zoroshye gusoma.',
+  '6 business types · one simple system': "Ubwoko 6 bw'Ubucuruzi · Sisitemu Imwe Yoroshye",
+  '6 business types': "Ubwoko 6 bw'Ubucuruzi",
+  'one simple system': 'Sisitemu Imwe Yoroshye',
+  'business types': "Ubwoko bw'Ubucuruzi",
+  'find out how many sales you need each month to cover your bills':
+    "Menya umubare w'ibyo ugomba kugurisha buri kwezi ngo wishyure ibikoreshwa byose",
+  'solves: selling at a loss without knowing how many sales you need':
+    "Gikemura: Kugurisha uhomba utazi umubare w'ibyo ugomba kugurisha",
+  'know how much money your business needs for 6 slow months':
+    "Menya amafaranga ubucuruzi bwawe bukeneye ngo bubeho amezi 6 y'icuruzwa rike",
+  'equipment, shop rent, first stock, and business papers':
+    "Ibikoresho, ubukode bw'iduka, ububiko bw'itangiriro, n'ibyangombwa by'ubucuruzi",
+  'check if your selling price brings real profit after paying bills':
+    'Reba niba igiciro cyo kugurisha kiguha inyungu nyayo nyuma yo kwishyura ibikoreshwa',
+  'solves: setting prices too low to cover monthly bills':
+    'Gikemura: Gushyiraho ibiciro biri hasi bidashobora kwishyura ibikoreshwa bya buri kwezi',
+  '6 months of business bills protected for emergencies':
+    "Ibikoreshwa by'ubucuruzi by'amezi 6 bibitswe ku bw'ibibazo bitunguranye",
+  'solves: broken tools or emergencies stopping your business':
+    'Gikemura: Ibikoresho byangiritse cyangwa ibibazo bitunguranye bihagarika ubucuruzi bwawe',
+  'solves: financial uncertainty': 'Gikemura: Kutamenya neza uko imari ihagaze',
+  'solo trader getting off paper': "Umucuruzi wigenga uva mu nyandiko z'impapuro",
+  'busy single-shop or workshop': 'Iduka rimwe cyangwa ateliye ikora cyane',
+  'growing multi-branch sme': "Ikigo cy'ubucuruzi gikura gifite amashami menshi",
+  'chains, farms, hospitality & large teams': "Amaduka menshi, ubworozi, amahoteri n'amatsinda manini",
+  'exbos helps business owners know their costs, manage daily work, see real profit, and grow a strong business.':
+    "ExBOS ifasha ba nyir'ubucuruzi kumenya ikiguzi cyabo, gucunga imirimo ya buri munsi, kureba inyungu nyayo, no kubaka ubucuruzi bukomeye.",
+  'main features': "Imikorere y'Ingenzi",
+  'business guides & tips': "Inyoborabumenyi n'Inama z'Ubucuruzi"
 }
 
 const DYNAMIC_PATTERNS = [
+  {
+    regex: /^Business Type\s+(\d+)$/i,
+    replace: (_, num) => `Ubwoko bw'Ubucuruzi ${num}`
+  },
+  {
+    regex: /^(\d+)%\s+OFF\s*·\s*First\s+(\d+)\s+Months?$/i,
+    replace: (_, pct, m) => `Igabanyirizwa rya ${pct}% · Amezi ${m} ya Mbere`
+  },
+  {
+    regex: /^(\d+)%\s+OFF$/i,
+    replace: (_, pct) => `Igabanyirizwa rya ${pct}%`
+  },
+  {
+    regex: /^First\s+(\d+)\s+Months?$/i,
+    replace: (_, m) => `Amezi ${m} ya Mbere`
+  },
+  {
+    regex: /^First\s+(\d+)\s+months?,\s*then\s+(.+?)\s*\/\s*month$/i,
+    replace: (_, m, price) => `Amezi ${m} ya mbere, nyuma ni ${price} / ukwezi`
+  },
   {
     regex: /^Insufficient stock:\s*requested\s+([\d.,]+),\s*only\s+([\d.,]+)\s+(.+?)\s+available\.?$/i,
     replace: (_, req, avail, unit) => `Ububiko ntibuhagije: wasabye ${req}, hasigaye ${avail} ${unit} gusa.`

@@ -93,8 +93,31 @@ test.describe('ExBOS Live Browser E2E & PWA Verification', () => {
       window.localStorage.setItem('exbos_lang', 'rw')
     })
     await page.goto('/', { waitUntil: 'networkidle' })
+    await page.waitForTimeout(250)
     const homeText = await page.locator('body').innerText()
     expect(homeText).toMatch(/Ahabanza|Imikorere|Ibiciro|Injira/i)
+    // Ensure zero leftover English landing-page strings remain in Kinyarwanda mode
+    const forbiddenEnglish = [
+      'Great businesses need more than great ideas',
+      'Easy WhatsApp Entry',
+      'Smart Stock Tracking',
+      'Customer Records',
+      'Clear Money Reports',
+      '6 Business Types',
+      'Business Type 0',
+      'Solves:',
+      'Solo trader getting off paper',
+      'Busy single-shop or workshop',
+      'Growing multi-branch SME',
+      'First 3 Months',
+      'First 3 months, then',
+      'Main Features',
+      'Business Guides & Tips',
+      'ExBOS helps business owners'
+    ]
+    for (const phrase of forbiddenEnglish) {
+      expect(homeText, `Untranslated English phrase leaked on Kinyarwanda landing page: "${phrase}"`).not.toContain(phrase)
+    }
 
     await page.goto('/login', { waitUntil: 'networkidle' })
     const loginText = await page.locator('body').innerText()

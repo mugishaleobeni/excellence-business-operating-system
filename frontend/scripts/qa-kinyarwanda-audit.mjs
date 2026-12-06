@@ -112,7 +112,39 @@ const REQUIRED_UI_STRINGS = [
   'Updated Locally (Offline)',
   'Restricted Action',
   'Cancel',
-  'Save'
+  'Save',
+
+  // Landing Page — Hero, Features, Business Types, Financial Tools, Pricing & Footer
+  'Great businesses need more than great ideas. Understand your costs, manage your operations, track performance, and make smarter decisions with ExBOS (Excellence Business Operations System).',
+  'Easy WhatsApp Entry',
+  'Turn everyday WhatsApp messages into neat business records.',
+  'Smart Stock Tracking',
+  'Track products, stock counts, purchases, and sales in one place.',
+  'Sales & Profit View',
+  'See your daily sales, expenses, and real profit clearly.',
+  'Money Planning',
+  'Plan ahead so your business always has enough cash ready.',
+  'Customer Records',
+  'Keep customer details, orders, and unpaid balances in one place.',
+  'Clear Money Reports',
+  'See how your business is doing with simple, easy-to-read reports.',
+  '6 Business Types · One Simple System',
+  'Business Types',
+  'Find out how many sales you need each month to cover your bills',
+  'Solves: Selling at a loss without knowing how many sales you need',
+  'Know how much money your business needs for 6 slow months',
+  'Equipment, shop rent, first stock, and business papers',
+  'Check if your selling price brings real profit after paying bills',
+  'Solves: Setting prices too low to cover monthly bills',
+  '6 months of business bills protected for emergencies',
+  'Solves: Broken tools or emergencies stopping your business',
+  'Solo trader getting off paper',
+  'Busy single-shop or workshop',
+  'Growing multi-branch SME',
+  'Chains, farms, hospitality & large teams',
+  'ExBOS helps business owners know their costs, manage daily work, see real profit, and grow a strong business.',
+  'Main Features',
+  'Business Guides & Tips'
 ]
 
 const DYNAMIC_PATTERN_CASES = [
@@ -121,7 +153,10 @@ const DYNAMIC_PATTERN_CASES = [
   { input: 'Money Left for You: +7,000 RWF', expectDiff: true },
   { input: 'Insufficient stock: requested 25, only 10 loaf available.', expectDiff: true },
   { input: 'Customer Cart (2 items)', expectDiff: true },
-  { input: 'Grand Total (2 items):', expectDiff: true }
+  { input: 'Grand Total (2 items):', expectDiff: true },
+  { input: 'Business Type 06 — Hybrid', expectDiff: true },
+  { input: '50% OFF · First 3 Months', expectDiff: true },
+  { input: 'First 3 months, then 5,000 RWF / month', expectDiff: true }
 ]
 
 const untranslated = []
