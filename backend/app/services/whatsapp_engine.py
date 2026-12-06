@@ -1205,10 +1205,17 @@ def handle_incoming_whatsapp_message(
         )
 
     from app.services.whatsapp_super_admin import (
+        handle_super_admin_quick_payment_command,
         handle_super_admin_whatsapp_message,
         is_whatsapp_super_admin,
     )
     is_sa = is_whatsapp_super_admin(user_doc, normalized_phone)
+    if is_sa and upper_text.startswith(("APPROVE ", "REJECT ", "REVOKE ")):
+        sa_lang_raw = str(user_doc.get("whatsappLanguage") or user_doc.get("language") or "en").strip().lower()
+        sa_lang = "rw" if sa_lang_raw in ("rw", "kin", "kinyarwanda") else "en"
+        quick_res = handle_super_admin_quick_payment_command(db, user_doc, clean_text, lang=sa_lang)
+        if quick_res:
+            return quick_res
 
     scope_key = (user_doc.get("ownerScopeKey") or user_doc.get("email") or "").strip().lower()
     primary_arch = user_doc.get("architectureId") or "buy-and-sell"

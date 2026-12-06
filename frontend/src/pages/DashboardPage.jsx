@@ -463,6 +463,27 @@ export default function DashboardPage() {
             className="exbos-workspace-scrollable-body space-y-6 pb-28 lg:pb-8"
             onScroll={handleWorkspaceScroll}
           >
+            {user?.provisionalAccessActive && (
+              <div className="px-4 py-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-100">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <span>
+                    <strong className="text-emerald-200">
+                      {user.provisionalPlanTier || user.effectivePlan} Plan Active (24h Instant Access)
+                    </strong>
+                    {' · '}Payment proof received{user.paymentReference ? ` (Ref: ${user.paymentReference})` : ''} and under verification.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToModulePage && navigateToModulePage('Settings', 'Subscription')}
+                  className="px-3 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-bold text-emerald-100 cursor-pointer shrink-0"
+                >
+                  View Billing Status
+                </button>
+              </div>
+            )}
+
             {/* DYNAMIC CONTENT ROUTING INSIDE MAIN WORKSPACE */}
             {isInitialCloudLoading ? (
               <DashboardOverviewSkeleton />

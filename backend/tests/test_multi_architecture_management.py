@@ -173,6 +173,93 @@ class MultiArchitectureManagementTestCase(unittest.TestCase):
             updated_u = db.users.find_one({"email": "gold-multi@exbos.test"})
             self.assertEqual(updated_u.get("whatsappActiveArchitectureId"), "services")
 
+    def test_provisional_24h_paid_access_and_super_admin_whatsapp_quick_reject_and_approve(self):
+        """
+        Regression test:
+        1) Submitting payment proof grants instant 24h provisional paid access (no 'scam' Free lock).
+        2) Super Admin replying `REJECT <REQ_ID>` on WhatsApp immediately revokes provisional access to Free.
+        3) Super Admin replying `APPROVE <REQ_ID>` on WhatsApp confirms full 30-day paid plan.
+        4) An expired 24h provisional window automatically falls back to Free.
+        """
+        from datetime import timedelta
+        from app.utils.entitlements import get_effective_plan
+
+        # Seed Super Admin account matching production phone (+250781963981)
+        self._create_owner("mugishaleobeni0@gmail.com", "Gold", "buy-and-sell", phone="+250781963981")
+        with self.app.app_context():
+            get_db().users.update_one(
+                {"email": "mugishaleobeni0@gmail.com"},
+                {"$set": {"isSuperAdmin": True, "role": "SUPER_ADMIN"}},
+            )
+
+        # 1. User starts on Free and submits Silver payment proof
+        headers = self._create_owner("pay-user@exbos.test", "Free", "buy-and-sell", phone="+250788333444")
+        res = self.client.post(
+            "/api/v1/auth/subscription/request-upgrade",
+            json={
+                "plan": "Silver",
+                "paymentMethod": "MTN MoMo Business",
+                "paymentReference": "MOMO-FAKE-001",
+                "payerPhone": "+250788333444",
+            },
+            headers=headers,
+        )
+        self.assertEqual(res.status_code, 201)
+        body = res.get_json()["data"]
+        req_id = body["id"]
+        self.assertTrue(body["provisionalAccessActive"])
+        self.assertEqual(body["user"]["effectivePlan"], "Silver")
+
+        # Because 24h provisional Silver access is active, user can immediately add a 2nd architecture
+        r_arch = self.client.post("/api/v1/auth/architectures", json={"architectureId": "services"}, headers=headers)
+        self.assertEqual(r_arch.status_code, 201)
+
+        # 2. Super Admin replies `REJECT <REQ_ID> Fake SMS` directly on WhatsApp (+250781963981)
+        with self.app.app_context():
+            db = get_db()
+            rej_res = handle_incoming_whatsapp_message(db, "+250781963981", f"REJECT {req_id} Fake SMS")
+            self.assertEqual(rej_res["action"], "sa_quick_payment_rejected")
+            u_after_rej = db.users.find_one({"email": "pay-user@exbos.test"})
+            eff_plan, _ = get_effective_plan(u_after_rej)
+            self.assertEqual(eff_plan, "free")
+            self.assertEqual(u_after_rej.get("provisionalPlanTier"), "")
+            req_after_rej = db.subscription_requests.find_one({"id": req_id})
+            self.assertEqual(req_after_rej.get("status"), "rejected")
+
+        # 3. User submits valid payment proof -> Super Admin replies `APPROVE <REQ_ID>` on WhatsApp
+        res2 = self.client.post(
+            "/api/v1/auth/subscription/request-upgrade",
+            json={
+                "plan": "Silver",
+                "paymentMethod": "MTN MoMo Business",
+                "paymentReference": "MOMO-REAL-999",
+                "payerPhone": "+250788333444",
+            },
+            headers=headers,
+        )
+        self.assertEqual(res2.status_code, 201)
+        req_id_2 = res2.get_json()["data"]["id"]
+
+        with self.app.app_context():
+            db = get_db()
+            app_res = handle_incoming_whatsapp_message(db, "+250781963981", f"APPROVE {req_id_2}")
+            self.assertEqual(app_res["action"], "sa_quick_payment_approved")
+            u_after_app = db.users.find_one({"email": "pay-user@exbos.test"})
+            self.assertEqual(u_after_app.get("plan"), "Silver")
+            self.assertEqual(u_after_app.get("subscriptionStatus"), "Active")
+            self.assertEqual(u_after_app.get("provisionalPlanTier"), "")
+            self.assertTrue(bool(u_after_app.get("subscriptionExpiry")))
+
+            # 4. Expired 24h provisional window falls back to Free automatically
+            expired_user = {
+                "email": "expired-prov@exbos.test",
+                "plan": "Free",
+                "provisionalPlanTier": "Gold",
+                "provisionalExpiry": (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+            }
+            eff_exp, _ = get_effective_plan(expired_user)
+            self.assertEqual(eff_exp, "free")
+
 
 if __name__ == "__main__":
     unittest.main()

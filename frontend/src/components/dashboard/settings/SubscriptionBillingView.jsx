@@ -49,7 +49,7 @@ export default function SubscriptionBillingView({
   currentArch = {},
   addToast
 }) {
-  const { updateUserProfile } = useExbos()
+  const { updateUserProfile, setUser } = useExbos()
   const effPlanKey = getEffectivePlanForUser(user)
   const currentPlan = effPlanKey.charAt(0).toUpperCase() + effPlanKey.slice(1)
   const limits = getPlanLimitsForUser(user)
@@ -172,12 +172,17 @@ export default function SubscriptionBillingView({
       return
     }
 
+    const updatedUser = res.data?.data?.user || res.data?.user
+    if (updatedUser && setUser) {
+      setUser(updatedUser)
+    }
+
     addToast?.({
       type: 'success',
-      title: 'Payment Verification Submitted',
+      title: 'Instant 24h Paid Access Unlocked',
       message:
         res.data?.message ||
-        `Your ${upgradeModalPlan.name} request is pending Super Admin verification.`
+        `Instant 24-hour ${upgradeModalPlan.name} access is now active while our team verifies your payment.`
     })
     setUpgradeModalPlan(null)
     setPaymentReference('')
@@ -189,6 +194,32 @@ export default function SubscriptionBillingView({
 
   return (
     <div className="space-y-6">
+      {/* Instant 24-Hour Provisional Paid Access Banner */}
+      {user?.provisionalAccessActive && (
+        <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-100">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+            <div>
+              <strong className="text-emerald-200">
+                Instant 24-Hour {user.provisionalPlanTier || currentPlan} Access Active · Payment Under Verification
+              </strong>
+              <p className="text-emerald-100/90 mt-0.5">
+                We received your payment proof{user.paymentReference ? ` (Ref: ${user.paymentReference})` : ''}. Full{' '}
+                <strong>{user.provisionalPlanTier || currentPlan}</strong> features are unlocked right now while our billing team confirms your 30-day subscription.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://wa.me/250792946680"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-bold text-emerald-100 no-underline shrink-0"
+          >
+            WhatsApp Support (+250 792 946 680)
+          </a>
+        </div>
+      )}
+
       {/* Expired Subscription Renewal Notice */}
       {user?.subscriptionExpired && (
         <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center gap-3 text-xs text-amber-200">

@@ -851,6 +851,8 @@ def handle_super_admin_whatsapp_message(
                         "plan": new_plan,
                         "planTier": new_plan,
                         "pendingPlanTier": "",
+                        "provisionalPlanTier": "",
+                        "provisionalExpiry": "",
                         "billingType": "Paid",
                         "monthlySpendRWF": price,
                         "subscriptionStatus": "Active",
@@ -924,6 +926,8 @@ def handle_super_admin_whatsapp_message(
                         "plan": "Free",
                         "planTier": "Free",
                         "pendingPlanTier": "",
+                        "provisionalPlanTier": "",
+                        "provisionalExpiry": "",
                         "billingType": "Free",
                         "monthlySpendRWF": 0.0,
                         "subscriptionStatus": "Revoked",
@@ -1015,4 +1019,201 @@ def handle_super_admin_whatsapp_message(
 
     set_session("sa_menu", {})
     return {"reply": _build_sa_menu(actor_name, lang), "action": "sa_menu"}
+
+
+def handle_super_admin_quick_payment_command(
+    db: Any,
+    actor_doc: dict[str, Any],
+    clean_text: str,
+    lang: str = "en",
+) -> Optional[dict[str, Any]]:
+    """
+    1-Reply Super Admin WhatsApp Approval / Rejection (no PC required):
+      - `APPROVE <REQ_ID or email>` -> confirms full 30-day paid subscription and notifies owner.
+      - `REJECT <REQ_ID or email>` / `REVOKE <REQ_ID or email>` -> immediately revokes 24h provisional
+        paid access back to Free and notifies the user on WhatsApp.
+    """
+    parts = (clean_text or "").strip().split(None, 2)
+    if len(parts) < 2:
+        return None
+    verb = parts[0].strip().upper()
+    if verb not in ("APPROVE", "REJECT", "REVOKE"):
+        return None
+    target_key = parts[1].strip()
+    reason_note = parts[2].strip() if len(parts) > 2 else ""
+
+    req_doc = db.subscription_requests.find_one({"id": target_key})
+    if not req_doc and "@" in target_key:
+        req_doc = db.subscription_requests.find_one(
+            {"email": target_key.lower(), "status": "pending"},
+            sort=[("createdAt", -1)],
+        )
+    if not req_doc:
+        return {
+            "reply": _t(
+                lang,
+                f"No payment request found for *{target_key}*. Reply *10* to browse recent payment requests.",
+                f"Nta busabe bw'ubwishyu bwabonetse kuri *{target_key}*. Subiza *10* urebe ubusabe buheruka.",
+            ),
+            "action": "sa_quick_payment_not_found",
+        }
+
+    req_id = str(req_doc.get("id") or target_key)
+    target_email = str(req_doc.get("email") or "").strip().lower()
+    new_plan = str(req_doc.get("requestedPlan") or "Silver").strip()
+    biz_name = str(req_doc.get("businessName") or target_email)
+    actor_email = str(actor_doc.get("email") or "super_admin@exbos").strip().lower()
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+
+    if verb == "APPROVE":
+        from app.utils.entitlements import get_plan_limits
+        from app.services.whatsapp_client import send_whatsapp_message
+
+        live_limits = get_plan_limits(new_plan, db=db)
+        price = float(req_doc.get("amountRWF") or live_limits.get("priceRWF") or PLAN_PRICES_RWF.get(new_plan, 20000.0))
+        expiry = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
+
+        db.subscription_requests.update_one(
+            {"id": req_id},
+            {"$set": {"status": "approved", "reviewedBy": actor_email, "reviewedAt": now_iso, "expiryDate": expiry}},
+        )
+        try:
+            from app.utils.referrals import credit_verified_referral
+
+            credit_verified_referral(
+                db=db,
+                referred_email=target_email,
+                paid_plan=new_plan,
+                amount_rwf=price,
+                req_id=req_id,
+            )
+        except Exception:
+            pass
+
+        db.users.update_one(
+            {"email": target_email},
+            {
+                "$set": {
+                    "plan": new_plan,
+                    "planTier": new_plan,
+                    "pendingPlanTier": "",
+                    "provisionalPlanTier": "",
+                    "provisionalExpiry": "",
+                    "billingType": "Paid",
+                    "monthlySpendRWF": price,
+                    "subscriptionStatus": "Active",
+                    "paidAt": now_iso,
+                    "subscriptionExpiry": expiry,
+                    "updated_at": now_iso,
+                },
+                "$inc": {"paidMonthsCount": 1},
+            },
+        )
+        db.users.update_many(
+            {"ownerScopeKey": target_email},
+            {
+                "$set": {
+                    "plan": new_plan,
+                    "planTier": new_plan,
+                    "billingType": "Paid",
+                    "subscriptionExpiry": expiry,
+                    "updated_at": now_iso,
+                }
+            },
+        )
+        db.businesses.update_one(
+            {"email": target_email},
+            {"$set": {"plan": new_plan, "pendingPlanTier": "", "status": "Active", "billingType": "Paid", "mrrRWF": price, "expiryDate": expiry, "updated_at": now_iso}},
+        )
+        try:
+            owner_doc = db.users.find_one({"email": target_email}, {"_id": 0}) or {}
+            owner_phone = str(owner_doc.get("phone") or req_doc.get("payerPhone") or "").strip()
+            if owner_phone:
+                o_lang_raw = str(owner_doc.get("whatsappLanguage") or owner_doc.get("language") or "en").lower()
+                o_lang = "rw" if o_lang_raw in ("rw", "kin", "kinyarwanda") else "en"
+                msg = (
+                    f"*EXCELLENCE BOS — UBWISHYU BWEMEJWE!*\nUbucuruzi: *{biz_name}*\nGahunda ya *{new_plan}* yemejwe burundu kugeza *{expiry}*."
+                    if o_lang == "rw"
+                    else f"*EXCELLENCE BOS — PAYMENT CONFIRMED!*\nBusiness: *{biz_name}*\nYour *{new_plan}* plan is fully confirmed until *{expiry}*."
+                )
+                send_whatsapp_message(
+                    owner_phone,
+                    msg,
+                    db=db,
+                    metadata={"type": "subscription_approved", "userEmail": target_email, "plan": new_plan, "requestId": req_id},
+                )
+        except Exception:
+            pass
+
+        _record_sa_audit(db, actor_email, target_email, "QUICK_APPROVE_PAYMENT", {"reqId": req_id, "plan": new_plan})
+        return {
+            "reply": _t(
+                lang,
+                f"*APPROVED ({req_id})*\nBusiness: *{biz_name}* ({target_email})\nPlan: *{new_plan}* confirmed until *{expiry}*.",
+                f"*BYEMEJWE ({req_id})*\nUbucuruzi: *{biz_name}* ({target_email})\nGahunda: *{new_plan}* kugeza *{expiry}*.",
+            ),
+            "action": "sa_quick_payment_approved",
+            "requestId": req_id,
+        }
+
+    # REJECT / REVOKE: immediately strip 24h provisional access and revert user to Free
+    reason = reason_note or "Payment proof could not be verified."
+    db.subscription_requests.update_one(
+        {"id": req_id},
+        {"$set": {"status": "rejected", "reviewedBy": actor_email, "reviewedAt": now_iso, "reviewNote": reason}},
+    )
+    db.users.update_one(
+        {"email": target_email},
+        {
+            "$set": {
+                "plan": "Free",
+                "planTier": "Free",
+                "pendingPlanTier": "",
+                "provisionalPlanTier": "",
+                "provisionalExpiry": "",
+                "billingType": "Free",
+                "monthlySpendRWF": 0.0,
+                "subscriptionStatus": "Revoked",
+                "subscriptionExpiry": "",
+                "updated_at": now_iso,
+            }
+        },
+    )
+    db.businesses.update_one(
+        {"email": target_email},
+        {"$set": {"plan": "Free", "pendingPlanTier": "", "billingType": "Free", "mrrRWF": 0.0, "expiryDate": "", "updated_at": now_iso}},
+    )
+    try:
+        from app.services.whatsapp_client import send_whatsapp_message
+
+        owner_doc = db.users.find_one({"email": target_email}, {"_id": 0}) or {}
+        owner_phone = str(owner_doc.get("phone") or req_doc.get("payerPhone") or "").strip()
+        if owner_phone:
+            o_lang_raw = str(owner_doc.get("whatsappLanguage") or owner_doc.get("language") or "en").lower()
+            o_lang = "rw" if o_lang_raw in ("rw", "kin", "kinyarwanda") else "en"
+            rej_msg = (
+                f"*EXCELLENCE BOS — UBWISHYU NTIBWEMEJWE*\nUbucuruzi: *{biz_name}*\nImpamvu: {reason}\nKonti yawe yasubijwe kuri Free. Ongera wohereze icyemezo nyacyo muri Settings -> Subscription."
+                if o_lang == "rw"
+                else f"*EXCELLENCE BOS — PAYMENT NOT VERIFIED*\nBusiness: *{biz_name}*\nReason: {reason}\nYour temporary {new_plan} access has been reverted to Free. Please submit valid payment proof in Settings -> Subscription."
+            )
+            send_whatsapp_message(
+                owner_phone,
+                rej_msg,
+                db=db,
+                metadata={"type": "subscription_rejected", "userEmail": target_email, "requestId": req_id},
+            )
+    except Exception:
+        pass
+
+    _record_sa_audit(db, actor_email, target_email, "QUICK_REJECT_PAYMENT", {"reqId": req_id, "reason": reason})
+    return {
+        "reply": _t(
+            lang,
+            f"*REJECTED ({req_id})*\nBusiness: *{biz_name}* ({target_email})\n24h provisional access revoked immediately -> reverted to *Free*.",
+            f"*BYANZWE ({req_id})*\nUbucuruzi: *{biz_name}* ({target_email})\nUburenganzira bw'agateganyo bwahagaritswe ako kanya -> yasubijwe kuri *Free*.",
+        ),
+        "action": "sa_quick_payment_rejected",
+        "requestId": req_id,
+    }
 

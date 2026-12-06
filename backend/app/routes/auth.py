@@ -91,6 +91,7 @@ def _strip_sensitive_user_fields(user_doc: dict) -> dict:
         get_plan_limits,
         get_tenant_usage,
         get_user_paid_months_count,
+        is_provisional_access_active,
     )
 
     clean = serialize_doc(user_doc)
@@ -101,9 +102,13 @@ def _strip_sensitive_user_fields(user_doc: dict) -> dict:
     clean["subscriptionExpiry"] = clean.get("subscriptionExpiry") or ""
 
     eff_plan, is_expired = get_effective_plan(user_doc)
+    prov_active, prov_plan_key, prov_expiry_iso = is_provisional_access_active(user_doc)
     clean["effectivePlan"] = eff_plan.title()
     clean["planLimits"] = get_plan_limits(eff_plan)
     clean["subscriptionExpired"] = is_expired
+    clean["provisionalAccessActive"] = prov_active
+    clean["provisionalPlanTier"] = prov_plan_key.title() if prov_active else ""
+    clean["provisionalExpiry"] = prov_expiry_iso if prov_active else ""
 
     # Normalize enabledArchitectures (always contains at least the primary architectureId)
     primary_arch = str(clean.get("architectureId") or "buy-and-sell").strip()
@@ -404,6 +409,15 @@ def register_business(validated_data: RegisterBusinessSchema):
         else [validated_data.architectureId]
     )
 
+    has_reg_payment_proof = bool(
+        is_paid_plan and (payment_ref or payment_message_copy or payment_screenshot)
+    )
+    provisional_expiry_iso = (
+        (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+        if has_reg_payment_proof
+        else ""
+    )
+
     user_doc = {
         "id": user_id,
         "name": validated_data.fullName,
@@ -422,6 +436,8 @@ def register_business(validated_data: RegisterBusinessSchema):
         "plan": "Free" if is_paid_plan else validated_data.planTier,
         "planTier": "Free" if is_paid_plan else validated_data.planTier,
         "pendingPlanTier": validated_data.planTier if is_paid_plan else "",
+        "provisionalPlanTier": validated_data.planTier if has_reg_payment_proof else "",
+        "provisionalExpiry": provisional_expiry_iso,
         "billingType": "free" if is_paid_plan else billing_type,
         "monthlySpendRWF": 0.0,
         "subscriptionStatus": "PendingApproval" if is_paid_plan else "Active",
@@ -662,16 +678,23 @@ def register_business(validated_data: RegisterBusinessSchema):
                     try:
                         from app.services.whatsapp_client import notify_registered_whatsapp_recipients
 
+                        reg_req_id = f"UPG-{now_ms}"
                         notify_registered_whatsapp_recipients(
                             db,
                             alert_type="paymentProofSubmitted",
                             message_text=(
                                 "*EXCELLENCE BOS — New Paid Web Registration*\n"
+                                f"Request ID: *{reg_req_id}*\n"
                                 f"Business: *{validated_data.businessName}*\n"
                                 f"Owner: *{validated_data.fullName}* ({email_lower})\n"
                                 f"Phone: *{norm_phone}*\n"
                                 f"Requested Plan: *{requested_plan_display}* ({float(mrr_rwf):,.0f} RWF)\n"
-                                "Review & approve in Super Admin -> Subscriptions & Billing."
+                                f"Ref: {payment_ref or 'Registration Payment'}\n"
+                                "24h provisional access granted automatically.\n"
+                                "--------------------------------\n"
+                                "Reply directly on WhatsApp (no PC needed):\n"
+                                f"*APPROVE {reg_req_id}* (confirm 30 days)\n"
+                                f"*REJECT {reg_req_id}* (revoke to Free immediately)"
                             ),
                             scope_key=email_lower,
                             target_roles=["super_admin"],
@@ -1680,28 +1703,40 @@ def submit_subscription_upgrade_request():
         req_doc["referralCode"] = val_ref["code"]
         req_doc["referrerEmail"] = val_ref["referrerEmail"]
     db.subscription_requests.insert_one(dict(req_doc))
+    provisional_until_iso = (now_dt + timedelta(hours=24)).isoformat()
     db.users.update_one(
         {"email": owner_scope},
         {
             "$set": {
+                "pendingPlanTier": req_doc["requestedPlan"],
+                "provisionalPlanTier": req_doc["requestedPlan"],
+                "provisionalExpiry": provisional_until_iso,
+                "subscriptionStatus": "PendingApproval",
                 "lastPaymentSubmittedAt": paid_at_iso,
                 "paymentMessageCopy": payment_message_copy or actor.get("paymentMessageCopy") or "",
                 "paymentScreenshot": payment_screenshot or actor.get("paymentScreenshot") or "",
                 "paymentMethod": payment_method,
+                "paymentReference": payment_reference,
+                "updated_at": now_iso,
             }
         },
     )
 
-    # Notify Super Admin's registered WhatsApp recipient number(s) immediately
+    # Notify Super Admin's registered WhatsApp recipient number(s) immediately with 1-reply approve/reject
     try:
         from app.services.whatsapp_client import notify_registered_whatsapp_recipients
         wa_pay_alert = (
             f"*EXCELLENCE BOS — New Payment Proof Submitted*\n"
+            f"Request ID: *{req_id}*\n"
             f"Business: *{req_doc['businessName']}* ({owner_scope})\n"
             f"Requested Plan: *{req_doc['requestedPlan']}* ({int(round(req_doc['amountRWF'])):,} RWF)\n"
             f"Method: {payment_method}\n"
             f"Ref: {payment_reference}\n"
-            f"Open /super-admin to verify and approve."
+            "24h provisional access granted automatically.\n"
+            "--------------------------------\n"
+            "Reply directly on WhatsApp (no PC needed):\n"
+            f"*APPROVE {req_id}* (confirm 30 days)\n"
+            f"*REJECT {req_id}* (revoke to Free immediately)"
         )
         notify_registered_whatsapp_recipients(
             db,
@@ -1712,9 +1747,16 @@ def submit_subscription_upgrade_request():
     except Exception as exc:
         logger.debug("Optional Super Admin WhatsApp payment alert skipped: %s", exc)
 
+    fresh_owner_doc = db.users.find_one({"email": owner_scope})
+    resp_payload = dict(req_doc)
+    resp_payload["provisionalAccessActive"] = True
+    resp_payload["provisionalExpiry"] = provisional_until_iso
+    if fresh_owner_doc:
+        resp_payload["user"] = _strip_sensitive_user_fields(fresh_owner_doc)
+
     return success_response(
-        data=req_doc,
-        message=f"Upgrade request for {requested_plan.title()} submitted (Ref: {payment_reference}). Your plan will activate as soon as Super Admin verifies payment.",
+        data=resp_payload,
+        message=f"Instant 24-hour {requested_plan.title()} access unlocked while Super Admin verifies your payment (Ref: {payment_reference}).",
         status_code=201,
     )
 

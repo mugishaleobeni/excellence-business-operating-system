@@ -256,10 +256,37 @@ def normalize_plan_name(raw: str | None) -> str:
     return "free"
 
 
+def is_provisional_access_active(user_doc: dict | None) -> tuple[bool, str, str]:
+    """
+    Return (is_active, provisional_plan_key, expiry_iso) when a user has submitted payment proof
+    and holds an active 24-hour provisional paid window awaiting Super Admin confirmation.
+    """
+    if not user_doc:
+        return False, "free", ""
+    prov_raw = str(user_doc.get("provisionalPlanTier") or "").strip()
+    prov_exp = str(user_doc.get("provisionalExpiry") or "").strip()
+    if not prov_raw or not prov_exp:
+        return False, "free", ""
+    prov_key = normalize_plan_name(prov_raw)
+    if prov_key == "free":
+        return False, "free", ""
+    try:
+        exp_dt = datetime.fromisoformat(prov_exp.replace("Z", "+00:00"))
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) <= exp_dt:
+            return True, prov_key, prov_exp
+    except Exception:
+        pass
+    return False, "free", ""
+
+
 def get_effective_plan(user_doc: dict | None) -> tuple[str, bool]:
     """
     Returns (effective_plan_key, is_expired).
     - Super Admins always resolve to 'gold' (unlimited).
+    - If an active 24-hour provisional paid window is present (payment proof submitted, awaiting
+      Super Admin approval), temporarily grants that paid tier until provisionalExpiry (or rejection).
     - If subscriptionExpiry is in the past and plan != 'free', gracefully falls back to 'free'
       without deleting any user data, and sets is_expired=True.
     """
@@ -270,6 +297,15 @@ def get_effective_plan(user_doc: dict | None) -> tuple[str, bool]:
 
     raw_plan = user_doc.get("plan") or user_doc.get("planTier") or "Free"
     plan_key = normalize_plan_name(raw_plan)
+
+    prov_active, prov_key, _ = is_provisional_access_active(user_doc)
+    if prov_active:
+        try:
+            if PLAN_ORDER.index(prov_key) > PLAN_ORDER.index(plan_key):
+                return prov_key, False
+        except ValueError:
+            return prov_key, False
+
     if plan_key == "free":
         return "free", False
 

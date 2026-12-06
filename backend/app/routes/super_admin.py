@@ -1808,7 +1808,15 @@ def review_upgrade_request(req_id: str):
         )
         db.users.update_one(
             {"email": target_email},
-            {"$set": {"pendingPlanTier": "", "subscriptionStatus": "Active", "updated_at": now_iso}},
+            {
+                "$set": {
+                    "pendingPlanTier": "",
+                    "provisionalPlanTier": "",
+                    "provisionalExpiry": "",
+                    "subscriptionStatus": "Active",
+                    "updated_at": now_iso,
+                }
+            },
         )
         db.businesses.update_one(
             {"email": target_email},
@@ -1866,6 +1874,8 @@ def review_upgrade_request(req_id: str):
         "plan": requested_plan,
         "planTier": requested_plan,
         "pendingPlanTier": "",
+        "provisionalPlanTier": "",
+        "provisionalExpiry": "",
         "billingType": "Paid",
         "subscriptionStatus": "Active",
         "paidAt": req_doc.get("paidAt") or req_doc.get("createdAt") or now_iso,
