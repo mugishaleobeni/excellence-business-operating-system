@@ -94,6 +94,9 @@ export default function App() {
       const warm = () => {
         import('./pages/DashboardPage').catch(() => {})
         import('./pages/LoginPage').catch(() => {})
+        import('./components/dashboard/InteractiveModulePanel').catch(() => {})
+        import('./components/dashboard/WhereIsMyMoneyPanel').catch(() => {})
+        import('./components/dashboard/UniversalReportPanel').catch(() => {})
       }
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
         window.requestIdleCallback(warm, { timeout: 4000 })

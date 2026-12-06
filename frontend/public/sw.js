@@ -1,9 +1,39 @@
 const CACHE_NAME = 'exbos-pwa-v8'
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo/exboslogo.png', '/logo/icon-192.png', '/logo/icon-512.png']
+const PRECACHE_CHUNKS = []
+
+async function precacheBundles(cache) {
+  if (!Array.isArray(PRECACHE_CHUNKS) || PRECACHE_CHUNKS.length === 0) return
+  const CONCURRENCY = 6
+  for (let i = 0; i < PRECACHE_CHUNKS.length; i += CONCURRENCY) {
+    const batch = PRECACHE_CHUNKS.slice(i, i + CONCURRENCY)
+    await Promise.allSettled(
+      batch.map(async (assetUrl) => {
+        try {
+          const existing = await cache.match(assetUrl)
+          if (existing) return
+          const resp = await fetch(assetUrl, { cache: 'reload' })
+          const ct = (resp.headers.get('content-type') || '').toLowerCase()
+          if (resp && resp.status === 200 && !ct.includes('text/html')) {
+            await cache.put(assetUrl, resp)
+          }
+        } catch {
+          /* ignore individual chunk failure on flaky networks */
+        }
+      })
+    )
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches
+      .open(CACHE_NAME)
+      .then(async (cache) => {
+        await cache.addAll(APP_SHELL).catch(() => {})
+        await precacheBundles(cache)
+      })
+      .catch(() => {})
   )
   self.skipWaiting()
 })

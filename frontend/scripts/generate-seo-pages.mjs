@@ -400,14 +400,29 @@ if (fs.existsSync(distSitemapPath)) {
   console.log(`SEO sitemap stamper: updated dist/sitemap.xml lastmod to ${todayIso}.`)
 }
 
-// Automatically stamp dist/sw.js with a unique build cache version on every deploy
-// so installed mobile & desktop PWAs always purge stale caches and load the latest bundle.
+// Automatically stamp dist/sw.js with a unique build cache version AND the full list of
+// built JS/CSS chunks so every dashboard module, report, and modal works 100% offline immediately.
 const distSwPath = path.join(DIST_DIR, 'sw.js')
 if (fs.existsSync(distSwPath)) {
   const buildStamp = `exbos-pwa-${Date.now()}`
-  const swSrc = fs.readFileSync(distSwPath, 'utf8')
-  const stampedSw = swSrc.replace(/const CACHE_NAME = ['"][^'"]+['"]/, `const CACHE_NAME = '${buildStamp}'`)
-  fs.writeFileSync(distSwPath, stampedSw, 'utf8')
-  console.log(`PWA cache stamper: stamped dist/sw.js with ${buildStamp}.`)
+  const assetsDir = path.join(DIST_DIR, 'assets')
+  const bundleChunks = fs.existsSync(assetsDir)
+    ? fs
+        .readdirSync(assetsDir)
+        .filter((f) => f.endsWith('.js') || f.endsWith('.css'))
+        .sort()
+        .map((f) => `/assets/${f}`)
+    : []
+
+  let swSrc = fs.readFileSync(distSwPath, 'utf8')
+  swSrc = swSrc.replace(/const CACHE_NAME = ['"][^'"]+['"]/, `const CACHE_NAME = '${buildStamp}'`)
+  swSrc = swSrc.replace(
+    /const PRECACHE_CHUNKS = \[[\s\S]*?\]/,
+    `const PRECACHE_CHUNKS = ${JSON.stringify(bundleChunks)}`
+  )
+  fs.writeFileSync(distSwPath, swSrc, 'utf8')
+  console.log(
+    `PWA cache stamper: stamped dist/sw.js with ${buildStamp} and precached ${bundleChunks.length} JS/CSS chunks.`
+  )
 }
 
