@@ -20,7 +20,7 @@ import {
   LayoutDashboard
 } from 'lucide-react'
 
-function usePageMeta(title, description) {
+function usePageMeta(title, description, keywords = '') {
   useEffect(() => {
     document.title = title
     const setMeta = (selector, attr, val) => {
@@ -32,6 +32,7 @@ function usePageMeta(title, description) {
     const canonicalUrl = `https://exbos.pages.dev${cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '')}`
 
     setMeta('meta[name="description"]', 'content', description)
+    if (keywords) setMeta('meta[name="keywords"]', 'content', keywords)
     setMeta('meta[property="og:title"]', 'content', title)
     setMeta('meta[property="og:description"]', 'content', description)
     setMeta('meta[property="og:url"]', 'content', canonicalUrl)
@@ -80,7 +81,8 @@ export function FeaturesPage() {
   useAOS()
   usePageMeta(
     'Features — ExBOS (Excellence Business Operations System) | By PYLARIX',
-    'Explore ExBOS core features: Where Is My Money cash/MoMo/bank tracking, 6-Month Business Survival Planner, Landed Cost Inventory, Gmail, Google Drive & WhatsApp integration.'
+    'Explore ExBOS core features: Where Is My Money cash/MoMo/bank tracking, offline-first PWA POS, 6-Month Business Survival Planner, Landed Cost Inventory, RRA VAT 18% & WhatsApp POS automation.',
+    "ExBOS features, offline POS software Rwanda, WhatsApp POS Rwanda, MTN MoMo accounting software, Airtel Money reconciliation, multi-branch stock transfers, RRA VAT 18% software, gucunga ububiko n'inyungu"
   )
 
   return (
@@ -147,7 +149,8 @@ export function BusinessModelsIndexPage() {
   useAOS()
   usePageMeta(
     'Six Business Architectures — ExBOS | Make & Sell, Buy & Sell, Services, Farming, Hospitality & Hybrid',
-    'Discover how ExBOS (Excellence Business Operations System) adapts to six business architectures in Rwanda and across Africa.'
+    'Discover how ExBOS (Excellence Business Operations System) adapts to six business architectures in Rwanda and across Africa.',
+    "ExBOS business models, SME ERP Rwanda, retail POS Kigali, manufacturing ERP Rwanda, service business software, livestock farm software Rwanda, restaurant hotel POS Kigali, hybrid business ERP"
   )
 
   return (
@@ -230,7 +233,8 @@ export function SingleArchitectureSeoPage() {
 
   usePageMeta(
     `${arch.name} Software — ExBOS (${arch.headline}) | PYLARIX`,
-    `${arch.description} Manage ${arch.capabilities.join(', ')} with ExBOS (Excellence Business Operations System).`
+    `${arch.description} Manage ${arch.capabilities.join(', ')} with ExBOS (Excellence Business Operations System).`,
+    `ExBOS, ${arch.name} software Rwanda, ${arch.name} POS Kigali, ${arch.capabilities.slice(0, 5).join(', ')}, MTN MoMo accounting Rwanda, offline POS Rwanda`
   )
 
   return (
@@ -338,7 +342,8 @@ export function BusinessToolsPage() {
   useAOS()
   usePageMeta(
     'Business Financial Planning Tools & Calculators — ExBOS | PYLARIX',
-    'Calculate Break-Even Sales, 6-Month Business Survival Budget (Fixed Cost × 6), Startup Capital, Pricing Margin & Emergency Reserves in RWF.'
+    'Calculate Break-Even Sales, 6-Month Business Survival Budget (Fixed Cost × 6), Startup Capital, Pricing Margin & Emergency Reserves in RWF.',
+    'free business calculators Rwanda, break-even calculator RWF, 6-month business survival planner, profit margin calculator Kigali, RRA VAT 18% calculator, kubara inyungu'
   )
 
   return (
@@ -356,7 +361,8 @@ export function PricingPage() {
   useAOS()
   usePageMeta(
     'Pricing & Subscription Plans (RWF) — ExBOS | Forever Free, Bronze, Silver, Gold & Platinum',
-    'Transparent RWF pricing for ExBOS (Excellence Business Operations System) by PYLARIX. Start Forever Free or upgrade to Bronze, Silver, Gold, or Platinum referral rewards.'
+    'Transparent RWF pricing for ExBOS (Excellence Business Operations System) by PYLARIX. Start Forever Free or upgrade to Bronze, Silver, Gold, or Platinum referral rewards.',
+    'ExBOS pricing RWF, free POS software Rwanda, affordable inventory software Kigali, MTN MoMo subscription ERP, ibiciro bya ExBOS'
   )
 
   return (
@@ -374,7 +380,8 @@ export function AboutPage() {
   useAOS()
   usePageMeta(
     'About ExBOS & PYLARIX — Don’t Just Run Your Business. Understand It.',
-    'ExBOS (Excellence Business Operations System) is developed by PYLARIX — We Create Solutions, Not Technology.'
+    'ExBOS (Excellence Business Operations System) is developed by PYLARIX — We Create Solutions, Not Technology.',
+    'PYLARIX Rwanda, About ExBOS, Kigali software company, African SME operating system, Excellence Business Operations System'
   )
 
   return (
@@ -405,7 +412,8 @@ export function ResourcesPage() {
   useAOS()
   usePageMeta(
     'Business Management Guides & Resources — ExBOS | Profit, 6-Month Survival & Inventory',
-    'Practical educational guides on calculating true business profit, building a 6-month survival reserve, managing shop inventory, and break-even planning.'
+    'Download Simple English & Kinyarwanda ExBOS User Guide Books (PDF, DOCX, ODT) and practical guides on calculating true business profit, building a 6-month survival reserve, managing shop inventory, and RRA tax readiness.',
+    "ExBOS user guide PDF, ExBOS guide Kinyarwanda, SME business guides Rwanda, stop stock theft Kigali, MTN MoMo profit tracking, RRA tax guide Rwanda, imfashanyigisho ya ExBOS"
   )
 
   return (

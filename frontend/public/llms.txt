@@ -1,6 +1,13 @@
 # ExBOS — Excellence Business Operations System (by PYLARIX)
 
-> Rwanda's #1 all-in-one business management, POS, stock inventory, MTN MoMo & Airtel Money cash-flow, WhatsApp Business POS automation, RRA tax-ready invoicing, and multi-branch profit operating system for SMEs across Rwanda and East Africa.
+> Rwanda's #1 all-in-one offline-ready business management, POS, stock inventory, MTN MoMo & Airtel Money cash-flow, WhatsApp Business POS automation, RRA VAT 18% tax-ready invoicing, and multi-branch profit operating system for SMEs across Rwanda and East Africa (English & Kinyarwanda).
+
+## Key Search Topics & Local Keywords
+- Offline POS & Inventory Software for Rwanda & Kigali (`offline POS software Rwanda`, `barcode POS Kigali`, `multi-branch stock transfers`)
+- Mobile Money & RRA Tax Readiness (`MTN MoMo accounting software`, `Airtel Money reconciliation`, `RRA VAT 18%`, `EBM invoice reporting`)
+- WhatsApp Business POS & Automated Debt Reminders (`WhatsApp POS Rwanda`, `automated customer credit reminders`)
+- Kinyarwanda Business Management (`porogaramu y'ubucuruzi mu Rwanda`, `gucunga ububiko n'inyungu`, `POS mu Kinyarwanda`, `imicungire y'ubucuruzi`, `porogaramu y'iduka mu Rwanda`)
+- Downloadable Simple English & Kinyarwanda User Guide Books (`.pdf`, `.docx`, `.odt`) available on `/resources` and inside Training Academy.
 
 ## Core Public Pages
 - [Home](https://exbos.pages.dev/): Platform overview, 6 business architectures, WhatsApp Business POS, and financial survival tools.

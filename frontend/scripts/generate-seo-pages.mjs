@@ -18,7 +18,9 @@ const SEO_ROUTES = [
     route: '/',
     title: 'ExBOS — Excellence Business Operations System | Rwanda',
     description:
-      "ExBOS (Excellence Business Operations System) by PYLARIX is Rwanda's all-in-one business management, POS, stock inventory, MTN MoMo cash-flow, WhatsApp POS, RRA tax-ready, and multi-branch profit software for SMEs.",
+      "ExBOS (Excellence Business Operations System) by PYLARIX is Rwanda's all-in-one offline-ready business management, POS, stock inventory, MTN MoMo & Airtel Money cash-flow, WhatsApp POS, RRA VAT 18% tax-ready, and multi-branch profit software for SMEs.",
+    keywords:
+      "ExBOS, Excellence Business Operations System, PYLARIX, business management software Rwanda, offline POS software Rwanda, POS software Kigali, inventory management software Rwanda, MTN MoMo accounting software, Airtel Money accounting Rwanda, WhatsApp POS Rwanda, RRA VAT 18% software, multi-branch ERP Rwanda, porogaramu y'ubucuruzi mu Rwanda, POS mu Kinyarwanda, imicungire y'ubucuruzi",
     h1: 'ExBOS — Build a Business That Survives and Grows in Rwanda',
     summary:
       'All-in-one business operations, POS, live stock inventory, MTN MoMo & Airtel Money cash-flow tracking, WhatsApp Business POS automation, RRA VAT 18% tax readiness, and multi-branch profit analytics built by PYLARIX for Rwandan and East African SMEs.',
@@ -32,9 +34,11 @@ const SEO_ROUTES = [
   },
   {
     route: '/features',
-    title: 'Features — POS, Inventory, WhatsApp Automation & MTN MoMo Tracking | ExBOS Rwanda',
+    title: 'Features — Offline POS, Inventory, WhatsApp Automation & MTN MoMo Tracking | ExBOS Rwanda',
     description:
-      'Discover ExBOS features: Where Is My Money 8-bucket cash/MoMo/bank tracker, WhatsApp Business POS & debt reminders, multi-branch stock transfers, RRA VAT 18% invoicing, and real-time profit analytics.',
+      'Discover ExBOS features: Where Is My Money 8-bucket cash/MoMo/bank tracker, offline-first PWA POS, WhatsApp Business POS & debt reminders, multi-branch stock transfers, RRA VAT 18% invoicing, and real-time profit analytics.',
+    keywords:
+      "ExBOS features, offline POS software Rwanda, WhatsApp POS Rwanda, WhatsApp customer debt reminders, MTN MoMo cash flow tracker, Airtel Money reconciliation, multi-branch stock transfer software Rwanda, RRA VAT 18% tax pack, barcode scanner POS Kigali, gucunga ububiko n'inyungu",
     h1: 'ExBOS Platform Features — Complete Business Control in Rwanda',
     summary:
       'Every operational, financial, and compliance tool a Rwandan SME needs in one bilingual (English & Kinyarwanda) cloud & offline-ready platform.',
@@ -50,6 +54,8 @@ const SEO_ROUTES = [
     title: '6 Business Architectures — Retail, Manufacturing, Services, Farms & Hospitality | ExBOS',
     description:
       'Explore all 6 ExBOS business architectures tailored for Rwanda & East Africa: Make & Sell, Buy & Sell, Service-Based, Agriculture & Livestock, Food & Hospitality, and Hybrid Enterprises.',
+    keywords:
+      "ExBOS business models, SME ERP Rwanda, retail POS Rwanda, manufacturing ERP Kigali, service business software Rwanda, livestock farm software Rwanda, restaurant hotel POS Kigali, hybrid business software East Africa, ubwoko bw'ubucuruzi ExBOS",
     h1: 'Six Specialized Business Architectures in One Operating System',
     summary:
       'Unlike generic accounting tools, ExBOS adapts its modules, workflows, and KPIs to match your exact industry.',
@@ -67,6 +73,8 @@ const SEO_ROUTES = [
     title: 'Make & Sell Software in Rwanda — Bakery, Tailoring & Manufacturing ERP | ExBOS',
     description:
       'Manage raw materials, production costs, recipes, finished goods stock, and true unit profit for bakeries, workshops, tailoring houses, and manufacturers in Rwanda with ExBOS.',
+    keywords:
+      'Make and Sell software Rwanda, bakery production software Kigali, tailoring workshop software Rwanda, carpentry furniture ERP Rwanda, BOM recipe costing RWF, raw materials inventory software, manufacturing profit software East Africa',
     h1: 'Make & Sell — Production & Manufacturing Software for Rwanda',
     summary:
       'Track raw material purchases, production batches, wastage, landed unit cost, and finished goods sales in RWF with real-time profit visibility.',
@@ -80,7 +88,9 @@ const SEO_ROUTES = [
     route: '/business-models/buy-and-sell',
     title: 'Buy & Sell POS & Inventory Software in Kigali, Rwanda — Retail & Wholesale | ExBOS',
     description:
-      'Best POS, barcode inventory, supplier payables, customer credit, and multi-branch retail management software in Rwanda. Supports MTN MoMo, Cash, WhatsApp POS, and Kinyarwanda.',
+      'Best offline-ready POS, barcode inventory, supplier payables, customer credit, and multi-branch retail management software in Rwanda. Supports MTN MoMo, Cash, WhatsApp POS, and Kinyarwanda.',
+    keywords:
+      "Buy and Sell POS Rwanda, retail POS software Kigali, wholesale inventory software Rwanda, pharmacy POS Kigali, supermarket software Rwanda, hardware shop stock control, offline shop POS Rwanda, porogaramu y'iduka mu Rwanda, kubara ububiko n'inyungu",
     h1: 'Buy & Sell — Retail, Wholesale & Shop POS Software for Rwanda',
     summary:
       'Built for shops, supermarkets, pharmacies, electronics stores, hardware depots, and wholesalers across Kigali and Rwanda.',
@@ -95,6 +105,8 @@ const SEO_ROUTES = [
     title: 'Service Business Management Software in Rwanda — Clinics, Salons & Agencies | ExBOS',
     description:
       'Track client bookings, service jobs, staff commissions, consumables, and paid/unpaid invoices for clinics, salons, garages, and agencies in Rwanda with ExBOS.',
+    keywords:
+      'service business software Rwanda, salon spa booking software Kigali, auto garage job card software Rwanda, phone repair shop software Kigali, clinic billing software Rwanda, staff commission tracker RWF, agency invoicing Rwanda',
     h1: 'Service-Based Business Operations Software for Rwanda',
     summary:
       'Run clinics, salons, repair workshops, consultancies, and agencies with structured job tracking, client billing, and automated payment reminders.',
@@ -109,6 +121,8 @@ const SEO_ROUTES = [
     title: 'Agriculture & Livestock Management Software in Rwanda — Dairy, Poultry & Farms | ExBOS',
     description:
       'Track livestock herds, milk & egg yields, feed & veterinary costs, crop plots, and agribusiness profit in Rwanda with ExBOS Agriculture & Livestock workspace.',
+    keywords:
+      'agriculture management software Rwanda, livestock farm software Rwanda, pig farming software Kigali, poultry egg production tracker Rwanda, dairy cattle milk ledger, feed depletion calculator, agribusiness profit software East Africa, ubworozi ExBOS',
     h1: 'Agriculture & Livestock Agribusiness Software for Rwanda',
     summary:
       'Monitor dairy farms, poultry projects, crop cooperatives, and agro-dealers with live input-to-harvest profitability in RWF.',
@@ -123,6 +137,8 @@ const SEO_ROUTES = [
     title: 'Restaurant POS & Hotel Management Software in Rwanda — Cafes & Lodges | ExBOS',
     description:
       'Manage kitchen orders, menu items, ingredient stock, guest folios, and daily hospitality cash flow for restaurants, cafes, bars, and hotels in Kigali & Rwanda with ExBOS.',
+    keywords:
+      'restaurant POS software Rwanda, hotel management software Kigali, cafe bar POS Rwanda, lodge guesthouse folio billing, kitchen order ticket KOT software, recipe food cost percentage calculator RWF, hospitality inventory Rwanda',
     h1: 'Food & Hospitality — Restaurant POS & Hotel Operations for Rwanda',
     summary:
       'Control kitchen orders, recipe ingredients, room folios, and waiter/cashier accountability with live MTN MoMo and cash reconciliation.',
@@ -137,6 +153,8 @@ const SEO_ROUTES = [
     title: 'Hybrid Business Software in Rwanda — Multi-Activity Enterprise ERP | ExBOS',
     description:
       'Combine Retail, Manufacturing, Services, Agriculture, and Hospitality inside one unified ExBOS Hybrid workspace with consolidated P&L, cash flow, and multi-branch control.',
+    keywords:
+      'hybrid business software Rwanda, multi-activity enterprise ERP Kigali, combined retail and service POS Rwanda, consolidated profit and loss software, multi-branch business management East Africa',
     h1: 'Hybrid Business Architecture — Combine Multiple Revenue Models',
     summary:
       'Built for diversified Rwandan enterprises running multiple business activities under one roof or across multiple branches.',
@@ -151,6 +169,8 @@ const SEO_ROUTES = [
     title: 'Free Business Calculators for Rwanda — 6-Month Survival & Break-Even Tools | ExBOS',
     description:
       'Use free RWF business calculators built for Rwandan entrepreneurs: 6-Month Business Survival Planner, Break-Even Point Calculator, and Profit Margin Pricing Tool.',
+    keywords:
+      'free business calculators Rwanda, break-even calculator RWF, 6-month business survival planner, profit margin calculator Rwanda, startup capital planner Kigali, RRA VAT 18% calculator, kubara inyungu n igishoro',
     h1: 'Free Financial Survival & Break-Even Calculators (RWF)',
     summary:
       'Calculate your exact break-even sales target, 6-month runway, and safe product pricing margins in Rwandan Francs before spending capital.',
@@ -165,6 +185,8 @@ const SEO_ROUTES = [
     title: 'ExBOS Pricing in RWF — Forever Free, Bronze, Silver & Gold Plans | Rwanda',
     description:
       'Transparent ExBOS pricing in Rwandan Francs: Forever Free (0 RWF), Bronze Growth (10,000 RWF/mo), Silver Enterprise (20,000 RWF/mo), and Gold Corporate (35,000 RWF/mo). Pay via MTN MoMo or Airtel Money.',
+    keywords:
+      'ExBOS pricing RWF, free POS software Rwanda, affordable inventory software Kigali, MTN MoMo business software subscription, small business ERP pricing Rwanda, ibiciro bya ExBOS',
     h1: 'Simple, Transparent ExBOS Pricing in Rwandan Francs (RWF)',
     summary:
       'Start on the Forever Free plan with zero risk, and upgrade anytime via MTN MoMo or Airtel Money as your branches and team grow.',
@@ -180,6 +202,8 @@ const SEO_ROUTES = [
     title: 'About ExBOS & PYLARIX — Built in Kigali for Rwandan & African Businesses',
     description:
       'Learn about PYLARIX and the mission behind ExBOS (Excellence Business Operations System): helping Rwandan and African SMEs eliminate cash leaks, track true profit, and scale across branches.',
+    keywords:
+      'PYLARIX Rwanda, About ExBOS, Kigali software company, African SME operating system, Rwandan fintech business software, Excellence Business Operations System Kigali',
     h1: 'About ExBOS & PYLARIX — Beyond Technology, Solution Matters',
     summary:
       'Headquartered in Kigali, Rwanda, PYLARIX engineered ExBOS to give every shop, workshop, farm, clinic, and restaurant enterprise-grade operational discipline.',
@@ -193,7 +217,9 @@ const SEO_ROUTES = [
     route: '/resources',
     title: 'SME Business Guides & Resources in Rwanda — Inventory, Cash Flow & RRA Tax | ExBOS',
     description:
-      'Practical guides for Rwandan business owners: how to stop stock theft, separate MTN MoMo & cash profit, manage customer credit via WhatsApp, and stay RRA tax-ready.',
+      'Download free Simple English & Kinyarwanda ExBOS User Guide Books (PDF, DOCX, ODT) and practical guides for Rwandan business owners on stopping stock leaks, separating MTN MoMo & cash profit, and staying RRA tax-ready.',
+    keywords:
+      "ExBOS user guide PDF, ExBOS guide Kinyarwanda, SME business guides Rwanda, stop shop stock theft Kigali, MTN MoMo profit tracking guide, RRA tax readiness guide Rwanda, imfashanyigisho ya ExBOS mu Kinyarwanda",
     h1: 'ExBOS Business Growth Resources & Operational Guides',
     summary:
       'Actionable playbooks for Rwandan entrepreneurs covering cash-flow discipline, inventory control, multi-branch delegation, and tax readiness.',
@@ -265,6 +291,12 @@ function renderRouteHtml(baseHtml, meta) {
     /<meta name="description" content="[^"]*"\s*\/?>/,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`
   )
+  if (meta.keywords) {
+    html = html.replace(
+      /<meta name="keywords" content="[^"]*"\s*\/?>/,
+      `<meta name="keywords" content="${escapeHtml(meta.keywords)}" />`
+    )
+  }
   html = html.replace(
     /<link rel="canonical" href="[^"]*"\s*\/?>/,
     `<link rel="canonical" href="${canonicalUrl}" />`
@@ -272,6 +304,10 @@ function renderRouteHtml(baseHtml, meta) {
   html = html.replace(
     /<link rel="alternate" hreflang="en" href="[^"]*"\s*\/?>/,
     `<link rel="alternate" hreflang="en" href="${canonicalUrl}" />`
+  )
+  html = html.replace(
+    /<link rel="alternate" hreflang="rw" href="[^"]*"\s*\/?>/,
+    `<link rel="alternate" hreflang="rw" href="${canonicalUrl}?lang=rw" />`
   )
   html = html.replace(
     /<link rel="alternate" hreflang="x-default" href="[^"]*"\s*\/?>/,
