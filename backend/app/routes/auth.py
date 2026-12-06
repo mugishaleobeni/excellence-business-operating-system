@@ -157,11 +157,23 @@ def send_email_verification(validated_data: SendVerificationSchema):
             status_code=400,
         )
 
+    from app.services.whatsapp_client import (
+        build_wa_me_link,
+        normalize_phone,
+        send_whatsapp_message,
+    )
+
+    phone_normalized = normalize_phone(phone_raw) or phone_raw
+    official_num = os.getenv("WHATSAPP_OFFICIAL_NUMBER", "+250 792 946 680")
+    whatsapp_trigger_link = build_wa_me_link(official_num, f"VERIFY {email_lower}")
+
     code = generate_numeric_code(6)
     db.password_resets.insert_one(
         {
             "email": email_lower,
-            "phone": phone_raw,
+            "full_name": validated_data.fullName,
+            "phone": phone_normalized,
+            "phone_raw": phone_raw,
             "code": code,
             "purpose": "email_verification",
             "channel": "whatsapp",
@@ -175,12 +187,11 @@ def send_email_verification(validated_data: SendVerificationSchema):
     frontend_origin = _resolve_frontend_origin()
     verify_link = f"{frontend_origin}/register?verifyEmail={quote(email_lower)}&code={quote(code)}"
 
-    # Primary Registration Verification via WhatsApp (replaces email verification)
+    # Primary Registration Verification via WhatsApp
     whatsapp_sent = False
-    whatsapp_wa_me_link = ""
+    whatsapp_needs_inbound = False
+    whatsapp_status = "pending"
     try:
-        from app.services.whatsapp_client import send_whatsapp_message
-
         wa_text = (
             f"Hello {validated_data.fullName},\n\n"
             f"Welcome to *EXCELLENCE BOS*.\n"
@@ -190,20 +201,24 @@ def send_email_verification(validated_data: SendVerificationSchema):
             f"This code expires in 15 minutes."
         )
         wa_res = send_whatsapp_message(
-            to_phone=phone_raw,
+            to_phone=phone_normalized,
             message_text=wa_text,
             db=db,
             metadata={"type": "registration_whatsapp_verification", "email": email_lower},
+            otp_code=code,
         )
         whatsapp_sent = bool(wa_res.get("sent") or wa_res.get("ok"))
-        whatsapp_wa_me_link = str(wa_res.get("waMeLink") or wa_res.get("wa_me_link") or "")
+        whatsapp_needs_inbound = bool(wa_res.get("needsInboundTrigger")) or not whatsapp_sent
+        whatsapp_status = str(wa_res.get("status") or ("sent" if whatsapp_sent else "window_closed_needs_inbound"))
     except Exception as wa_err:
+        whatsapp_needs_inbound = True
+        whatsapp_status = "error"
         logger.warning("WhatsApp registration verification failed for %s: %s", phone_raw, wa_err)
 
     resp_msg = (
         f"6-digit verification code sent via WhatsApp to {phone_raw}."
         if whatsapp_sent
-        else f"Verification code ready for WhatsApp ({phone_raw}). Open WhatsApp or enter your 6-digit code."
+        else f"Tap 'Get Code on WhatsApp' to message ExBOS ({official_num}) and receive your 6-digit code instantly."
     )
 
     return success_response(
@@ -211,8 +226,12 @@ def send_email_verification(validated_data: SendVerificationSchema):
             "email": email_lower,
             "emailSent": False,
             "whatsappSent": whatsapp_sent,
+            "whatsappNeedsInbound": whatsapp_needs_inbound,
+            "whatsappStatus": whatsapp_status,
             "whatsappPhone": phone_raw,
-            "whatsappWaMeLink": whatsapp_wa_me_link,
+            "whatsappOfficialNumber": official_num,
+            "whatsappTriggerLink": whatsapp_trigger_link,
+            "whatsappWaMeLink": whatsapp_trigger_link,
             "deliveryChannel": "whatsapp",
             "expiresInMinutes": 15,
         },

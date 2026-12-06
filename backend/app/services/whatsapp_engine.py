@@ -1077,6 +1077,67 @@ def handle_incoming_whatsapp_message(
     clean_text = (text or "").strip()
     upper_text = clean_text.upper()
 
+    # Instant Registration Verification trigger: handles `VERIFY <email>` or `VERIFY` / `CODE` / `OTP`
+    # from ANY phone (even before the user finishes registration!), opening the 24h Meta window
+    # and replying immediately with their 6-digit OTP while auto-verifying their open browser tab.
+    if upper_text.startswith("VERIFY") or upper_text in ("CODE", "OTP", "KODE"):
+        verify_parts = clean_text.split(None, 1)
+        requested_email = verify_parts[1].strip().lower() if len(verify_parts) > 1 and "@" in verify_parts[1] else ""
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+        pending_doc = None
+        if requested_email:
+            pending_doc = db.password_resets.find_one(
+                {"email": requested_email, "purpose": "email_verification"},
+                sort=[("created_at", -1)],
+            )
+        if not pending_doc and normalized_phone:
+            bare_digits = normalized_phone.lstrip("+")
+            pending_doc = db.password_resets.find_one(
+                {
+                    "purpose": "email_verification",
+                    "phone": {"$in": [normalized_phone, bare_digits, f"+{bare_digits}"]},
+                },
+                sort=[("created_at", -1)],
+            )
+        if pending_doc:
+            exp = pending_doc.get("expires_at")
+            is_expired = False
+            if isinstance(exp, datetime):
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+                is_expired = now_dt > exp
+            if not is_expired:
+                otp_code = str(pending_doc.get("code") or "").strip()
+                target_email = str(pending_doc.get("email") or requested_email).strip().lower()
+                full_name = str(pending_doc.get("full_name") or "").strip()
+                greeting = f"Hello {full_name}," if full_name else "Hello,"
+                # Auto-verify so the user's open RegisterPage tab unlocks Step 3 automatically
+                db.password_resets.update_one(
+                    {"_id": pending_doc["_id"]},
+                    {"$set": {"used": True, "verified": True, "used_at": now_iso, "verified_via": "whatsapp_inbound"}},
+                )
+                return {
+                    "action": "registration_whatsapp_verified",
+                    "reply": (
+                        f"{greeting}\n\n"
+                        f"*EXCELLENCE BOS — Verification Confirmed*\n"
+                        f"Account: *{target_email}*\n"
+                        f"Your 6-digit verification code is: *{otp_code}*\n\n"
+                        f"Your account is now verified. Return to your browser — Step 2 will unlock automatically, "
+                        f"or enter *{otp_code}* to continue registration."
+                    ),
+                }
+            if requested_email:
+                return {
+                    "action": "registration_whatsapp_expired",
+                    "reply": (
+                        f"*EXCELLENCE BOS*\n"
+                        f"Your verification code for *{requested_email}* has expired.\n"
+                        f"Please tap *Resend Code* in your browser to request a fresh 6-digit code."
+                    ),
+                }
+
     # Resolve business user by phone deterministically (prefer Active paid -> Active PendingApproval -> Active recent)
     if user_doc is None and normalized_phone:
         bare_digits = normalized_phone.lstrip("+")

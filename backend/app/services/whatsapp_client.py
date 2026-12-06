@@ -313,12 +313,16 @@ def send_whatsapp_message(
     metadata: Optional[dict[str, Any]] = None,
     force_template: bool = False,
     is_inbound_reply: bool = False,
+    otp_code: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Send a WhatsApp text/template message via Meta WhatsApp Cloud API with Hybrid Sandbox awareness:
     - In 'sandbox' mode, numbers outside Registered Recipients gracefully return a 1-click wa.me fallback
       instead of hitting Meta error #131030.
-    - Tracks 24-hour session window status and automatically falls back to Meta template on 131047/131026.
+    - Tracks 24-hour session window status and supports Meta Authentication OTP templates
+      (`WHATSAPP_OTP_TEMPLATE`) when configured.
+    - Never fakes OTP delivery with `hello_world` when the 24h window is closed; instead signals
+      `needsInboundTrigger: True` so the UI can guide the user to send `VERIFY <email>` to ExBOS.
     """
     normalized = normalize_phone(to_phone)
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -334,6 +338,18 @@ def send_whatsapp_message(
     }
     is_registered = normalized in registered_phones if normalized else False
     window_info = get_session_window_status(db, normalized)
+    meta_type = str((metadata or {}).get("type") or "").strip().lower()
+    is_otp_message = bool(otp_code) or meta_type in (
+        "registration_whatsapp_verification",
+        "password_reset_otp",
+    )
+    otp_template_name = os.getenv("WHATSAPP_OTP_TEMPLATE", "").strip()
+    otp_template_lang = os.getenv("WHATSAPP_OTP_TEMPLATE_LANG", "en_US").strip() or "en_US"
+    otp_template_has_button = os.getenv("WHATSAPP_OTP_TEMPLATE_HAS_BUTTON", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+    )
 
     result: dict[str, Any] = {
         "to": normalized,
@@ -343,6 +359,7 @@ def send_whatsapp_message(
         "isRegisteredRecipient": is_registered,
         "sessionWindowOpen": window_info["sessionWindowOpen"],
         "windowHoursLeft": window_info["hoursRemaining"],
+        "needsInboundTrigger": False,
         "waMeLink": wa_me_link,
         "sent": False,
         "status": "queued_awaiting_meta_config",
@@ -365,11 +382,25 @@ def send_whatsapp_message(
         and not is_inbound_reply
         and not window_info["sessionWindowOpen"]
     )
+    should_preflight_otp_window_guard = (
+        is_otp_message
+        and not is_inbound_reply
+        and not window_info["sessionWindowOpen"]
+        and not (otp_template_name and otp_code)
+    )
     if should_preflight_sandbox_fallback:
         result["status"] = "sandbox_fallback_wa_me"
+        result["needsInboundTrigger"] = is_otp_message
         result["note"] = (
             "Sandbox Mode: This number is not in your Meta Registered Recipients list yet. "
-            "Use the 1-click WhatsApp (wa.me) link or add the number to Registered Recipients."
+            "Use the 1-click WhatsApp link or add the number to Registered Recipients."
+        )
+    elif should_preflight_otp_window_guard:
+        result["status"] = "window_closed_needs_inbound"
+        result["needsInboundTrigger"] = True
+        result["note"] = (
+            "Meta WhatsApp requires an open 24-hour chat window before sending free-form verification codes. "
+            "Tap the 1-click WhatsApp button to message ExBOS and receive your 6-digit code instantly."
         )
     elif meta_ready:
         token = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
@@ -382,7 +413,41 @@ def send_whatsapp_message(
             "Content-Type": "application/json",
         }
         try:
-            if force_template and template_name:
+            use_otp_template = bool(
+                is_otp_message
+                and otp_code
+                and otp_template_name
+                and not is_inbound_reply
+                and not window_info["sessionWindowOpen"]
+            )
+            if use_otp_template:
+                otp_components: list[dict[str, Any]] = [
+                    {
+                        "type": "body",
+                        "parameters": [{"type": "text", "text": str(otp_code)}],
+                    }
+                ]
+                if otp_template_has_button:
+                    otp_components.append(
+                        {
+                            "type": "button",
+                            "sub_type": "url",
+                            "index": "0",
+                            "parameters": [{"type": "text", "text": str(otp_code)}],
+                        }
+                    )
+                payload = {
+                    "messaging_product": "whatsapp",
+                    "recipient_type": "individual",
+                    "to": normalized.lstrip("+"),
+                    "type": "template",
+                    "template": {
+                        "name": otp_template_name,
+                        "language": {"code": otp_template_lang},
+                        "components": otp_components,
+                    },
+                }
+            elif force_template and template_name:
                 payload = {
                     "messaging_product": "whatsapp",
                     "recipient_type": "individual",
@@ -407,8 +472,14 @@ def send_whatsapp_message(
             if resp.ok:
                 msg_ids = data.get("messages") or []
                 result["sent"] = True
-                result["status"] = "sent_template" if force_template else "sent"
-                if force_template:
+                result["status"] = (
+                    "sent_otp_template"
+                    if use_otp_template
+                    else ("sent_template" if force_template else "sent")
+                )
+                if use_otp_template:
+                    result["templateUsed"] = otp_template_name
+                elif force_template:
                     result["templateUsed"] = template_name
                 result["providerId"] = msg_ids[0].get("id") if msg_ids else None
             else:
@@ -417,8 +488,16 @@ def send_whatsapp_message(
                 err_msg = err_obj.get("message") or f"HTTP {resp.status_code}"
                 if err_code == 131030:
                     result["status"] = "sandbox_fallback_wa_me"
+                    result["needsInboundTrigger"] = is_otp_message
                     result["error"] = "Meta #131030: Recipient phone number not added to Meta Developer allowed test list."
-                    result["note"] = "Add this number in Meta WhatsApp API Setup -> Manage phone number list, or use the 1-click wa.me link."
+                    result["note"] = "Add this number in Meta WhatsApp API Setup -> Manage phone number list, or use the 1-click WhatsApp link."
+                elif is_otp_message and (
+                    err_code in (131047, 131026) or "24" in err_msg or "re-engagement" in err_msg.lower()
+                ):
+                    result["status"] = "window_closed_needs_inbound"
+                    result["needsInboundTrigger"] = True
+                    result["error"] = err_msg
+                    result["note"] = "24h WhatsApp session window is closed. Tap the 1-click WhatsApp button to message ExBOS and receive your code instantly."
                 elif not force_template and template_name and (
                     err_code in (131047, 131026) or "24" in err_msg or "re-engagement" in err_msg.lower()
                 ):

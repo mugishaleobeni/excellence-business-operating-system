@@ -266,7 +266,7 @@ export default function RegisterPage() {
           setMaxCompletedStep((prev) => Math.max(prev, 3))
         }
       } catch {}
-    }, 3000)
+    }, 5000)
 
     return () => {
       window.removeEventListener('storage', onStorage)
@@ -423,15 +423,21 @@ export default function RegisterPage() {
           return
         }
         const d = res.data || {}
+        const waSent = Boolean(d.whatsappSent)
+        const triggerLink = d.whatsappTriggerLink || d.whatsappWaMeLink || ''
         setVerificationDelivery({
           channel: 'whatsapp',
           emailSent: false,
-          whatsappSent: Boolean(d.whatsappSent),
+          whatsappSent: waSent,
+          whatsappNeedsInbound: Boolean(d.whatsappNeedsInbound) || !waSent,
           whatsappPhone: d.whatsappPhone || form.phone.trim(),
-          whatsappWaMeLink: d.whatsappWaMeLink || ''
+          whatsappOfficialNumber: d.whatsappOfficialNumber || '+250 792 946 680',
+          whatsappWaMeLink: triggerLink
         })
         showToast(
-          `6-digit verification code sent via WhatsApp to ${d.whatsappPhone || form.phone}.`,
+          waSent
+            ? `6-digit verification code sent via WhatsApp to ${d.whatsappPhone || form.phone}.`
+            : `Tap "Get Code on WhatsApp" in Step 2 to message ExBOS and receive your 6-digit code instantly.`,
           'WhatsApp Verification'
         )
         setServerOtpHint('')
@@ -505,19 +511,23 @@ export default function RegisterPage() {
       })
       if (res.ok) {
         const d = res.data || {}
+        const waSent = Boolean(d.whatsappSent)
+        const triggerLink = d.whatsappTriggerLink || d.whatsappWaMeLink || ''
         setVerificationDelivery({
-          channel: d.deliveryChannel || (d.whatsappSent && !d.emailSent ? 'whatsapp' : 'email'),
-          emailSent: d.emailSent !== false,
-          whatsappSent: Boolean(d.whatsappSent),
+          channel: d.deliveryChannel || 'whatsapp',
+          emailSent: Boolean(d.emailSent),
+          whatsappSent: waSent,
+          whatsappNeedsInbound: Boolean(d.whatsappNeedsInbound) || !waSent,
           whatsappPhone: d.whatsappPhone || form.phone.trim(),
-          whatsappWaMeLink: d.whatsappWaMeLink || ''
+          whatsappOfficialNumber: d.whatsappOfficialNumber || '+250 792 946 680',
+          whatsappWaMeLink: triggerLink
         })
-        if (!d.emailSent && d.whatsappSent) {
-          showToast(
-            `Email delivery was unavailable, so we resent your 6-digit code via WhatsApp to ${d.whatsappPhone || form.phone}.`,
-            'Resent via WhatsApp'
-          )
-        }
+        showToast(
+          waSent
+            ? `We resent your 6-digit verification code via WhatsApp to ${d.whatsappPhone || form.phone}.`
+            : `Fresh code ready! Tap "Get Code on WhatsApp" below and press Send to receive it immediately.`,
+          'WhatsApp Verification'
+        )
         setServerOtpHint('')
         setForm((prev) => ({ ...prev, verificationCode: '' }))
         setCodeStatus('idle')
@@ -871,23 +881,46 @@ export default function RegisterPage() {
           {step === 2 && (
             <form onSubmit={nextStep} className="space-y-6">
               <div className="p-4 rounded-2xl bg-white/10 text-sm text-[#9EDCFF] backdrop-blur-md flex items-center justify-between gap-4 flex-wrap">
-                <div className="space-y-1.5">
-                  <div className="text-emerald-300 font-bold">
-                    We sent a 6-digit verification code via WhatsApp to{' '}
-                    <strong className="text-white">{verificationDelivery.whatsappPhone || form.phone}</strong>.
-                  </div>
-                  <div className="text-xs text-[#9EDCFF]/90">
-                    Check your WhatsApp messages and enter the 6-digit code below to verify your ExBOS account (<strong className="text-white">{form.email}</strong>).
-                  </div>
-                  {!verificationDelivery.whatsappSent && verificationDelivery.whatsappWaMeLink && (
-                    <a
-                      href={verificationDelivery.whatsappWaMeLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/50 text-xs font-bold text-emerald-100 no-underline hover:bg-emerald-500/35"
-                    >
-                      Open WhatsApp Verification Message
-                    </a>
+                <div className="space-y-2">
+                  {verificationDelivery.whatsappSent ? (
+                    <>
+                      <div className="text-emerald-300 font-bold">
+                        We sent a 6-digit verification code via WhatsApp to{' '}
+                        <strong className="text-white">{verificationDelivery.whatsappPhone || form.phone}</strong>.
+                      </div>
+                      <div className="text-xs text-[#9EDCFF]/90">
+                        Check your WhatsApp messages and enter the 6-digit code below to verify your ExBOS account (<strong className="text-white">{form.email}</strong>).
+                      </div>
+                      {verificationDelivery.whatsappWaMeLink && (
+                        <a
+                          href={verificationDelivery.whatsappWaMeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold text-[#9EDCFF] no-underline hover:bg-white/20"
+                        >
+                          Didn&apos;t receive it? Tap to get your code on WhatsApp
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-amber-300 font-bold">
+                        1-Tap WhatsApp Verification Required ({verificationDelivery.whatsappPhone || form.phone})
+                      </div>
+                      <div className="text-xs text-[#9EDCFF]/95 leading-relaxed">
+                        Because this is your first time messaging ExBOS on WhatsApp, tap the button below and press <strong className="text-white">Send</strong> in WhatsApp (<strong className="text-white">{verificationDelivery.whatsappOfficialNumber || '+250 792 946 680'}</strong>). ExBOS will immediately reply with your 6-digit code and unlock this page automatically.
+                      </div>
+                      {verificationDelivery.whatsappWaMeLink && (
+                        <a
+                          href={verificationDelivery.whatsappWaMeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 mt-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold no-underline hover:bg-emerald-400 shadow-lg shadow-emerald-500/20 transition-all"
+                        >
+                          Get Code on WhatsApp ({verificationDelivery.whatsappOfficialNumber || '+250 792 946 680'})
+                        </a>
+                      )}
+                    </>
                   )}
                 </div>
                 <button

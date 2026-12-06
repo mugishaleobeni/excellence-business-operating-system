@@ -149,6 +149,95 @@ class WhatsAppHybridSandboxTestCase(unittest.TestCase):
         self.assertTrue(sum_data["deliveries"][0]["sent"])
         self.assertEqual(sum_data["deliveries"][0]["status"], "sent")
 
+    def test_registration_whatsapp_otp_24h_window_and_inbound_verify(self):
+        """
+        Regression test:
+        1) New user without an open 24h Meta session receives whatsappNeedsInbound=True
+           and a 1-click trigger link to ExBOS official number (+250 792 946 680).
+        2) Sending `VERIFY sarah@gmail.com` to ExBOS WhatsApp immediately replies with
+           the 6-digit OTP and marks verification-status as verified=True.
+        3) Once the 24h window is open, subsequent send-verification delivers directly.
+        """
+        from app.services.whatsapp_client import record_inbound_session
+        from app.services.whatsapp_engine import handle_incoming_whatsapp_message
+
+        # 1. Cold registration (no open 24h session window, no OTP template)
+        with patch.dict(
+            os.environ,
+            {
+                "WHATSAPP_ACCESS_TOKEN": "test_token",
+                "WHATSAPP_PHONE_NUMBER_ID": "999000111",
+                "WHATSAPP_OTP_TEMPLATE": "",
+                "WHATSAPP_OFFICIAL_NUMBER": "+250 792 946 680",
+            },
+        ):
+            res = self.client.post(
+                "/api/v1/auth/send-verification",
+                json={
+                    "email": "sarah@gmail.com",
+                    "fullName": "Sarah Mukamana",
+                    "phone": "+250788554433",
+                },
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()["data"]
+        self.assertFalse(data["whatsappSent"])
+        self.assertTrue(data["whatsappNeedsInbound"])
+        self.assertEqual(data["whatsappStatus"], "window_closed_needs_inbound")
+        self.assertIn("https://wa.me/250792946680?text=VERIFY%20sarah%40gmail.com", data["whatsappTriggerLink"])
+
+        # Verification status is initially False
+        st1 = self.client.get("/api/v1/auth/verification-status?email=sarah@gmail.com")
+        self.assertEqual(st1.status_code, 200)
+        self.assertFalse(st1.get_json()["data"]["verified"])
+
+        # 2. Sarah taps the link and sends `VERIFY sarah@gmail.com` on WhatsApp
+        with self.app.app_context():
+            db = get_db()
+            doc = db.password_resets.find_one({"email": "sarah@gmail.com", "purpose": "email_verification"})
+            self.assertIsNotNone(doc)
+            expected_code = doc["code"]
+
+            wa_reply = handle_incoming_whatsapp_message(db, "+250788554433", "VERIFY sarah@gmail.com")
+            self.assertEqual(wa_reply["action"], "registration_whatsapp_verified")
+            self.assertIn(expected_code, wa_reply["reply"])
+            self.assertIn("sarah@gmail.com", wa_reply["reply"])
+
+        # Verification status is now True (browser polling unlocks Step 3 automatically!)
+        st2 = self.client.get("/api/v1/auth/verification-status?email=sarah@gmail.com")
+        self.assertEqual(st2.status_code, 200)
+        self.assertTrue(st2.get_json()["data"]["verified"])
+
+        # 3. With 24h session window now open, a fresh OTP sends directly via Meta text API
+        with self.app.app_context():
+            record_inbound_session(get_db(), "+250788554433")
+        mock_resp = MagicMock()
+        mock_resp.ok = True
+        mock_resp.status_code = 200
+        mock_resp.content = b'{"messages":[{"id":"wamid.otp.ok"}]}'
+        mock_resp.json.return_value = {"messages": [{"id": "wamid.otp.ok"}]}
+        with patch.dict(
+            os.environ,
+            {
+                "WHATSAPP_ACCESS_TOKEN": "test_token",
+                "WHATSAPP_PHONE_NUMBER_ID": "999000111",
+                "WHATSAPP_OTP_TEMPLATE": "",
+            },
+        ):
+            with patch("app.services.whatsapp_client.requests.post", return_value=mock_resp):
+                res2 = self.client.post(
+                    "/api/v1/auth/send-verification",
+                    json={
+                        "email": "sarah2@gmail.com",
+                        "fullName": "Sarah Two",
+                        "phone": "+250788554433",
+                    },
+                )
+        self.assertEqual(res2.status_code, 200)
+        data2 = res2.get_json()["data"]
+        self.assertTrue(data2["whatsappSent"])
+        self.assertFalse(data2["whatsappNeedsInbound"])
+
 
 if __name__ == "__main__":
     unittest.main()
